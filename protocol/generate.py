@@ -1,0 +1,636 @@
+#!/usr/bin/env python3
+"""
+Generator protokolu — wspolna baza + warstwa urzadzenia -> kod C i Python.
+
+Czyta <projekt>/protocol/device.yaml, scala go z warstwa wspolna tego
+repozytorium i emituje:
+    protocol_gen.h    (C: enumy, makra ID, offsety, skale)
+    protocol_gen.c    (C: tablice parametrow i limitow)
+    protocol_gen.py   (Python: enumy, tablice, pack/unpack)
+
+Sciezki wyjsciowe podaje sama specyfikacja (sekcja 'outputs'), wzgledem korzenia
+repozytorium urzadzenia.
+
+Uzycie:
+    python common/protocol/generate.py protocol/device.yaml
+    python common/protocol/generate.py --check protocol/device.yaml   # tylko kontrola
+
+Tryb --check nie zapisuje niczego; zwraca 1, gdy pliki na dysku roznia sie od
+tego, co wygenerowalby ten skrypt. Do uzycia w CI: wykrywa recznie edytowane
+albo nieodswiezone pliki generowane.
+
+Kazdy wygenerowany plik nosi skrot warstwy wspolnej. Rozjazd miedzy projektami
+przestaje byc niewidoczny — wystarczy porownac stempel.
+"""
+from __future__ import annotations
+
+import pathlib
+import struct
+import sys
+
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except (AttributeError, OSError):
+        pass
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import spec as spec_mod  # noqa: E402
+
+P = "MPC"      # prefiks makr i enumow w C
+p = "mpc"      # prefiks typow i tablic w C
+
+
+# --------------------------------------------------------------------------- #
+#  Pomocnicze
+# --------------------------------------------------------------------------- #
+def f32_bits(x) -> int:
+    """Wzorzec bitowy int32 liczby float — tak f32 trafia do tablicy C."""
+    return struct.unpack("<i", struct.pack("<f", float(x)))[0]
+
+
+def cfloat(x) -> str:
+    s = repr(float(x))
+    if not any(ch in s for ch in ".eE"):
+        s += ".0"
+    return s + "f"
+
+
+def param_c(prm, key) -> str:
+    return str(f32_bits(prm[key]) if prm["type"] == "f32" else int(prm[key]))
+
+
+def param_py(prm, key):
+    return repr(float(prm[key]) if prm["type"] == "f32" else int(prm[key]))
+
+
+def to_raw(physical, scale) -> int:
+    return int(round(float(physical) / float(scale)))
+
+
+def banner(dev: spec_mod.DeviceSpec, comment: str) -> str:
+    b = dev.base
+    lines = [
+        f"AUTO-GENEROWANE — NIE EDYTOWAC RECZNIE",
+        f"",
+        f"Zrodla: CanBusCommon/protocol/common.yaml + registry/*.yaml",
+        f"        {dev.path.parent.name}/{dev.path.name}",
+        f"Regeneracja: python common/protocol/generate.py protocol/device.yaml",
+        f"",
+        f"Urzadzenie      : {dev.name} (DEVICE_TYPE 0x{dev.device_type:04X})",
+        f"Profil wspolny  : {b.profile_version}",
+        f"Skrot bazy      : {b.base_hash}",
+    ]
+    if comment == "c":
+        return "/* " + "\n * ".join(lines) + "\n */"
+    return '"""' + "\n".join(lines) + '"""'
+
+
+# --------------------------------------------------------------------------- #
+#  Naglowek C
+# --------------------------------------------------------------------------- #
+def gen_h(dev: spec_mod.DeviceSpec) -> str:
+    b, c = dev.base, dev.base.common
+    info = dev.raw["info"]
+    out: list[str] = [banner(dev, "c"), "#ifndef PROTOCOL_GEN_H", "#define PROTOCOL_GEN_H",
+                      "", "#include <stdint.h>", "", "#ifdef __cplusplus",
+                      'extern "C" {', "#endif", ""]
+
+    a = out.append
+    a(f"#define {P}_PROFILE_VERSION   {b.profile_version}u")
+    a(f"#define {P}_PROTO_VERSION     {b.proto_version}u")
+    a(f'#define {P}_COMMON_BASE_HASH  "{b.base_hash}"')
+    a(f"#define {P}_DEVICE_TYPE       0x{dev.device_type:04X}u")
+    a(f'#define {P}_DEVICE_NAME       "{dev.name}"')
+    a(f"#define {P}_FW_VERSION_MAJOR  {info['fw_version_major']}u")
+    a(f"#define {P}_FW_VERSION_MINOR  {info['fw_version_minor']}u")
+    a(f"#define {P}_HW_VERSION_MAJOR  {info['hw_version_major']}u")
+    a(f"#define {P}_HW_VERSION_MINOR  {info['hw_version_minor']}u")
+    a(f"#define {P}_BUILD_REVISION    {info['build_revision']}u")
+    a(f"#define {P}_CAPABILITIES      0x{dev.capabilities_mask:08X}u")
+    a("")
+    can = c["meta"]["can"]
+    a(f"#define {P}_CAN_BITRATE       {can['bitrate']}u")
+    a(f"#define {P}_CAN_ID_BITS       {can['id_bits']}u")
+    a(f"#define {P}_CAN_MAX_DLC       {can['max_dlc']}u")
+    a("")
+    a(f"#define {P}_NODE_BROADCAST    0x{c['nodes']['broadcast']:02X}u")
+    a(f"#define {P}_NODE_UNCONFIGURED 0x{c['nodes']['unconfigured']:02X}u")
+    a(f"#define {P}_NODE_HOST         0x{c['nodes']['host']:02X}u")
+    a(f"#define {P}_NODE_DEFAULT      0x{int(dev.device['node_default']):02X}u")
+    a(f"#define {P}_NODE_MIN          0x{b.device_types[dev.device_type]['node_range'][0]:02X}u")
+    a(f"#define {P}_NODE_MAX          0x{b.device_types[dev.device_type]['node_range'][1]:02X}u")
+    a("")
+
+    a("/* ---- Uklad 29-bitowego identyfikatora ---- */")
+    for f in c["id_layout"]:
+        a(f"#define {P}_{f['name']}_SHIFT {f['shift']}u")
+        a(f"#define {P}_{f['name']}_MASK  0x{(1 << f['bits']) - 1:02X}u")
+    a(f"#define {P}_ID_PACK(func, node, obj, arg) ( \\")
+    parts = [f"  (((uint32_t)(({f['name'].lower()}) & {P}_{f['name']}_MASK)) << {P}_{f['name']}_SHIFT)"
+             for f in c["id_layout"]]
+    a(" | \\\n".join(parts) + " )")
+    for f in c["id_layout"]:
+        n = f["name"]
+        a(f"#define {P}_ID_{n}(id) (((uint32_t)(id) >> {P}_{n}_SHIFT) & {P}_{n}_MASK)")
+    a("")
+
+    def enum(typename: str, entries: list[tuple[str, int]], comment: str = "") -> None:
+        if comment:
+            a(f"/* {comment} */")
+        a("typedef enum {")
+        for name, val in entries:
+            a(f"  {name} = 0x{val:02X},")
+        a(f"}} {p}_{typename}_t;")
+        a("")
+
+    enum("func", [(f"{P}_FUNC_{f['name']}", f["value"]) for f in c["functions"]],
+         "Klasy komunikatow — mniejsza wartosc = wyzszy priorytet na magistrali")
+
+    # Kanaly telemetrii == wielkosci z globalnego rejestru.
+    if dev.telemetry:
+        enum("channel", [(f"{P}_CH_{q['name']}", q["id"]) for q in dev.telemetry],
+             "Kanaly telemetrii (pole OBJ przy FUNC=TELEMETRY) — id z globalnego rejestru wielkosci")
+
+    if dev.sensors:
+        enum("sensor", [(f"{P}_SENSOR_{s['name']}", s["id"]) for s in dev.sensors],
+             "Czujniki — id z globalnego rejestru typow czujnikow")
+
+    if dev.quantities:
+        enum("quantity", [(f"{P}_QTY_{q['name']}", q["id"]) for q in dev.quantities],
+             "Wielkosci fizyczne — id z globalnego rejestru")
+
+    enum("reqop", [(f"{P}_REQ_{o['name']}", o["value"]) for o in dev.all_opcodes],
+         "Opcode'y REQUEST (pole OBJ)")
+
+    enum("status", [(f"{P}_{s['name']}", s["value"]) for s in c["status_codes"]],
+         "Kody statusu (byte0 ramki RESPONSE)")
+
+    enum("evtsrc", [(f"{P}_EVTSRC_{s['name']}", s["value"]) for s in c["event_sources"]],
+         "Zrodla zdarzen (pole OBJ przy FUNC=EVENT); pozostale = id czujnika")
+
+    enum("event", [(f"{P}_EVT_{e['name']}", e["value"]) for e in dev.all_events],
+         "Kody zdarzen (pole ARG przy FUNC=EVENT)")
+
+    enum("reading_status", [(f"{P}_RSTAT_{s['name']}", s["value"])
+                            for s in c["reading_status_codes"]],
+         "Status odczytu wzgledem limitow (LPL/UPL, LTL/UTL)")
+
+    enum("sensor_status", [(f"{P}_SSTAT_{s['name']}", s["value"])
+                           for s in c["sensor_status_codes"]],
+         "Status czujnika w odpowiedzi LIST_SENSORS")
+
+    # --- guard bytes: komendy destrukcyjne ---------------------------------
+    a("/* ---- Bajty zabezpieczajace komend destrukcyjnych ---- */")
+    for op in dev.all_opcodes:
+        if "guard" in op:
+            a(f"#define {P}_GUARD_{op['name']} 0x{op['guard']:02X}u")
+    a("")
+
+    # --- telemetria ---------------------------------------------------------
+    a("/* ---- Uklad pola danych ramki TELEMETRY ---- */")
+    for f in c["telemetry_payload"]:
+        a(f"#define {P}_TLM_OFF_{f['name'].upper()} {f['offset']}u")
+    for f in c["telemetry_flags"]:
+        a(f"#define {P}_TLM_FLAG_{f['name']} (1u << {f['bit']}u)")
+    src = c["telemetry_source_count"]
+    a(f"#define {P}_TLM_SRC_SHIFT {src['shift']}u")
+    a(f"#define {P}_TLM_SRC_MASK  0x{src['mask']:02X}u")
+    a("")
+
+    a("/* ---- Naglowek segmentu FUNC=STREAM (byte0) ---- */")
+    a(f"#define {P}_STREAM_LAST  (1u << {c['stream_header']['last_bit']}u)")
+    a(f"#define {P}_STREAM_IMASK 0x{c['stream_header']['index_mask']:02X}u")
+    a("")
+
+    # --- uklady pol ---------------------------------------------------------
+    def layout(prefix: str, name: str, fields: list[dict], flags: list | None = None,
+               flag_prefix: str = "") -> None:
+        total = sum(spec_mod.CTYPE_SIZE[f["ctype"]] * f.get("len", 1) for f in fields)
+        a(f"#define {P}_{prefix}_LEN {total}u")
+        for f in fields:
+            a(f"#define {P}_{prefix}_OFF_{f['name']} {f['offset']}u")
+        for fl in flags or []:
+            cm = f"  /* {fl['desc']} */" if fl.get("desc") else ""
+            a(f"#define {P}_{flag_prefix}_{fl['name']} (1u << {fl['bit']}u){cm}")
+        a("")
+
+    a("/* ---- Status podsystemow (odpowiedz GET_STATUS) ---- */")
+    layout("STATUS", "status", c["status_layout"])
+    for fl in c["status_sys_flags"]:
+        a(f"#define {P}_STATUS_SYS_{fl['name']} (1u << {fl['bit']}u)  /* {fl['desc']} */")
+    for fl in c["status_err_flags"]:
+        a(f"#define {P}_STATUS_ERR_{fl['name']} (1u << {fl['bit']}u)  /* {fl['desc']} */")
+    a("")
+
+    if "STATUS_EXT" in dev.device.get("capabilities", []):
+        a("/* ---- Status rozszerzony (odpowiedz GET_STATUS_EXT) ---- */")
+        layout("STATUS_EXT", "status_ext", c["status_ext_layout"])
+        for fl in c["status_err2_flags"]:
+            a(f"#define {P}_STATUS_ERR2_{fl['name']} (1u << {fl['bit']}u)  /* {fl['desc']} */")
+        a("")
+
+    if "COUNTERS" in dev.device.get("capabilities", []):
+        a("/* ---- Liczniki diagnostyczne (odpowiedz GET_COUNTERS) ---- */")
+        layout("COUNTERS", "counters", c["counters_layout"])
+
+    a("/* ---- Ramka identyfikacyjna (odpowiedz GET_INFO) ---- */")
+    layout("INFO", "info", c["info_layout"])
+    for fl in c["info_build_flags"]:
+        a(f"#define {P}_INFO_FLAG_{fl['name']} (1u << {fl['bit']}u)  /* {fl['desc']} */")
+    a("")
+
+    a("/* ---- Bity CAPABILITIES ---- */")
+    for cap in c["capabilities"]:
+        cm = f"  /* {cap['desc']} */" if cap.get("desc") else ""
+        a(f"#define {P}_CAP_{cap['name']} (1u << {cap['bit']}u){cm}")
+    a("")
+
+    # --- skale --------------------------------------------------------------
+    a("/* ---- Skale (wartosc_fizyczna = raw * skala) ---- */")
+    for q in dev.quantities:
+        a(f"#define {P}_SCALE_{q['name']} {cfloat(q['scale'])}")
+    a("")
+
+    # --- limity -------------------------------------------------------------
+    if dev.raw.get("quantity_process_limits"):
+        a("/* ---- Zakres podstawowy (LPL/UPL) — przekroczenie = WARNING ---- */")
+        a("typedef struct {")
+        a(f"  uint8_t qty;      /* {p}_quantity_t */")
+        a("  int32_t lpl;")
+        a("  int32_t upl;")
+        a(f"}} {p}_process_limit_t;")
+        n = len(dev.raw["quantity_process_limits"])
+        a(f"#define {P}_PROCESS_LIMIT_COUNT {n}u")
+        a(f"extern const {p}_process_limit_t {p}_process_limits[{P}_PROCESS_LIMIT_COUNT];")
+        a("")
+
+    if dev.raw.get("transducer_limits"):
+        a("/* ---- Zakres transduktora (LTL/UTL) — przekroczenie = ERROR (odrzucone) ---- */")
+        a("typedef struct {")
+        a(f"  uint8_t sensor;   /* {p}_sensor_t   */")
+        a(f"  uint8_t qty;      /* {p}_quantity_t */")
+        a("  int32_t ltl;")
+        a("  int32_t utl;")
+        a(f"}} {p}_transducer_limit_t;")
+        n = len(dev.raw["transducer_limits"])
+        a(f"#define {P}_TRANSDUCER_LIMIT_COUNT {n}u")
+        a(f"extern const {p}_transducer_limit_t {p}_transducer_limits[{P}_TRANSDUCER_LIMIT_COUNT];")
+        a("")
+
+    # --- parametry ----------------------------------------------------------
+    params = dev.all_params
+    a("/* ---- Identyfikatory parametrow ---- */")
+    a("typedef enum {")
+    for prm in params:
+        a(f"  {P}_PARAM_{prm['name']} = 0x{prm['id']:02X},")
+    a(f"}} {p}_param_id_t;")
+    a("")
+    a("typedef enum {")
+    for i, t in enumerate(["U8", "U16", "U32", "I16", "I32", "F32"]):
+        a(f"  {P}_PTYPE_{t} = {i},")
+    a(f"}} {p}_ptype_t;")
+    a("")
+    a(f"typedef enum {{ {P}_ACC_RO = 0, {P}_ACC_RW = 1 }} {p}_access_t;")
+    a(f"typedef enum {{ {P}_STORE_RAM = 0, {P}_STORE_NV = 1 }} {p}_storage_t;")
+    a("")
+    a("/* Flagi parametru. CALIBRATION => zapis blokowany, dopoki CAL_LOCK = 1. */")
+    a(f"#define {P}_PFLAG_CALIBRATION (1u << 0u)")
+    a(f"#define {P}_PFLAG_MANDATORY   (1u << 1u)")
+    a("")
+    a("typedef struct {")
+    a("  uint8_t id;")
+    a(f"  uint8_t type;     /* {p}_ptype_t   */")
+    a(f"  uint8_t access;   /* {p}_access_t  */")
+    a(f"  uint8_t storage;  /* {p}_storage_t */")
+    a(f"  uint8_t flags;    /* {P}_PFLAG_*   */")
+    a("  int32_t min;      /* f32: wzorzec bitowy */")
+    a("  int32_t max;")
+    a("  int32_t def;")
+    a(f"}} {p}_param_desc_t;")
+    a("")
+    a(f"#define {P}_PARAM_COUNT {len(params)}u")
+    a(f"extern const {p}_param_desc_t {p}_param_table[{P}_PARAM_COUNT];")
+    a("")
+    if dev.sensors:
+        a(f"#define {P}_SENSOR_COUNT {len(dev.sensors)}u")
+        a(f"extern const uint8_t {p}_sensor_ids[{P}_SENSOR_COUNT];")
+        a("")
+    if dev.telemetry:
+        a(f"#define {P}_CHANNEL_COUNT {len(dev.telemetry)}u")
+        a(f"extern const uint8_t {p}_channel_ids[{P}_CHANNEL_COUNT];")
+        a("")
+
+    a("#ifdef __cplusplus")
+    a("}")
+    a("#endif")
+    a("#endif /* PROTOCOL_GEN_H */")
+    return "\n".join(out) + "\n"
+
+
+# --------------------------------------------------------------------------- #
+#  Zrodlo C
+# --------------------------------------------------------------------------- #
+def gen_c(dev: spec_mod.DeviceSpec) -> str:
+    out = [banner(dev, "c"), '#include "protocol_gen.h"', ""]
+    a = out.append
+
+    params = dev.all_params
+    a(f"const {p}_param_desc_t {p}_param_table[{P}_PARAM_COUNT] = {{")
+    for prm in params:
+        flags = []
+        if prm.get("calibration"):
+            flags.append(f"{P}_PFLAG_CALIBRATION")
+        if prm.get("mandatory"):
+            flags.append(f"{P}_PFLAG_MANDATORY")
+        fl = " | ".join(flags) if flags else "0"
+        desc = " ".join(str(prm.get("desc", "")).split())
+        a(f"  {{ {P}_PARAM_{prm['name']}, {P}_PTYPE_{prm['type'].upper()}, "
+          f"{P}_ACC_{prm['access'].upper()}, {P}_STORE_{prm['storage'].upper()}, {fl}, "
+          f"{param_c(prm, 'min')}, {param_c(prm, 'max')}, {param_c(prm, 'default')} }},"
+          + (f"  /* {desc} */" if desc else ""))
+    a("};")
+    a("")
+
+    if dev.sensors:
+        ids = ", ".join(f"{P}_SENSOR_{s['name']}" for s in dev.sensors)
+        a(f"const uint8_t {p}_sensor_ids[{P}_SENSOR_COUNT] = {{ {ids} }};")
+        a("")
+    if dev.telemetry:
+        ids = ", ".join(f"{P}_CH_{q['name']}" for q in dev.telemetry)
+        a(f"const uint8_t {p}_channel_ids[{P}_CHANNEL_COUNT] = {{ {ids} }};")
+        a("")
+
+    scales = {q["name"]: q["scale"] for q in dev.quantities}
+
+    if dev.raw.get("quantity_process_limits"):
+        a(f"const {p}_process_limit_t {p}_process_limits[{P}_PROCESS_LIMIT_COUNT] = {{")
+        for lim in dev.raw["quantity_process_limits"]:
+            sc = scales[lim["qty"]]
+            a(f"  {{ {P}_QTY_{lim['qty']}, {to_raw(lim['lpl'], sc)}, {to_raw(lim['upl'], sc)} }},"
+              f"  /* {lim['lpl']} .. {lim['upl']} */")
+        a("};")
+        a("")
+
+    if dev.raw.get("transducer_limits"):
+        a(f"const {p}_transducer_limit_t {p}_transducer_limits[{P}_TRANSDUCER_LIMIT_COUNT] = {{")
+        for lim in dev.raw["transducer_limits"]:
+            sc = scales[lim["qty"]]
+            a(f"  {{ {P}_SENSOR_{lim['sensor']}, {P}_QTY_{lim['qty']}, "
+              f"{to_raw(lim['ltl'], sc)}, {to_raw(lim['utl'], sc)} }},"
+              f"  /* {lim['ltl']} .. {lim['utl']} */")
+        a("};")
+        a("")
+
+    return "\n".join(out) + "\n"
+
+
+# --------------------------------------------------------------------------- #
+#  Modul Python
+# --------------------------------------------------------------------------- #
+def gen_py(dev: spec_mod.DeviceSpec) -> str:
+    b, c = dev.base, dev.base.common
+    info = dev.raw["info"]
+    out = [banner(dev, "py"), "from __future__ import annotations", "import enum",
+           "import struct", "from dataclasses import dataclass", ""]
+    a = out.append
+
+    a(f"PROFILE_VERSION = {b.profile_version}")
+    a(f"PROTO_VERSION = {b.proto_version}")
+    a(f'COMMON_BASE_HASH = "{b.base_hash}"')
+    a(f"DEVICE_TYPE = 0x{dev.device_type:04X}")
+    a(f'DEVICE_NAME = "{dev.name}"')
+    a(f"FW_VERSION_MAJOR = {info['fw_version_major']}")
+    a(f"FW_VERSION_MINOR = {info['fw_version_minor']}")
+    a(f"HW_VERSION_MAJOR = {info['hw_version_major']}")
+    a(f"HW_VERSION_MINOR = {info['hw_version_minor']}")
+    a(f"BUILD_REVISION = {info['build_revision']}")
+    a(f"CAPABILITIES = 0x{dev.capabilities_mask:08X}")
+    can = c["meta"]["can"]
+    a(f"CAN_BITRATE = {can['bitrate']}")
+    a(f"CAN_ID_BITS = {can['id_bits']}")
+    a(f"CAN_MAX_DLC = {can['max_dlc']}")
+    a("")
+    a(f"NODE_BROADCAST = 0x{c['nodes']['broadcast']:02X}")
+    a(f"NODE_UNCONFIGURED = 0x{c['nodes']['unconfigured']:02X}")
+    a(f"NODE_HOST = 0x{c['nodes']['host']:02X}")
+    a(f"NODE_DEFAULT = 0x{int(dev.device['node_default']):02X}")
+    a("")
+
+    a("# ---- Uklad 29-bitowego identyfikatora ----")
+    for f in c["id_layout"]:
+        a(f"{f['name']}_SHIFT = {f['shift']}")
+        a(f"{f['name']}_MASK = 0x{(1 << f['bits']) - 1:02X}")
+    a("")
+    a("def id_pack(func: int, node: int, obj: int, arg: int) -> int:")
+    a("    return (((func & FUNC_MASK) << FUNC_SHIFT) | ((node & NODE_MASK) << NODE_SHIFT)")
+    a("            | ((obj & OBJ_MASK) << OBJ_SHIFT) | ((arg & ARG_MASK) << ARG_SHIFT))")
+    a("")
+    a("def id_unpack(ident: int) -> tuple[int, int, int, int]:")
+    a("    return ((ident >> FUNC_SHIFT) & FUNC_MASK, (ident >> NODE_SHIFT) & NODE_MASK,")
+    a("            (ident >> OBJ_SHIFT) & OBJ_MASK, (ident >> ARG_SHIFT) & ARG_MASK)")
+    a("")
+
+    def pyenum(name: str, entries: list[tuple[str, int]], doc: str = "") -> None:
+        a(f"class {name}(enum.IntEnum):")
+        if doc:
+            a(f'    """{doc}"""')
+        for k, v in entries:
+            a(f"    {k} = 0x{v:02X}")
+        a("")
+
+    pyenum("Func", [(f["name"], f["value"]) for f in c["functions"]],
+           "Klasy komunikatow; mniejsza wartosc = wyzszy priorytet.")
+    if dev.telemetry:
+        pyenum("Channel", [(q["name"], q["id"]) for q in dev.telemetry],
+               "Kanaly telemetrii — id z globalnego rejestru wielkosci.")
+    if dev.sensors:
+        pyenum("Sensor", [(s["name"], s["id"]) for s in dev.sensors])
+    if dev.quantities:
+        pyenum("Quantity", [(q["name"], q["id"]) for q in dev.quantities])
+    pyenum("ReqOp", [(o["name"], o["value"]) for o in dev.all_opcodes])
+    pyenum("Status", [(s["name"], s["value"]) for s in c["status_codes"]])
+    pyenum("Event", [(e["name"], e["value"]) for e in dev.all_events])
+    pyenum("ReadingStatus", [(s["name"], s["value"]) for s in c["reading_status_codes"]])
+    pyenum("SensorStatus", [(s["name"], s["value"]) for s in c["sensor_status_codes"]])
+    pyenum("Capability", [(cp["name"], 1 << cp["bit"]) for cp in c["capabilities"]],
+           "Bitmapa zglaszana w GET_INFO / GET_CAPABILITIES.")
+
+    a("# ---- Bajty zabezpieczajace komend destrukcyjnych ----")
+    a("GUARD = {")
+    for op in dev.all_opcodes:
+        if "guard" in op:
+            a(f"    ReqOp.{op['name']}: 0x{op['guard']:02X},")
+    a("}")
+    a("")
+
+    a("# ---- Uklad pola danych ramki TELEMETRY ----")
+    for f in c["telemetry_payload"]:
+        a(f"TLM_OFF_{f['name'].upper()} = {f['offset']}")
+    for f in c["telemetry_flags"]:
+        a(f"TLM_FLAG_{f['name']} = 1 << {f['bit']}")
+    src = c["telemetry_source_count"]
+    a(f"TLM_SRC_SHIFT = {src['shift']}")
+    a(f"TLM_SRC_MASK = 0x{src['mask']:02X}")
+    a("")
+    a(f"STREAM_LAST = 1 << {c['stream_header']['last_bit']}")
+    a(f"STREAM_IMASK = 0x{c['stream_header']['index_mask']:02X}")
+    a("")
+
+    for label, key, flagsets in (
+        ("STATUS", "status_layout", [("SYS", "status_sys_flags"), ("ERR", "status_err_flags")]),
+        ("STATUS_EXT", "status_ext_layout", [("ERR2", "status_err2_flags")]),
+        ("COUNTERS", "counters_layout", []),
+        ("INFO", "info_layout", [("FLAG", "info_build_flags")]),
+    ):
+        fields = c.get(key)
+        if not fields:
+            continue
+        total = sum(spec_mod.CTYPE_SIZE[f["ctype"]] * f.get("len", 1) for f in fields)
+        a(f"{label}_LEN = {total}")
+        for f in fields:
+            a(f"{label}_OFF_{f['name']} = {f['offset']}")
+        for prefix, fkey in flagsets:
+            for fl in c.get(fkey, []):
+                a(f"{label}_{prefix}_{fl['name']} = 1 << {fl['bit']}")
+        a("")
+
+    a("# ---- Skale (wartosc_fizyczna = raw * skala) ----")
+    a("SCALES = {")
+    for q in dev.quantities:
+        a(f"    0x{q['id']:02X}: {float(q['scale'])!r},  # {q['name']} [{q['unit']}]")
+    a("}")
+    a("")
+    a("UNITS = {")
+    for q in dev.quantities:
+        a(f"    0x{q['id']:02X}: {q['unit']!r},")
+    a("}")
+    a("")
+
+    a("@dataclass(frozen=True)")
+    a("class ParamDesc:")
+    a("    id: int")
+    a("    name: str")
+    a("    type: str")
+    a("    access: str")
+    a("    storage: str")
+    a("    min: float")
+    a("    max: float")
+    a("    default: float")
+    a("    unit: str")
+    a("    calibration: bool")
+    a("    desc: str")
+    a("")
+    a("PARAMS: list[ParamDesc] = [")
+    for prm in dev.all_params:
+        desc = " ".join(str(prm.get("desc", "")).split()).replace("'", "\\'")
+        a(f"    ParamDesc(0x{prm['id']:02X}, {prm['name']!r}, {prm['type']!r}, "
+          f"{prm['access']!r}, {prm['storage']!r}, {param_py(prm, 'min')}, "
+          f"{param_py(prm, 'max')}, {param_py(prm, 'default')}, {prm.get('unit', '-')!r}, "
+          f"{bool(prm.get('calibration'))}, '{desc}'),")
+    a("]")
+    a("PARAM_BY_ID = {p.id: p for p in PARAMS}")
+    a("PARAM_BY_NAME = {p.name: p for p in PARAMS}")
+    a("")
+    a("PY_STRUCT = {'u8': 'B', 'u16': 'H', 'u32': 'I', 'i16': 'h', 'i32': 'i', 'f32': 'f'}")
+    a("")
+    a("def pack_param(p: ParamDesc, value) -> bytes:")
+    a("    fmt = '<' + PY_STRUCT[p.type]")
+    a("    return struct.pack(fmt, float(value) if p.type == 'f32' else int(value))")
+    a("")
+    a("def unpack_param(p: ParamDesc, data: bytes):")
+    a("    fmt = '<' + PY_STRUCT[p.type]")
+    a("    return struct.unpack(fmt, data[:struct.calcsize(fmt)])[0]")
+    a("")
+
+    if dev.sensors:
+        a("SENSOR_IDS = [" + ", ".join(f"0x{s['id']:02X}" for s in dev.sensors) + "]")
+        a("SENSOR_NAMES = {" + ", ".join(f"0x{s['id']:02X}: {s['name']!r}"
+                                         for s in dev.sensors) + "}")
+        a("")
+    if dev.telemetry:
+        a("CHANNEL_IDS = [" + ", ".join(f"0x{q['id']:02X}" for q in dev.telemetry) + "]")
+        a("")
+
+    if dev.raw.get("quantity_process_limits"):
+        a("QUANTITY_PROCESS_LIMITS = {")
+        for lim in dev.raw["quantity_process_limits"]:
+            q = b.quantities[lim["qty"]]
+            a(f"    0x{q['id']:02X}: ({to_raw(lim['lpl'], q['scale'])}, "
+              f"{to_raw(lim['upl'], q['scale'])}),  # {lim['qty']}")
+        a("}")
+        a("")
+    if dev.raw.get("transducer_limits"):
+        a("TRANSDUCER_LIMITS = {")
+        for lim in dev.raw["transducer_limits"]:
+            q = b.quantities[lim["qty"]]
+            s = b.sensors[lim["sensor"]]
+            a(f"    (0x{s['id']:02X}, 0x{q['id']:02X}): "
+              f"({to_raw(lim['ltl'], q['scale'])}, {to_raw(lim['utl'], q['scale'])}),"
+              f"  # {lim['sensor']}/{lim['qty']}")
+        a("}")
+        a("")
+
+    # Mapy zgodnosci wstecznej — host musi umiec zdekodowac wezly w profilach 0/1.
+    a("# ---- Zgodnosc wsteczna: jak dekodowac wezly sprzed ujednolicenia ----")
+    a("# Profil rozpoznaje sie po dlugosci odpowiedzi GET_INFO:")
+    a("#   4 B -> profil 0,  21 B -> profil 1,  28 B -> profil 2")
+    a("LEGACY_OPCODES = {")
+    for m in c["legacy_opcode_map"]:
+        a(f"    ({m['profile']}, {m['device']!r}, 0x{m['value']:02X}): "
+          f"({m['name']!r}, 0x{m['moved_to']:02X}),")
+    a("}")
+    a("LEGACY_EVENTS = {")
+    for m in c["legacy_event_map"]:
+        a(f"    ({m['profile']}, {m['device']!r}, 0x{m['value']:02X}): "
+          f"({m['name']!r}, 0x{m['moved_to']:02X}),")
+    a("}")
+    a("RETIRED_OPCODES = [" + ", ".join(f"0x{r['value']:02X}"
+                                        for r in c["retired_opcodes"]) + "]")
+    a("RETIRED_EVENTS = [" + ", ".join(f"0x{r['value']:02X}"
+                                       for r in c["retired_events"]) + "]")
+    a("")
+
+    return "\n".join(out) + "\n"
+
+
+# --------------------------------------------------------------------------- #
+def main() -> int:
+    check_only = "--check" in sys.argv
+    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    if not args:
+        print(__doc__)
+        return 2
+
+    base = spec_mod.load_common()
+    rc = 0
+    for arg in args:
+        device_yaml = pathlib.Path(arg).resolve()
+        dev = spec_mod.load_device(device_yaml, base)
+        repo_root = device_yaml.parent.parent
+
+        targets = {
+            "h": (repo_root / dev.raw["outputs"]["h"], gen_h(dev)),
+            "c": (repo_root / dev.raw["outputs"]["c"], gen_c(dev)),
+            "py": (repo_root / dev.raw["outputs"]["py"], gen_py(dev)),
+        }
+
+        print(f"\n{dev.name}  (profil {base.profile_version}, baza {base.base_hash})")
+        for kind, (path, text) in targets.items():
+            existing = path.read_text(encoding="utf-8") if path.is_file() else None
+            same = existing is not None and existing.replace("\r\n", "\n") == text
+            if check_only:
+                mark = "aktualny" if same else "ROZNI SIE"
+                print(f"  [{mark:>9}] {path.relative_to(repo_root)}")
+                if not same:
+                    rc = 1
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8", newline="\n")
+                print(f"  [{'bez zmian' if same else '   zapisano'}] "
+                      f"{path.relative_to(repo_root)}  ({len(text)} B)")
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
