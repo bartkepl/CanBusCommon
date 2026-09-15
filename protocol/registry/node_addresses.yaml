@@ -50,9 +50,13 @@ assignments:
   - node: 0x01
     device_type: 0x0001
     label: "MPSWP #1"
-    uid: null            # do uzupelnienia po odczycie GET_INFO
+    uid: "4F001C000A50305853353120"   # odczytane z GET_INFO 2026-09-15
     enclosure: potted    # zalany, nieotwieralny - brak dostepu do SWD
-    notes: "Adres zamrozony: BL_NODE_ID wkompilowany w bootloader v1.0."
+    firmware: "2.7 build 7 (Release), hw 1.2, profil 1"
+    rollback_image: "MPSWP/releases/app-v2.7-build7 (zweryfikowany 2026-09-15)"
+    notes: "Adres zamrozony: BL_NODE_ID wkompilowany w bootloader v1.0.
+            UID identyfikuje fizyczny egzemplarz niezaleznie od NODE_ID - jedyny
+            pewny sposob sprawdzenia, ze flashujemy wlasciwa plytke."
   - node: 0x10
     device_type: 0x0002
     label: "MPCC #1"
