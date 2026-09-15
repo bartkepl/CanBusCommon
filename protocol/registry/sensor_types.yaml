@@ -1,0 +1,70 @@
+# =============================================================================
+#  REJESTR: typy czujnikow / zrodel pomiarowych
+# =============================================================================
+#  Identyfikator czujnika pojawia sie na magistrali w dwoch miejscach:
+#    - pole ARG przy REQUEST/READ_SENSOR   ("odczytaj wszystko z czujnika X")
+#    - pole OBJ przy FUNC=EVENT            (zrodlo zdarzenia SENSOR_FAULT itd.)
+#
+#  DLACZEGO GLOBALNIE, a nie per urzadzenie:
+#  Zdarzenia sa asynchroniczne — host moze odebrac EVENT SENSOR_FAULT z OBJ=0x07
+#  zanim zdazy wykonac GET_INFO na tym wezle i poznac jego typ. Globalny rejestr
+#  sprawia, ze "0x07" zawsze znaczy STS31, niezaleznie od tego, kto nadal.
+#
+#  Stan zastany byl juz zgodny (STS31=0x07, PCF8574=0x0B, MCU=0x0C w obu
+#  projektach) — ten rejestr utrwala zgodnosc, zanim kolejne wezly ja zepsuja.
+#
+#  ZASADA NIENARUSZALNA: id raz przydzielone nie zmienia znaczenia.
+# =============================================================================
+
+version: 1
+
+sensors:
+  # --- 0x01..0x0F : czujniki srodowiskowe (stan zastany z MPSWP) ------------
+  - { id: 0x01, name: HTU21D,     part: "HTU21D",     bus: i2c,
+      provides: [TEMP, HUM],              desc: "Temperatura + wilgotnosc" }
+  - { id: 0x02, name: SHT45,      part: "SHT45",      bus: i2c,
+      provides: [TEMP, HUM],              desc: "Temperatura + wilgotnosc, wysoka dokladnosc" }
+  - { id: 0x03, name: MPL3115A2,  part: "MPL3115A2",  bus: i2c,
+      provides: [TEMP, PRESS],            desc: "Cisnienie + temperatura" }
+  - { id: 0x04, name: LPS25HB,    part: "LPS25HB",    bus: i2c,
+      provides: [TEMP, PRESS],            desc: "Cisnienie + temperatura" }
+  - { id: 0x05, name: BME680,     part: "BME680",     bus: i2c,
+      provides: [TEMP, HUM, PRESS, GAS_RES, IAQ], desc: "Srodowiskowy 4-w-1 + czujnik gazu" }
+  - { id: 0x06, name: SGP41,      part: "SGP41",      bus: i2c,
+      provides: [VOC_RAW, NOX_RAW, VOC_INDEX, NOX_INDEX], desc: "Jakosc powietrza VOC/NOx" }
+  - { id: 0x07, name: STS31_CPU,  part: "STS31-DIS",  bus: i2c,
+      provides: [TEMP],                   desc: "Temperatura przy MCU (plytka CPU)" }
+  - { id: 0x08, name: STS31_SENS, part: "STS31-DIS",  bus: i2c,
+      provides: [TEMP],                   desc: "Temperatura na plytce czujnikow" }
+  - { id: 0x09, name: TMP117,     part: "TMP117",     bus: i2c,
+      provides: [TEMP],                   desc: "Temperatura, najwyzsza dokladnosc" }
+  - { id: 0x0A, name: AS3935,     part: "AS3935",     bus: i2c,
+      provides: [LIGHTNING_DIST, LIGHTNING_ENERGY], desc: "Detektor wyladowan atmosferycznych" }
+  - { id: 0x0B, name: PCF8574,    part: "PCF8574",    bus: i2c,
+      provides: [],                       desc: "Ekspander I/O - nie mierzy, zrodlo przerwan" }
+  - { id: 0x0C, name: MCU,        part: "STM32L432KCU6", bus: internal,
+      provides: [MCU_TEMP, VDDA, VBAT],   desc: "Wewnetrzny ADC MCU" }
+
+  # --- 0x10..0x1F : tory analogowe / AFE ------------------------------------
+  - { id: 0x10, name: AFE,        part: "dzielniki rezystorowe", bus: internal,
+      provides: [VOLTAGE_CH0, VOLTAGE_CH1, VOLTAGE_CH2, VOLTAGE_CH3,
+                 VOLTAGE_CH4, VOLTAGE_CH5, VOLTAGE_CH6],
+      desc: "Wejscia napieciowe przez dzielniki (MPCC)" }
+
+  # --- 0x20..0x2F : nawigacja ------------------------------------------------
+  - { id: 0x20, name: GNSS,       part: "odbiornik GNSS", bus: uart,
+      provides: [LATITUDE, LONGITUDE, ALTITUDE, SPEED, COURSE, SATELLITES, HDOP, FIX_TYPE],
+      desc: "Odbiornik nawigacyjny (CanGnssNode)" }
+
+  # --- 0x30..0x3F : radiometria ---------------------------------------------
+  - { id: 0x30, name: GM_TUBE,    part: "tuba Geigera-Mullera", bus: internal,
+      provides: [CPM, DOSE_RATE, DOSE_ACC], desc: "Licznik G-M (CanGeigerProbe)" }
+  - { id: 0x31, name: HV_MONITOR, part: "monitor napiecia anodowego", bus: internal,
+      provides: [TUBE_HV],                desc: "Pomiar napiecia zasilania tuby" }
+
+# -----------------------------------------------------------------------------
+# Zarezerwowane
+# -----------------------------------------------------------------------------
+reserved:
+  - { id: 0x00, desc: "SYSTEM - zrodlo zdarzen niezwiazanych z czujnikiem.
+                       NIGDY nie przydzielac czujnikowi." }

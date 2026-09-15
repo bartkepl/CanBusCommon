@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""
+CanBusCommon — wczytywanie i scalanie specyfikacji protokolu.
+
+Wspolny modul dla generatora (generate.py) i walidatora
+(tools/validate_ecosystem.py). Jedno miejsce, w ktorym zdefiniowane jest, co
+znaczy "specyfikacja urzadzenia" — dzieki temu generator nigdy nie wyemituje
+czegos, czego walidator by nie przepuscil.
+
+Model:
+    common.yaml + registry/*.yaml   warstwa wspolna (to repozytorium)
+    <projekt>/protocol/device.yaml  warstwa device-specific (repo urzadzenia)
+        -> DeviceSpec               scalona, rozwiazana specyfikacja
+"""
+from __future__ import annotations
+
+import hashlib
+import pathlib
+from dataclasses import dataclass, field
+from typing import Any
+
+try:
+    import yaml
+except ImportError:  # pragma: no cover
+    raise SystemExit("Brak PyYAML — zainstaluj:  pip install pyyaml")
+
+COMMON_ROOT = pathlib.Path(__file__).resolve().parent
+REGISTRY_DIR = COMMON_ROOT / "registry"
+
+# Rozmiary typow w bajtach — jedno zrodlo prawdy dla ukladow pol.
+CTYPE_SIZE = {"u8": 1, "u16": 2, "u32": 4, "i16": 2, "i32": 4, "f32": 4}
+
+C_TYPE = {
+    "u8": "uint8_t", "u16": "uint16_t", "u32": "uint32_t",
+    "i16": "int16_t", "i32": "int32_t", "f32": "float",
+}
+PY_STRUCT = {"u8": "B", "u16": "H", "u32": "I", "i16": "h", "i32": "i", "f32": "f"}
+
+
+def _load_yaml(path: pathlib.Path) -> dict:
+    if not path.is_file():
+        raise SystemExit(f"Brak pliku specyfikacji: {path}")
+    with open(path, "r", encoding="utf-8") as fh:
+        return yaml.safe_load(fh)
+
+
+def _sha256(path: pathlib.Path) -> str:
+    """Skrot pliku po normalizacji koncow linii — CRLF/LF nie zmienia wyniku."""
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
+
+
+# --------------------------------------------------------------------------- #
+#  Warstwa wspolna
+# --------------------------------------------------------------------------- #
+@dataclass
+class Common:
+    """Wspolna baza: common.yaml + wszystkie rejestry."""
+    common: dict
+    quantities: dict            # name -> wpis rejestru
+    quantities_by_id: dict      # id   -> wpis rejestru
+    sensors: dict               # name -> wpis rejestru
+    sensors_by_id: dict         # id   -> wpis rejestru
+    device_types: dict          # id   -> wpis rejestru
+    node_addresses: dict
+    opcode_ranges: dict
+    base_hash: str              # skrot calej warstwy wspolnej
+
+    @property
+    def profile_version(self) -> int:
+        return int(self.common["meta"]["profile_version"])
+
+    @property
+    def proto_version(self) -> int:
+        return int(self.common["meta"]["proto_version"])
+
+    def capability_bit(self, name: str) -> int:
+        for cap in self.common["capabilities"]:
+            if cap["name"] == name:
+                return int(cap["bit"])
+        raise KeyError(f"Nieznane capability: {name}")
+
+    def range_for(self, space: str, tier: str) -> tuple[int, int]:
+        """Zakres (first, last) dla warstwy 'tier' w przestrzeni 'space'."""
+        for r in self.opcode_ranges[space]:
+            if r["tier"] == tier:
+                return int(r["first"]), int(r["last"])
+        raise KeyError(f"Brak zakresu {space}/{tier}")
+
+
+def load_common() -> Common:
+    common_path = COMMON_ROOT / "common.yaml"
+    reg = {
+        name: REGISTRY_DIR / f"{name}.yaml"
+        for name in ("quantities", "sensor_types", "device_types",
+                     "node_addresses", "opcode_ranges")
+    }
+
+    common = _load_yaml(common_path)
+    quantities_doc = _load_yaml(reg["quantities"])
+    sensors_doc = _load_yaml(reg["sensor_types"])
+    device_types_doc = _load_yaml(reg["device_types"])
+    node_addresses = _load_yaml(reg["node_addresses"])
+    opcode_ranges = _load_yaml(reg["opcode_ranges"])
+
+    # Skrot warstwy wspolnej — stemplowany w kazdy generowany plik. Rozjazd
+    # miedzy projektami staje sie przez to natychmiast widoczny.
+    digest = hashlib.sha256()
+    for path in [common_path, *reg.values()]:
+        digest.update(_sha256(path).encode())
+    base_hash = digest.hexdigest()[:16]
+
+    quantities = {q["name"]: q for q in quantities_doc["quantities"]}
+    quantities_by_id = {q["id"]: q for q in quantities_doc["quantities"]}
+    sensors = {s["name"]: s for s in sensors_doc["sensors"]}
+    sensors_by_id = {s["id"]: s for s in sensors_doc["sensors"]}
+
+    return Common(
+        common=common,
+        quantities=quantities,
+        quantities_by_id=quantities_by_id,
+        sensors=sensors,
+        sensors_by_id=sensors_by_id,
+        device_types={d["id"]: d for d in device_types_doc["device_types"]},
+        node_addresses=node_addresses,
+        opcode_ranges=opcode_ranges,
+        base_hash=base_hash,
+    )
+
+
+# --------------------------------------------------------------------------- #
+#  Specyfikacja urzadzenia
+# --------------------------------------------------------------------------- #
+@dataclass
+class DeviceSpec:
+    """Scalona specyfikacja jednego typu urzadzenia."""
+    base: Common
+    device: dict
+    raw: dict
+    path: pathlib.Path
+    # Kanaly telemetrii rozwiazane z nazw na pelne wpisy rejestru wielkosci.
+    telemetry: list[dict] = field(default_factory=list)
+    # Wielkosci uzywane przez czujniki (READ_SENSOR) — tez z rejestru.
+    quantities: list[dict] = field(default_factory=list)
+    # Czujniki rozwiazane z nazw na wpisy rejestru typow czujnikow.
+    sensors: list[dict] = field(default_factory=list)
+
+    @property
+    def name(self) -> str:
+        return self.device["name"]
+
+    @property
+    def device_type(self) -> int:
+        return int(self.device["device_type"])
+
+    @property
+    def capabilities_mask(self) -> int:
+        mask = 0
+        for cap in self.device.get("capabilities", []):
+            mask |= 1 << self.base.capability_bit(cap)
+        return mask
+
+    # --- sekcje device-specific (puste listy gdy urzadzenie ich nie ma) ------
+    @property
+    def device_opcodes(self) -> list[dict]:
+        return self.raw.get("device_opcodes") or []
+
+    @property
+    def device_events(self) -> list[dict]:
+        return self.raw.get("device_events") or []
+
+    @property
+    def device_params(self) -> list[dict]:
+        return self.raw.get("device_params") or []
+
+    @property
+    def all_opcodes(self) -> list[dict]:
+        """Uniwersalne + powszechnej praktyki obslugiwane + device-specific."""
+        base = list(self.base.common["universal_opcodes"])
+        supported = set(self.device.get("capabilities", []))
+        for op in self.base.common["common_practice_opcodes"]:
+            if op.get("capability") in supported:
+                base.append(op)
+        return base + self.device_opcodes
+
+    @property
+    def all_events(self) -> list[dict]:
+        return list(self.base.common["universal_events"]) + self.device_events
+
+    @property
+    def all_params(self) -> list[dict]:
+        """Uniwersalne (tylko zadeklarowane przez urzadzenie) + device-specific.
+
+        Urzadzenie deklaruje w 'universal_params_implemented', ktore parametry
+        warstwy uniwersalnej go dotycza. Obowiazkowe sa dokladane zawsze.
+        """
+        implemented = set(self.device.get("universal_params_implemented", []))
+        out = []
+        for p in self.base.common["universal_params"]:
+            if p.get("mandatory") or p["name"] in implemented:
+                merged = dict(p)
+                # Urzadzenie moze zawezic zakres/domyslna wartosc, nigdy poszerzyc.
+                override = (self.raw.get("universal_param_overrides") or {}).get(p["name"])
+                if override:
+                    merged.update(override)
+                out.append(merged)
+        return out + self.device_params
+
+
+def load_device(device_yaml: pathlib.Path, base: Common | None = None) -> DeviceSpec:
+    """Wczytuje device.yaml i rozwiazuje odwolania do rejestrow."""
+    base = base or load_common()
+    raw = _load_yaml(device_yaml)
+
+    if "device" not in raw:
+        raise SystemExit(f"{device_yaml}: brak sekcji 'device'")
+
+    spec = DeviceSpec(base=base, device=raw["device"], raw=raw, path=device_yaml)
+
+    # Kanaly telemetrii podawane sa NAZWAMI wielkosci, nie numerami — numer
+    # pochodzi wylacznie z rejestru. Dzieki temu nie da sie przypisac kanalowi
+    # blednego identyfikatora.
+    for qname in raw.get("telemetry_channels") or []:
+        if qname not in base.quantities:
+            raise SystemExit(
+                f"{device_yaml}: kanal telemetrii '{qname}' nie istnieje w "
+                f"registry/quantities.yaml"
+            )
+        spec.telemetry.append(base.quantities[qname])
+
+    # Czujniki tak samo: nazwa z rejestru, numer WYLACZNIE z rejestru. Numer
+    # czujnika jedzie w OBJ zdarzen, ktore host moze odebrac zanim pozna typ
+    # wezla — dlatego musi znaczyc to samo na calej magistrali.
+    for sname in raw.get("sensors") or []:
+        if sname not in base.sensors:
+            raise SystemExit(
+                f"{device_yaml}: czujnik '{sname}' nie istnieje w "
+                f"registry/sensor_types.yaml"
+            )
+        spec.sensors.append(base.sensors[sname])
+
+    used: dict[str, dict] = {}
+    for qname in raw.get("quantities") or []:
+        if qname not in base.quantities:
+            raise SystemExit(
+                f"{device_yaml}: wielkosc '{qname}' nie istnieje w "
+                f"registry/quantities.yaml"
+            )
+        used[qname] = base.quantities[qname]
+    # Kanaly telemetrii sa zawsze takze wielkosciami urzadzenia.
+    for q in spec.telemetry:
+        used.setdefault(q["name"], q)
+    # Podobnie wszystko, co deklaruja czujniki urzadzenia — inaczej READ_SENSOR
+    # zwrocilby wielkosc, ktorej nie ma w wygenerowanej tablicy skal.
+    for s in spec.sensors:
+        for qname in s.get("provides") or []:
+            if qname not in base.quantities:
+                raise SystemExit(
+                    f"registry/sensor_types.yaml: czujnik '{s['name']}' deklaruje "
+                    f"wielkosc '{qname}', ktorej nie ma w registry/quantities.yaml"
+                )
+            used.setdefault(qname, base.quantities[qname])
+    spec.quantities = sorted(used.values(), key=lambda q: q["id"])
+
+    return spec
+
+
+def discover_devices(search_root: pathlib.Path) -> list[pathlib.Path]:
+    """Znajduje wszystkie protocol/device.yaml w repozytoriach obok tego repo."""
+    found = []
+    for child in sorted(search_root.iterdir()):
+        if not child.is_dir():
+            continue
+        candidate = child / "protocol" / "device.yaml"
+        if candidate.is_file():
+            found.append(candidate)
+    return found
