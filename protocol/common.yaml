@@ -1,0 +1,503 @@
+# =============================================================================
+#  CanBusCommon — WSPOLNA BAZA PROTOKOLU (JEDNO ZRODLO PRAWDY)
+# =============================================================================
+#  Warstwa uniwersalna i powszechnej praktyki, wspolna dla WSZYSTKICH wezlow na
+#  magistrali. Kazde repozytorium urzadzenia dolacza ten plik przez
+#  protocol/device.yaml (klucz 'extends') i dokłada wylacznie swoje sekcje
+#  device-specific.
+#
+#  Podzial warstw (wzorowany na HART):
+#    UNIVERSAL       obowiazkowe, identyczna semantyka na kazdym wezle
+#    COMMON PRACTICE opcjonalne, ale semantyka narzucona; obecnosc w CAPABILITIES
+#    DEVICE SPECIFIC w device.yaml danego projektu
+#
+#  Zakresy numerow: registry/opcode_ranges.yaml
+#  Wielkosci fizyczne: registry/quantities.yaml
+#  Adresy wezlow: registry/node_addresses.yaml
+#  Typy urzadzen: registry/device_types.yaml
+#
+#  ZASADY NIENARUSZALNE
+#    1. Numer raz wycofany NIGDY nie wraca do uzycia (wpis 'retired').
+#    2. Zakres OBJ 0x70..0x7F nalezy do bootloadera i jest zamrozony.
+#    3. Znaczenie istniejacego pola nie zmienia sie - pola dokladamy na koncu.
+# =============================================================================
+
+meta:
+  name: CanBusCommon
+  # Wersja PROFILU wspolnej bazy. Jedzie w GET_INFO (offset 23) i pozwala
+  # hostowi rozpoznac, wg jakich regul dekodowac wezel:
+  #   0 = przed migracja (GET_INFO 4 B, MPCC sprzed ujednolicenia)
+  #   1 = MPSWP przed migracja (GET_INFO 21 B)
+  #   2 = ta baza
+  profile_version: 2
+  # Wersja UKLADU 29-bitowego ID. Podnosic TYLKO przy zmianie znaczenia pol ID.
+  proto_version: 1
+  endianness: little
+  can:
+    standard: "CAN 2.0B"
+    id_bits: 29
+    bitrate: 500000
+    max_dlc: 8
+
+# -----------------------------------------------------------------------------
+# Uklad 29-bitowego identyfikatora (od MSB). ZAMROZONY.
+#   bity [28:24]  FUNC  (5b)  klasa komunikatu (mniejsza = wyzszy priorytet)
+#   bity [23:16]  NODE  (8b)  adres wezla (0xFF = broadcast)
+#   bity [15:8]   OBJ   (8b)  obiekt: kanal telemetrii / opcode / zrodlo zdarzenia
+#   bity [7:0]    ARG   (8b)  argument: id czujnika / id parametru / kod zdarzenia
+# -----------------------------------------------------------------------------
+id_layout:
+  - { name: FUNC, bits: 5, shift: 24 }
+  - { name: NODE, bits: 8, shift: 16 }
+  - { name: OBJ,  bits: 8, shift: 8  }
+  - { name: ARG,  bits: 8, shift: 0  }
+
+nodes:
+  broadcast: 0xFF
+  unconfigured: 0x00
+  host: 0xFE
+
+# -----------------------------------------------------------------------------
+# FUNC — klasy komunikatow. ZAMROZONE.
+# Priorytet wynika wprost z arbitrazu CAN: mniejsza wartosc wygrywa magistrale.
+# -----------------------------------------------------------------------------
+functions:
+  - { name: EVENT,    value: 0x01, dir: node_to_bus, desc: "Zdarzenia/alarmy asynchroniczne (najwyzszy priorytet)" }
+  - { name: REQUEST,  value: 0x08, dir: pc_to_node,  desc: "Zapytanie/komenda z hosta do wezla" }
+  - { name: RESPONSE, value: 0x09, dir: node_to_pc,  desc: "Odpowiedz jednoramkowa (byte0 = status)" }
+  - { name: STREAM,   value: 0x0A, dir: node_to_pc,  desc: "Odpowiedz wieloramkowa (byte0 = naglowek segmentu)" }
+  - { name: TELEMETRY,value: 0x10, dir: node_to_bus, desc: "Cykliczny broadcast wartosci (najnizszy priorytet)" }
+
+# =============================================================================
+#  KOMENDY UNIWERSALNE (OBJ 0x00..0x1F) — obowiazkowe na kazdym wezle
+# =============================================================================
+universal_opcodes:
+  - { name: PING,             value: 0x00, arg: none,    response: RESPONSE,
+      desc: "Test obecnosci. Odpowiedz OK. Uzywane takze do detekcji konfliktu adresow." }
+  - { name: GET_INFO,         value: 0x01, arg: none,    response: STREAM,
+      desc: "Ramka identyfikacyjna (jak HART cmd 0). Uklad: info_layout. 28 B." }
+  - { name: READ_AVG,         value: 0x02, arg: quantity, response: RESPONSE,
+      desc: "Odczyt biezacej wartosci kanalu (ARG = id wielkosci z rejestru)." }
+  - { name: READ_SENSOR,      value: 0x03, arg: sensor,  response: STREAM,
+      desc: "Wszystkie wielkosci czujnika. Segmenty po 6 B: [qty u8, value i32 LE, reading_status u8]." }
+  - { name: READ_PARAM,       value: 0x04, arg: param,   response: RESPONSE,
+      desc: "Odczyt parametru (ARG = id parametru)." }
+  - { name: WRITE_PARAM,      value: 0x05, arg: param,   response: RESPONSE,
+      desc: "Zapis parametru (ARG = id, dane = wartosc). Odrzucany gdy CAL_LOCK=1 dla parametrow kalibracyjnych." }
+  - { name: LIST_SENSORS,     value: 0x06, arg: none,    response: STREAM,
+      desc: "Pary (id_czujnika, status). Status: 0=obecny, 1=nieobecny, 2=awaria, 3=wylaczony." }
+  - { name: SAVE_CONFIG,      value: 0x07, arg: none,    response: RESPONSE,
+      desc: "Zapis konfiguracji do pamieci nieulotnej." }
+  - { name: LOAD_DEFAULTS,    value: 0x08, arg: none,    response: RESPONSE,
+      guard: 0x5A,
+      desc: "Przywrocenie wartosci domyslnych. WYMAGA dane[0]=0x5A - komenda kasuje
+             cala kalibracje, wiec ma taka sama ochrone jak RESET." }
+  - { name: GET_TIME,         value: 0x09, arg: none,    response: RESPONSE,
+      desc: "Odczyt RTC. Dane: 7 B BCD (format MCP79410)." }
+  - { name: SET_TIME,         value: 0x0A, arg: none,    response: RESPONSE,
+      desc: "Ustawienie RTC. Dane: 7 B BCD (format MCP79410). UWAGA: wczesniejsza
+             dokumentacja MPSWP blednie podawala 'unix u32' - firmware zawsze
+             oczekiwal 7 B BCD." }
+  - { name: GET_STATUS,       value: 0x0B, arg: none,    response: RESPONSE,
+      desc: "Status podsystemow (jak HART cmd 48). Uklad: status_layout. Dokladnie
+             7 B po bajcie statusu - MIESCI SIE W JEDNEJ RAMCE CAN i ta wlasnosc
+             jest zamrozona. Rozszerzenia ida przez GET_STATUS_EXT." }
+  - { name: RESET,            value: 0x0C, arg: none,    response: RESPONSE,
+      guard: 0xA5,
+      desc: "Reset wezla po odeslaniu ACK. WYMAGA dane[0]=0xA5." }
+  - { name: ENTER_BOOTLOADER, value: 0x0D, arg: none,    response: RESPONSE,
+      guard: 0xB0,
+      desc: "Wejscie w bootloader: po ACK magic w SRAM2 i software reset.
+             WYMAGA dane[0]=0xB0. Wartosc 0x0D jest ZAMROZONA dla calego
+             ekosystemu - wynika z bootloadera zalanego MPSWP." }
+  # --- UWAGA: nowe komendy uniwersalne zaczynaja sie od 0x12, nie od 0x0E. ---
+  # Numery 0x0E..0x11 byly juz w uzyciu w profilach 0/1 (patrz legacy_opcode_map)
+  # i sa NIEUZYWALNE. Szczegolnie 0x11: w MPCC profilu 0 to ENTER_BOOTLOADER z
+  # guardem 0xB0. Gdyby SET_TIME_SYNC (broadcast, dane zaczynajace sie mlodszym
+  # bajtem unix timestamp) trafil na ten numer, to co ~256 synchronizacja
+  # wrzucalby niezmigrowany wezel w bootloader. Przy cyklicznym sync to nie
+  # ryzyko, tylko pewnosc.
+  - { name: GET_CAPABILITIES, value: 0x12, arg: none,    response: RESPONSE,
+      desc: "Bitmapa CAPABILITIES (u32 LE) - ktore grupy funkcji wezel obsluguje.
+             Pozwala hostowi generycznemu skonfigurowac sie bez wiedzy o typie." }
+  - { name: LIST_PARAMS,      value: 0x13, arg: none,    response: STREAM,
+      desc: "Enumeracja parametrow. Segmenty po 3 B: [id u8, typ u8, flagi u8]
+             (flagi: bit0 access rw, bit1 storage nv, bit2 kalibracyjny).
+             Bez nazw i opisow - te host bierze z rejestru po DEVICE_TYPE." }
+  - { name: LIST_CHANNELS,    value: 0x14, arg: none,    response: STREAM,
+      desc: "Enumeracja nadawanych kanalow telemetrii. Segmenty po 2 B:
+             [quantity_id u8, flagi u8] (bit0 = aktywny)." }
+  - { name: SET_TIME_SYNC,    value: 0x15, arg: none,    response: none,
+      desc: "BROADCAST (NODE=0xFF) z hosta: wspolna os czasu dla calej magistrali.
+             Dane: unix u32 LE + ms u16 LE. Wezel ustawia RTC bez odpowiedzi
+             (odpowiedzi od wielu wezlow naraz zalalyby magistrale)." }
+  - { name: GET_COUNTERS,     value: 0x16, arg: none,    response: STREAM,
+      desc: "Liczniki diagnostyczne warstwy lacza. Uklad: counters_layout." }
+
+# -----------------------------------------------------------------------------
+# NUMERY WYCOFANE — NIGDY nie uzywac ponownie w zadnym znaczeniu.
+# -----------------------------------------------------------------------------
+#  Powod jest praktyczny, nie estetyczny: na magistrali moga jednoczesnie
+#  pracowac wezly w profilu 0, 1 i 2. Host nie zawsze zdazyl wykonac GET_INFO,
+#  zanim wysle komende albo odbierze zdarzenie. Numer o dwoch znaczeniach jest
+#  wtedy niejednoznaczny w sposob, ktorego nie da sie rozstrzygnac.
+# -----------------------------------------------------------------------------
+retired_opcodes:
+  - { value: 0x0E, status: retired,
+      reason: "MPSWP/profil1 = CALIB_ANTENNA, MPCC/profil0 = SET_OUTPUT.
+               Dwa rozne znaczenia historyczne - numer spalony." }
+  - { value: 0x0F, status: retired,
+      reason: "MPCC/profil0 = SET_LED." }
+  - { value: 0x10, status: retired,
+      reason: "MPCC/profil0 = READ_ADC." }
+  - { value: 0x11, status: retired,
+      reason: "MPCC/profil0 = ENTER_BOOTLOADER (guard 0xB0). Najgrozniejszy do
+               ponownego uzycia - patrz komentarz przy SET_TIME_SYNC." }
+
+# -----------------------------------------------------------------------------
+# 0x0D — swiadome PRZYJECIE znaczenia, nie ponowne uzycie
+# -----------------------------------------------------------------------------
+#  0x0D = ENTER_BOOTLOADER pochodzi z MPSWP (profil 1) i zostaje wartoscia
+#  uniwersalna dla calego ekosystemu, bo jest wpisana w bootloader zalanego,
+#  nieotwieralnego egzemplarza. MPCC porzuca swoje GET_OUTPUT z tego numeru.
+#
+#  Dlaczego to bezpieczne mimo reguly wyzej - guard byte rozstrzyga w OBU
+#  kierunkach:
+#    host profil2 -> wezel MPCC profil0 : 0x0D czytane jako GET_OUTPUT (odczyt,
+#        bez skutkow ubocznych); ENTER_BOOTLOADER i tak wymaga dane[0]=0xB0
+#    host profil0 -> wezel MPCC profil2 : GET_OUTPUT nie niesie 0xB0 w dane[0],
+#        wiec ENTER_BOOTLOADER odrzuca ramke z ERR_BAD_PARAM
+#  Zaden kierunek nie prowadzi do niezamierzonego wejscia w bootloader.
+adopted_opcodes:
+  - { value: 0x0D, name: ENTER_BOOTLOADER, adopted_from: MPSWP, profile: 1,
+      guard: 0xB0 }
+
+# -----------------------------------------------------------------------------
+# MAPA ZGODNOSCI WSTECZNEJ — jak dekodowac wezly w profilach 0 i 1
+# -----------------------------------------------------------------------------
+#  Hosty MUSZA to znac, dopoki na magistrali moze pojawic sie niezmigrowany
+#  wezel. Generator emituje to do tablic po stronie hosta.
+# -----------------------------------------------------------------------------
+legacy_opcode_map:
+  - { profile: 0, device: MPCC, value: 0x0D, name: GET_OUTPUT,       moved_to: 0x80 }
+  - { profile: 0, device: MPCC, value: 0x0E, name: SET_OUTPUT,       moved_to: 0x81 }
+  - { profile: 0, device: MPCC, value: 0x0F, name: SET_LED,          moved_to: 0x82 }
+  - { profile: 0, device: MPCC, value: 0x10, name: READ_ADC,         moved_to: 0x83 }
+  - { profile: 0, device: MPCC, value: 0x11, name: ENTER_BOOTLOADER, moved_to: 0x0D }
+  - { profile: 1, device: MPSWP, value: 0x0E, name: CALIB_ANTENNA,   moved_to: 0x80 }
+
+# =============================================================================
+#  KOMENDY POWSZECHNEJ PRAKTYKI (OBJ 0x20..0x5F) — opcjonalne
+# =============================================================================
+common_practice_opcodes:
+  - { name: GET_STATUS_EXT, value: 0x20, arg: none, response: STREAM,
+      capability: STATUS_EXT,
+      desc: "Status rozszerzony - to, co nie zmiescilo sie w jednej ramce
+             GET_STATUS. Uklad: status_ext_layout." }
+  - { name: SELF_TEST,      value: 0x21, arg: none, response: RESPONSE,
+      capability: SELF_TEST,
+      desc: "Wymuszenie autotestu na zadanie. Odpowiedz: maska wynikow POST.
+             Moze chwilowo wstrzymac pomiary - odpowiedz ERR_BUSY gdy wezel
+             jest w trakcie krytycznej operacji." }
+  - { name: CLEAR_COUNTERS, value: 0x22, arg: none, response: RESPONSE,
+      capability: COUNTERS,
+      desc: "Zerowanie licznikow diagnostycznych z GET_COUNTERS." }
+
+# =============================================================================
+#  KODY STATUSU (byte0 ramki RESPONSE) — ZAMROZONE
+# =============================================================================
+status_codes:
+  - { name: OK,               value: 0x00 }
+  - { name: ERR_UNKNOWN_CMD,  value: 0x01 }
+  - { name: ERR_BAD_PARAM,    value: 0x02 }
+  - { name: ERR_OUT_OF_RANGE, value: 0x03 }
+  - { name: ERR_SENSOR_ABSENT,value: 0x04 }
+  - { name: ERR_SENSOR_FAULT, value: 0x05 }
+  - { name: ERR_BUSY,         value: 0x06 }
+  - { name: ERR_READONLY,     value: 0x07, desc: "Takze: zapis zablokowany przez CAL_LOCK" }
+  - { name: ERR_NOT_READY,    value: 0x08 }
+  - { name: ERR_CRC,          value: 0x09, status: reserved,
+      desc: "ZAREZERWOWANY, nieuzywany. Klasyczny CAN ma wlasne CRC-15 z
+             automatyczna retransmisja sprzetowa - aplikacyjne CRC byloby
+             redundantne. Numer zachowany, by nie zostal uzyty do czego innego." }
+
+# =============================================================================
+#  ZDARZENIA UNIWERSALNE (ARG przy FUNC=EVENT, zakres 0x01..0x1F)
+#  OBJ = zrodlo: SYSTEM(0x00) albo id czujnika.
+# =============================================================================
+event_sources:
+  - { name: SYSTEM, value: 0x00 }
+
+universal_events:
+  - { name: BOOT,           value: 0x01,
+      desc: "Start wezla. Dane: [reset_cause u8, fw_ver u8, ost_usterka u8,
+             licznik_usterek u8, licznik_bootow u8, maska_POST u8].
+             reset_cause: bit0 LPWR, bit1 WWDG, bit2 IWDG, bit3 SOFT,
+             bit4 BOR/POR, bit5 PIN(NRST), bit6 OBL." }
+  - { name: SENSOR_ALERT,   value: 0x03,
+      desc: "Czujnik zglosil alarm progowy swoja linia ALERT. OBJ = id czujnika.
+             Uogolnienie dawnego STS31_ALERT - ta sama wartosc, szersze znaczenie." }
+  - { name: SENSOR_FAULT,   value: 0x04, desc: "Awaria czujnika. OBJ = id czujnika." }
+  - { name: SENSOR_BACK,    value: 0x05, desc: "Czujnik wrocil do sprawnosci." }
+  - { name: BUS_RECOVERED,  value: 0x06, desc: "Wyjscie z bus-off CAN lub odzysk I2C." }
+  - { name: HEARTBEAT,      value: 0x07,
+      desc: "Cykliczna diagnostyka (okres: parametr HEARTBEAT_PERIOD). Dane:
+             [uptime_s u16, busoff u8, i2c_err u8, can_drop u8, czujniki u8,
+             flagi u8]. Flagi: bit0 LSE, bit1 VDD_LOW, bit2 STACK_LOW,
+             bit3 RESET_LOOP, bit4 SELFTEST." }
+  - { name: SENSOR_IRQ,     value: 0x08,
+      desc: "Przerwanie z ekspandera wejsc. Dane: bitmapa aktywnych linii." }
+  - { name: CRITICAL_ALARM, value: 0x09,
+      desc: "Blad krytyczny - narastajace zbocze ERR.CRITICAL. Dane: [SYS u8, ERR u8]." }
+  - { name: SENSOR_RANGE,   value: 0x0C,
+      capability: RANGE_LIMITS,
+      desc: "Zmiana statusu zakresu odczytu (zbocze). OBJ = id czujnika. Dane:
+             [qty u8, reading_status u8, value i32 LE]." }
+  - { name: ADDR_CONFLICT,  value: 0x0D,
+      capability: ADDR_CONFLICT_DETECT,
+      desc: "Wykryto inny wezel o tym samym adresie. Zrodlo SYSTEM. Dane:
+             [node u8]. Wezel WSTRZYMUJE telemetrie, ale nadal odpowiada na
+             REQUEST, zeby dalo sie go przeadresowac. Adresu NIE zmienia sam." }
+  - { name: CONFIG_CHANGED, value: 0x0E,
+      desc: "Zapisano parametr. Dane: [param_id u8, zrodlo u8]
+             (zrodlo: 0=CAN, 1=menu lokalne, 2=automatyka). Pozwala drugiemu
+             hostowi zauwazyc zmiane dokonana nie przez niego." }
+
+# -----------------------------------------------------------------------------
+# NUMERY ZDARZEN WYCOFANE — NIGDY nie uzywac ponownie.
+# -----------------------------------------------------------------------------
+#  Zdarzenia sa asynchroniczne: host moze odebrac EVENT od wezla, ktorego
+#  jeszcze nie zdazyl zidentyfikowac przez GET_INFO. Niejednoznaczny kod
+#  zdarzenia jest wiec grozniejszy niz niejednoznaczny opcode - nie ma nawet
+#  guard byte, ktory moglby rozstrzygnac.
+#
+#  Dlatego SENSOR_RANGE, mimo ze awansuje do warstwy uniwersalnej, dostaje
+#  SWIEZY numer 0x0C zamiast zostac na 0x0B - na 0x0B MPCC mial OUTPUT_CHANGED.
+# -----------------------------------------------------------------------------
+retired_events:
+  - { value: 0x02, status: retired,
+      reason: "MPSWP/profil1 = LIGHTNING (device-specific w przestrzeni uniwersalnej)." }
+  - { value: 0x0A, status: retired,
+      reason: "MPSWP/profil1 = CALIB_DONE, MPCC/profil0 = BUTTON. Dwa znaczenia." }
+  - { value: 0x0B, status: retired,
+      reason: "MPSWP/profil1 = SENSOR_RANGE, MPCC/profil0 = OUTPUT_CHANGED. Dwa znaczenia." }
+
+legacy_event_map:
+  - { profile: 1, device: MPSWP, value: 0x02, name: LIGHTNING,      moved_to: 0x80 }
+  - { profile: 1, device: MPSWP, value: 0x03, name: STS31_ALERT,    moved_to: 0x03,
+      note: "Uogolnione do SENSOR_ALERT - ten sam numer, szersze znaczenie." }
+  - { profile: 1, device: MPSWP, value: 0x0A, name: CALIB_DONE,     moved_to: 0x81 }
+  - { profile: 1, device: MPSWP, value: 0x0B, name: SENSOR_RANGE,   moved_to: 0x0C }
+  - { profile: 0, device: MPCC,  value: 0x03, name: STS31_ALERT,    moved_to: 0x03 }
+  - { profile: 0, device: MPCC,  value: 0x0A, name: BUTTON,         moved_to: 0x80 }
+  - { profile: 0, device: MPCC,  value: 0x0B, name: OUTPUT_CHANGED, moved_to: 0x81 }
+
+# =============================================================================
+#  TELEMETRIA
+# =============================================================================
+#  ID = PACK(TELEMETRY, node, OBJ=quantity_id, ARG=0)
+#  Kanaly: WYLACZNIE identyfikatory z registry/quantities.yaml.
+telemetry_payload:
+  - { name: seq,   offset: 0, ctype: u8,  desc: "Licznik sekwencji per kanal - wykrywanie zgubionych ramek" }
+  - { name: flags, offset: 1, ctype: u8 }
+  - { name: value, offset: 2, ctype: i32, desc: "Wartosc skalowana wg quantity" }
+  - { name: qual,  offset: 6, ctype: u16, desc: "Miara jakosci/rozrzutu (0 = nieuzywane)" }
+
+telemetry_flags:
+  - { name: VALID,             bit: 0, desc: "0 => brak danych; host interpretuje jako NaN" }
+  - { name: CLAMPED,           bit: 5, desc: "Wartosc ograniczona do zakresu typu" }
+  - { name: RANGE_WARN,        bit: 6, desc: "Co najmniej jeden wklad poza LPL/UPL" }
+  - { name: RANGE_ERR_DROPPED, bit: 7, desc: "Co najmniej jeden wklad odrzucony (poza LTL/UTL)" }
+# bity [4:1] = liczba zrodel w usrednieniu (0..15)
+telemetry_source_count:
+  shift: 1
+  mask: 0x0F
+
+# =============================================================================
+#  STREAM — transfery segmentowane
+# =============================================================================
+stream_header:
+  last_bit: 7      # bit7 = ostatni segment
+  index_mask: 0x7F # bity[6:0] = indeks segmentu (0-based)
+
+# =============================================================================
+#  STATUS PODSYSTEMOW (GET_STATUS) — ZAMROZONY uklad 7 B
+# =============================================================================
+status_layout:
+  - { name: SYS,      offset: 0, ctype: u8 }
+  - { name: ERR,      offset: 1, ctype: u8 }
+  - { name: PRESENT,  offset: 2, ctype: u16, desc: "Bitmapa czujnikow sprawnych (pozycyjnie wg sensor_ids)" }
+  - { name: FAULT,    offset: 4, ctype: u16, desc: "Bitmapa czujnikow w awarii" }
+  - { name: NHEALTHY, offset: 6, ctype: u8 }
+
+status_sys_flags:
+  - { name: LSE_ACTIVE, bit: 0, desc: "Zegar LSE + autotrim MSI aktywny" }
+  - { name: RTC_OK,     bit: 1, desc: "RTC obecny (oscylator wystartowal)" }
+  - { name: CAN_OK,     bit: 2, desc: "Sterownik CAN zainicjowany i pracuje" }
+  - { name: I2C_OK,     bit: 3, desc: "Magistrala I2C zainicjowana i pracuje" }
+  - { name: ADC_OK,     bit: 4, desc: "Wewnetrzny ADC sprawny" }
+  - { name: FPU_OK,     bit: 5, desc: "FPU wlaczone (CP10/CP11 w CPACR)" }
+  - { name: CONFIG_OK,  bit: 6, desc: "Konfiguracja zaladowana i wazna" }
+  - { name: SENSORS_OK, bit: 7, desc: "Przynajmniej jedno zrodlo dostarcza dane" }
+
+status_err_flags:
+  - { name: CRITICAL,      bit: 0, desc: "Blad krytyczny aktywny (wyzwala EVENT CRITICAL_ALARM)" }
+  - { name: SENSOR_FAULT,  bit: 1, desc: "Co najmniej jeden czujnik w awarii" }
+  - { name: NO_SENSORS,    bit: 2, desc: "Zadne zrodlo nie dostarcza danych" }
+  - { name: WDT_RESET,     bit: 3, desc: "Ostatni reset od watchdoga (IWDG/WWDG)" }
+  - { name: NVM_ERROR,     bit: 4, desc: "Blad zapisu/odczytu pamieci nieulotnej" }
+  - { name: CAN_BUSOFF,    bit: 5, desc: "Wystapil i zostal odzyskany bus-off CAN" }
+  - { name: I2C_RECOVERED, bit: 6, desc: "Wykonano odzysk zawieszonej magistrali I2C" }
+  - { name: VBAT_LOW,      bit: 7, desc: "Napiecie VBAT ponizej progu" }
+
+# --- status rozszerzony (GET_STATUS_EXT, STREAM) — miejsce na nowe flagi ------
+status_ext_layout:
+  - { name: SYS2,        offset: 0, ctype: u8 }
+  - { name: ERR2,        offset: 1, ctype: u8 }
+  - { name: UPTIME_S,    offset: 2, ctype: u32 }
+  - { name: BOOT_COUNT,  offset: 6, ctype: u16 }
+  - { name: LAST_FAULT,  offset: 8, ctype: u8 }
+  - { name: POST_MASK,   offset: 9, ctype: u8 }
+
+status_err2_flags:
+  - { name: ADDR_CONFLICT, bit: 0, desc: "Wykryto inny wezel o tym samym adresie - telemetria wstrzymana" }
+  - { name: CAL_LOCKED,    bit: 1, desc: "Parametry kalibracyjne zablokowane (CAL_LOCK=1)" }
+  - { name: TIME_UNSYNCED, bit: 2, desc: "RTC nie byl synchronizowany od startu" }
+  - { name: RESET_LOOP,    bit: 3, desc: "Wykryto petle resetow" }
+
+# --- liczniki diagnostyczne (GET_COUNTERS, STREAM) ----------------------------
+counters_layout:
+  - { name: RX_FRAMES,  offset: 0,  ctype: u32 }
+  - { name: TX_FRAMES,  offset: 4,  ctype: u32 }
+  - { name: TX_DROPPED, offset: 8,  ctype: u16, desc: "Ramki odrzucone przy pelnej kolejce TX" }
+  - { name: RX_DROPPED, offset: 10, ctype: u16, desc: "Ramki odrzucone przy pelnym buforze RX" }
+  - { name: BUSOFF,     offset: 12, ctype: u16 }
+  - { name: I2C_ERR,    offset: 14, ctype: u16 }
+
+# =============================================================================
+#  STATUS ODCZYTU wzgledem limitow (jak HART) — Common Practice
+# =============================================================================
+#  LPL/UPL = zakres podstawowy (fizycznie wiarygodny), przekroczenie => WARN,
+#            wartosc NADAL bierze udzial w fuzji.
+#  LTL/UTL = zakres transduktora (karta katalogowa), przekroczenie => ERR,
+#            odczyt odrzucony z fuzji, ale nadal raportowany przez READ_SENSOR.
+#  Kolejnosc sprawdzania: najpierw LTL/UTL (czujnik fizycznie nie mogl tego
+#  zmierzyc), potem LPL/UPL.
+reading_status_codes:
+  - { name: OK,        value: 0x00, desc: "W zakresie LPL..UPL" }
+  - { name: WARN_LOW,  value: 0x01, desc: "Ponizej LPL - podejrzana, nadal uzywana" }
+  - { name: WARN_HIGH, value: 0x02, desc: "Powyzej UPL - podejrzana, nadal uzywana" }
+  - { name: ERR_LOW,   value: 0x03, desc: "Ponizej LTL - odrzucona z fuzji" }
+  - { name: ERR_HIGH,  value: 0x04, desc: "Powyzej UTL - odrzucona z fuzji" }
+
+sensor_status_codes:
+  - { name: PRESENT,  value: 0x00 }
+  - { name: ABSENT,   value: 0x01 }
+  - { name: FAULT,    value: 0x02 }
+  - { name: DISABLED, value: 0x03, desc: "Wylaczony parametrem EN_*" }
+
+# =============================================================================
+#  RAMKA IDENTYFIKACYJNA (GET_INFO) — jak HART cmd 0
+# =============================================================================
+#  28 B, wysylane segmentowane (STREAM, <=7 B/ramke => 4 segmenty).
+#  Offsety [0:20] sa ZAMROZONE i zgodne wstecz z profilem 1 (21 B) oraz
+#  z pierwotna 4-bajtowa wersja (profil 0). Nowe pola WYLACZNIE na koncu.
+#
+#  Rozpoznanie profilu po dlugosci odpowiedzi:
+#     4 B => profil 0    21 B => profil 1    28 B => profil 2
+# =============================================================================
+info_layout:
+  - { name: PROTO_VERSION,   offset: 0,  ctype: u8 }
+  - { name: FW_MAJOR,        offset: 1,  ctype: u8 }
+  - { name: FW_MINOR,        offset: 2,  ctype: u8 }
+  - { name: NODE,            offset: 3,  ctype: u8 }
+  - { name: HW_MAJOR,        offset: 4,  ctype: u8 }
+  - { name: HW_MINOR,        offset: 5,  ctype: u8 }
+  - { name: BUILD_REVISION,  offset: 6,  ctype: u16 }
+  - { name: BUILD_FLAGS,     offset: 8,  ctype: u8 }
+  - { name: UID,             offset: 9,  ctype: u8, len: 12, desc: "96-bit UID STM32 (3x u32 LE)" }
+  - { name: DEVICE_TYPE,     offset: 21, ctype: u16, desc: "registry/device_types.yaml" }
+  - { name: PROFILE_VERSION, offset: 23, ctype: u8,  desc: "meta.profile_version wspolnej bazy" }
+  - { name: CAPABILITIES,    offset: 24, ctype: u32, desc: "Bitmapa capabilities" }
+
+info_build_flags:
+  - { name: DEBUG, bit: 0, desc: "Build Debug - NIE uzywac w produkcji" }
+
+# =============================================================================
+#  CAPABILITIES — bitmapa u32 zglaszana w GET_INFO i GET_CAPABILITIES
+# =============================================================================
+#  Mowi hostowi, ktore grupy funkcji wezel faktycznie obsluguje. Host generyczny
+#  (logger) konfiguruje sie na tej podstawie bez wkompilowanej wiedzy o typie.
+capabilities:
+  - { name: TELEMETRY,            bit: 0,  desc: "Nadaje cykliczna telemetrie" }
+  - { name: SENSORS,              bit: 1,  desc: "READ_SENSOR / LIST_SENSORS maja sens" }
+  - { name: PARAMS_NV,            bit: 2,  desc: "SAVE_CONFIG / LOAD_DEFAULTS" }
+  - { name: RTC,                  bit: 3,  desc: "GET_TIME / SET_TIME" }
+  - { name: BOOTLOADER,           bit: 4,  desc: "ENTER_BOOTLOADER" }
+  - { name: TIME_SYNC,            bit: 5,  desc: "Przyjmuje SET_TIME_SYNC" }
+  - { name: LIST_PARAMS,          bit: 6 }
+  - { name: LIST_CHANNELS,        bit: 7 }
+  - { name: COUNTERS,             bit: 8,  desc: "GET_COUNTERS / CLEAR_COUNTERS" }
+  - { name: SELF_TEST,            bit: 9 }
+  - { name: CAL_LOCK,             bit: 10, desc: "Blokada zapisu parametrow kalibracyjnych" }
+  - { name: RANGE_LIMITS,         bit: 11, desc: "LPL/UPL/LTL/UTL + EVENT SENSOR_RANGE" }
+  - { name: ADDR_CONFLICT_DETECT, bit: 12 }
+  - { name: STATUS_EXT,           bit: 13, desc: "GET_STATUS_EXT" }
+  - { name: SENSOR_FUSION,        bit: 14, desc: "Wazona fuzja wielu czujnikow na kanal" }
+  - { name: OUTPUTS,              bit: 15, desc: "Sterowalne wyjscia" }
+  - { name: DISPLAY,              bit: 16, desc: "Lokalny wyswietlacz/menu" }
+  - { name: GNSS,                 bit: 17 }
+  - { name: RADIOMETRY,           bit: 18 }
+  - { name: LIGHTNING,            bit: 19 }
+
+# =============================================================================
+#  PARAMETRY UNIWERSALNE (id 0x01..0x0F) — ZAMROZONE id, typ i znaczenie
+# =============================================================================
+#  Wezel implementuje ten podzbior, ktory go dotyczy. NODE_ID i TELEMETRY_PERIOD
+#  sa OBOWIAZKOWE na kazdym wezle. Parametry device-specific: id 0x10..0xFF
+#  w device.yaml (kolizje id miedzy roznymi typami urzadzen sa dozwolone -
+#  parametr zawsze adresuje sie do konkretnego wezla).
+# =============================================================================
+universal_params:
+  - { id: 0x01, name: NODE_ID,          type: u8,  access: rw, storage: nv,
+      min: 1, max: 254, default: 1, unit: "-", mandatory: true,
+      desc: "Adres wezla na magistrali. Zakres przydzielony typowi urzadzenia -
+             patrz registry/node_addresses.yaml. Zmiana dziala od razu." }
+  - { id: 0x02, name: TELEMETRY_PERIOD, type: u16, access: rw, storage: nv,
+      min: 100, max: 60000, default: 2000, unit: "ms", mandatory: true,
+      desc: "Okres cyklicznego rozglaszania telemetrii." }
+  - { id: 0x03, name: MEASURE_PERIOD,   type: u16, access: rw, storage: nv,
+      min: 100, max: 60000, default: 1000, unit: "ms",
+      desc: "Okres pelnego cyklu pomiarowego. Dolna granica moze byc podniesiona
+             przez device.yaml, gdy peryferia tego wymagaja." }
+  - { id: 0x04, name: CAN_TERMINATION,  type: u8,  access: rw, storage: nv,
+      min: 0, max: 1, default: 1, unit: "0/1",
+      desc: "Rezystor terminujacy 120 Ohm na plytce. 1 = wlaczony (wezel na koncu
+             magistrali). Ustaw 0 dla wezla w srodku." }
+  - { id: 0x05, name: CAN_SILENT,       type: u8,  access: rw, storage: nv,
+      min: 0, max: 1, default: 0, unit: "0/1",
+      desc: "Tryb nasluchu transceivera. 1 = tylko nasluch (brak ACK/nadawania)." }
+  - { id: 0x06, name: TELEMETRY_SYNTH,  type: u8,  access: rw, storage: nv,
+      min: 0, max: 1, default: 0, unit: "0/1",
+      desc: "Gdy kanal nie ma zrodla: 0 = NaN (VALID=0), 1 = wartosc syntetyczna
+             (WYLACZNIE demonstracja - nigdy w instalacji pomiarowej)." }
+  - { id: 0x07, name: LOW_POWER,        type: u8,  access: rw, storage: nv,
+      min: 0, max: 1, default: 1, unit: "0/1",
+      desc: "Usypianie rdzenia (WFI) miedzy zdarzeniami. Nie wplywa na timing." }
+  - { id: 0x08, name: IRQ_MODE,         type: u8,  access: rw, storage: nv,
+      min: 0, max: 2, default: 1, unit: "0/1/2",
+      desc: "Obsluga przerwan z ekspandera wejsc: 0=off, 1=EXTI, 2=polling." }
+  - { id: 0x09, name: CAL_LOCK,         type: u8,  access: rw, storage: nv,
+      min: 0, max: 1, default: 1, unit: "0/1",
+      desc: "Blokada zapisu parametrow kalibracyjnych. 1 = zablokowane
+             (WRITE_PARAM na parametr oznaczony 'calibration' zwraca
+             ERR_READONLY). Domyslnie WLACZONA - metrologia wezla nie moze byc
+             zmieniona jedna przypadkowa ramka. Zdjecie blokady jest swiadoma,
+             osobna czynnoscia operatora." }
+  - { id: 0x0A, name: HEARTBEAT_PERIOD, type: u16, access: rw, storage: nv,
+      min: 1000, max: 60000, default: 10000, unit: "ms",
+      desc: "Okres zdarzenia HEARTBEAT. Host uznaje wezel za utracony po braku
+             HEARTBEAT przez 3 okresy." }
+
+reserved_universal_params:
+  - { first: 0x0B, last: 0x0F, desc: "Rezerwa warstwy uniwersalnej" }

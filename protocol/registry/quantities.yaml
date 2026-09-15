@@ -1,0 +1,119 @@
+# =============================================================================
+#  REJESTR: wielkosci fizyczne (JEDNO ZRODLO PRAWDY DLA CALEGO EKOSYSTEMU)
+# =============================================================================
+#  Jeden globalny identyfikator wielkosci fizycznej, uzywany JEDNOCZESNIE jako:
+#    - id kanalu telemetrii   (pole OBJ przy FUNC=TELEMETRY)
+#    - id wielkosci           (pole 'qty' w segmentach READ_SENSOR)
+#    - argument READ_AVG      (pole ARG przy REQUEST/READ_AVG)
+#
+#  DLACZEGO JEDEN REJESTR:
+#  Przed ujednoliceniem kazdy projekt numerowal kanaly po swojemu - OBJ=0x02 to
+#  bylo HUM na MPSWP i ADC0 na MPCC. Generyczny logger na wspolnej magistrali nie
+#  mial jak zdekodowac telemetrii nie wiedzac, czym jest nadajnik. Dodatkowo sam
+#  MPSWP mial DWIE rozne numeracje tej samej wielkosci (VOC_INDEX: kanal 0x04 vs
+#  quantity 0x07; IAQ: kanal 0x06 vs quantity 0x0D) - zrodlo trwalej pomylki.
+#
+#  Po ujednoliceniu: id kanalu == id wielkosci == ta sama liczba wszedzie.
+#
+#  wartosc_fizyczna = raw * scale     (raw zawsze liczba calkowita, LE)
+#
+#  ZASADA NIENARUSZALNA: id raz przydzielone NIGDY nie zmienia znaczenia. Nowa
+#  wielkosc dostaje nowy numer; wycofana zostaje ze statusem 'retired'.
+# =============================================================================
+
+version: 1
+
+quantities:
+
+  # --- 0x01..0x0F : wielkosci srodowiskowe i systemowe -----------------------
+  #  UWAGA: 0x01..0x06 sa ZABLOKOWANE przez telemetrie zalanego MPSWP. Zmiana
+  #  ktoregokolwiek z nich zerwalaby ciaglosc danych historycznych w CSV loggera.
+  - { id: 0x01, name: TEMP,           unit: "degC",  scale: 0.01,  ctype: i32,
+      desc: "Temperatura powietrza/plytki" }
+  - { id: 0x02, name: HUM,            unit: "%RH",   scale: 0.01,  ctype: i32,
+      desc: "Wilgotnosc wzgledna" }
+  - { id: 0x03, name: PRESS,          unit: "Pa",    scale: 1.0,   ctype: i32,
+      desc: "Cisnienie STACYJNE (nie zredukowane do poziomu morza)" }
+  - { id: 0x04, name: VOC_INDEX,      unit: "idx",   scale: 1.0,   ctype: i32,
+      desc: "Indeks lotnych zwiazkow organicznych (SGP41, 1..500)" }
+  - { id: 0x05, name: NOX_INDEX,      unit: "idx",   scale: 1.0,   ctype: i32,
+      desc: "Indeks tlenkow azotu (SGP41, 1..500)" }
+  - { id: 0x06, name: IAQ,            unit: "idx",   scale: 1.0,   ctype: i32,
+      desc: "Wskaznik jakosci powietrza liczony z GAS_RES (bez Bosch BSEC)" }
+  - { id: 0x07, name: GAS_RES,        unit: "Ohm",   scale: 1.0,   ctype: i32,
+      desc: "Rezystancja czujnika gazu (BME680, surowa)" }
+  - { id: 0x08, name: VOC_RAW,        unit: "raw",   scale: 1.0,   ctype: i32,
+      desc: "Surowy odczyt kanalu VOC (SGP41, przed algorytmem indeksu)" }
+  - { id: 0x09, name: NOX_RAW,        unit: "raw",   scale: 1.0,   ctype: i32,
+      desc: "Surowy odczyt kanalu NOx (SGP41, przed algorytmem indeksu)" }
+  - { id: 0x0A, name: MCU_TEMP,       unit: "degC",  scale: 0.01,  ctype: i32,
+      desc: "Temperatura zlacza MCU (wewnetrzny czujnik ADC)" }
+  - { id: 0x0B, name: VDDA,           unit: "V",     scale: 0.001, ctype: i32,
+      desc: "Napiecie zasilania analogowego (z VREFINT)" }
+  - { id: 0x0C, name: VBAT,           unit: "V",     scale: 0.001, ctype: i32,
+      desc: "Napiecie pinu podtrzymania VBAT" }
+  - { id: 0x0D, name: LIGHTNING_DIST, unit: "km",    scale: 1.0,   ctype: i32,
+      desc: "Szacowany dystans do wyladowania (AS3935)" }
+  - { id: 0x0E, name: LIGHTNING_ENERGY, unit: "raw", scale: 1.0,   ctype: i32,
+      desc: "Wzgledna energia wyladowania (AS3935, bezwymiarowa)" }
+
+  # --- 0x10..0x1F : diagnostyka wezla ---------------------------------------
+  - { id: 0x10, name: UPTIME,         unit: "s",     scale: 1.0,   ctype: i32,
+      desc: "Czas pracy od ostatniego resetu" }
+  - { id: 0x11, name: CPU_LOAD,       unit: "%",     scale: 0.01,  ctype: i32,
+      desc: "Szacowane obciazenie rdzenia" }
+
+  # --- 0x20..0x2F : napiecia kanalow AFE ------------------------------------
+  #  Blok 16 kanalow. MPCC uzywa 0x20..0x26 (7 wejsc z dzielnikami).
+  - { id: 0x20, name: VOLTAGE_CH0,    unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 0" }
+  - { id: 0x21, name: VOLTAGE_CH1,    unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 1" }
+  - { id: 0x22, name: VOLTAGE_CH2,    unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 2" }
+  - { id: 0x23, name: VOLTAGE_CH3,    unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 3" }
+  - { id: 0x24, name: VOLTAGE_CH4,    unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 4" }
+  - { id: 0x25, name: VOLTAGE_CH5,    unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 5" }
+  - { id: 0x26, name: VOLTAGE_CH6,    unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 6" }
+  - { id: 0x27, name: VOLTAGE_CH7,    unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 7" }
+  - { id: 0x28, name: VOLTAGE_CH8,    unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 8" }
+  - { id: 0x29, name: VOLTAGE_CH9,    unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 9" }
+  - { id: 0x2A, name: VOLTAGE_CH10,   unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 10" }
+  - { id: 0x2B, name: VOLTAGE_CH11,   unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 11" }
+  - { id: 0x2C, name: VOLTAGE_CH12,   unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 12" }
+  - { id: 0x2D, name: VOLTAGE_CH13,   unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 13" }
+  - { id: 0x2E, name: VOLTAGE_CH14,   unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 14" }
+  - { id: 0x2F, name: VOLTAGE_CH15,   unit: "V",     scale: 0.001, ctype: i32, desc: "Napiecie kanalu AFE 15" }
+
+  # --- 0x30..0x3F : prady kanalow AFE (rezerwa na przyszle wezly) -----------
+  - { id: 0x30, name: CURRENT_CH0,    unit: "A",     scale: 0.001, ctype: i32, desc: "Prad kanalu AFE 0" }
+  - { id: 0x31, name: CURRENT_CH1,    unit: "A",     scale: 0.001, ctype: i32, desc: "Prad kanalu AFE 1" }
+  - { id: 0x32, name: CURRENT_CH2,    unit: "A",     scale: 0.001, ctype: i32, desc: "Prad kanalu AFE 2" }
+  - { id: 0x33, name: CURRENT_CH3,    unit: "A",     scale: 0.001, ctype: i32, desc: "Prad kanalu AFE 3" }
+
+  # --- 0x40..0x4F : radiometria (CanGeigerProbe) ----------------------------
+  - { id: 0x40, name: DOSE_RATE,      unit: "uSv/h", scale: 0.01,  ctype: i32,
+      desc: "Moc dawki rownowaznika promieniowania" }
+  - { id: 0x41, name: CPM,            unit: "1/min", scale: 1.0,   ctype: i32,
+      desc: "Zliczenia na minute (surowe, przed przelicznikiem tuby)" }
+  - { id: 0x42, name: DOSE_ACC,       unit: "uSv",   scale: 0.01,  ctype: i32,
+      desc: "Dawka skumulowana od ostatniego zerowania" }
+  - { id: 0x43, name: TUBE_HV,        unit: "V",     scale: 0.1,   ctype: i32,
+      desc: "Napiecie anodowe tuby Geigera-Mullera" }
+
+  # --- 0x50..0x5F : nawigacja (CanGnssNode) ---------------------------------
+  #  LAT/LON w skali 1e-7 stopnia: zakres i32 (+-2147483647) pokrywa +-214,7 st
+  #  z rozdzielczoscia ~1,1 cm. Standard przemyslowy (NMEA/u-blox).
+  - { id: 0x50, name: LATITUDE,       unit: "deg",   scale: 0.0000001, ctype: i32,
+      desc: "Szerokosc geograficzna (WGS84), dodatnia = polnoc" }
+  - { id: 0x51, name: LONGITUDE,      unit: "deg",   scale: 0.0000001, ctype: i32,
+      desc: "Dlugosc geograficzna (WGS84), dodatnia = wschod" }
+  - { id: 0x52, name: ALTITUDE,       unit: "m",     scale: 0.01,  ctype: i32,
+      desc: "Wysokosc nad elipsoida WGS84" }
+  - { id: 0x53, name: SPEED,          unit: "m/s",   scale: 0.01,  ctype: i32,
+      desc: "Predkosc wzgledem ziemi" }
+  - { id: 0x54, name: COURSE,         unit: "deg",   scale: 0.01,  ctype: i32,
+      desc: "Kurs nad ziemia (0..360)" }
+  - { id: 0x55, name: SATELLITES,     unit: "-",     scale: 1.0,   ctype: i32,
+      desc: "Liczba satelitow uzytych w rozwiazaniu" }
+  - { id: 0x56, name: HDOP,           unit: "-",     scale: 0.01,  ctype: i32,
+      desc: "Horizontal dilution of precision" }
+  - { id: 0x57, name: FIX_TYPE,       unit: "-",     scale: 1.0,   ctype: i32,
+      desc: "Typ rozwiazania: 0=brak, 1=2D, 2=3D, 3=DGPS, 4=RTK fix, 5=RTK float" }

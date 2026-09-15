@@ -1,0 +1,81 @@
+# =============================================================================
+#  REJESTR: typy urzadzen (DEVICE_TYPE)
+# =============================================================================
+#  DEVICE_TYPE (u16) jedzie w ramce identyfikacyjnej GET_INFO (offset 21) i jest
+#  kluczem, po ktorym host wybiera wlasciwa tablice parametrow, opcode'ow
+#  device-specific i zdarzen device-specific.
+#
+#  ZASADA NIENARUSZALNA: numer raz przydzielony nigdy nie jest ponownie uzyty.
+#  Wycofany typ urzadzenia zostaje w rejestrze ze statusem 'retired'.
+# =============================================================================
+
+version: 1
+
+device_types:
+
+  - id: 0x0001
+    name: MPSWP
+    display_name: "Stacja pogodowa CAN (WeatherStationCan)"
+    repo: "https://github.com/bartkepl/MPSWP"
+    mcu: STM32L432KCU6
+    node_range: [0x01, 0x0F]
+    default_node: 0x01
+    # Adres wkompilowany w bootloader - NIEZALEZNY od NODE_ID aplikacji.
+    bootloader_node: 0x01
+    bootloader_version: "1.0"
+    enter_bootloader_opcode: 0x0D
+    status: active
+    notes: >
+      Egzemplarz nr 1 pracuje w ZALANEJ, NIEOTWIERALNEJ obudowie - brak dostepu do
+      SWD. Jedyna droga aktualizacji to bootloader CAN. Bootloader v1.0 jest
+      ZAMROZONY i wyznacza kontrakt dla calego ekosystemu (patrz docs/BOOTLOADER.md).
+      Kanaly telemetrii 0x01..0x06 sa zablokowane przez ciaglosc danych
+      historycznych w CSV loggera.
+
+  - id: 0x0002
+    name: MPCC
+    display_name: "Sterownik zasilania CAN (MIL_PSU_CAN_CTRL)"
+    repo: "https://github.com/bartkepl/MPCC"
+    mcu: STM32L432KCU6
+    node_range: [0x10, 0x1F]
+    default_node: 0x10
+    bootloader_node: 0x10
+    bootloader_version: "1.0"
+    enter_bootloader_opcode: 0x0D
+    status: active
+    notes: >
+      W fazie realizacji - swoboda zmian. Poligon walidacyjny dla migracji na
+      profil 2: wszystko sprawdzamy tutaj, zanim dotkniemy zalanego MPSWP.
+
+  - id: 0x0003
+    name: CanGnssNode
+    display_name: "Wezel nawigacyjny GNSS"
+    repo: "https://github.com/bartkepl/CanGnssNode"
+    mcu: STM32L432KCU6
+    node_range: [0x20, 0x2F]
+    default_node: 0x20
+    bootloader_node: 0x20
+    bootloader_version: "1.1"
+    enter_bootloader_opcode: 0x0D
+    status: planned
+    notes: "Greenfield - rodzi sie zgodny z profilem 2 i wspolnym bootloaderem."
+
+  - id: 0x0004
+    name: CanGeigerProbe
+    display_name: "Sonda radiometryczna Geigera-Mullera"
+    repo: "https://github.com/bartkepl/CanGeigerProbe"
+    mcu: STM32L432KCU6
+    node_range: [0x30, 0x3F]
+    default_node: 0x30
+    bootloader_node: 0x30
+    bootloader_version: "1.1"
+    enter_bootloader_opcode: 0x0D
+    status: planned
+    notes: "Greenfield - rodzi sie zgodny z profilem 2 i wspolnym bootloaderem."
+
+# -----------------------------------------------------------------------------
+# Zarezerwowane / specjalne
+# -----------------------------------------------------------------------------
+reserved:
+  - { id: 0x0000, desc: "Nieprzydzielone / wezel nie zna swojego typu" }
+  - { id: 0xFFFF, desc: "Rezerwa - nigdy nie przydzielac urzadzeniu" }

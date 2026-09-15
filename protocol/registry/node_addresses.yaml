@@ -1,0 +1,79 @@
+# =============================================================================
+#  REJESTR: plan adresacji wezlow na wspolnej magistrali CAN
+# =============================================================================
+#  Pole NODE (bity [23:16] 29-bitowego ID) adresuje wezel. Kazdy typ urzadzenia
+#  ma przydzielony rozlaczny zakres 16 adresow - miejsce na 16 egzemplarzy
+#  kazdego typu na jednej magistrali.
+#
+#  PRIORYTET: NODE lezy bezposrednio pod FUNC w identyfikatorze, wiec przy tej
+#  samej klasie komunikatu NIZSZY ADRES = WYZSZY PRIORYTET w arbitrazu CAN.
+#  Przy projektowaniu nowych klas urzadzen warto przydzielac nizsze zakresy
+#  wezlom o wiekszym znaczeniu dla bezpieczenstwa.
+#
+#  UWAGA HISTORYCZNA: MPSWP (stacja pogodowa, najmniej krytyczna) zajmuje
+#  zakres 0x01..0x0F, czyli najwyzszy priorytet. Wynika to z tego, ze adres
+#  0x01 jest WKOMPILOWANY w bootloader zalanego egzemplarza i nie da sie go
+#  zmienic. Praktycznie bez znaczenia: przy 500 kbit/s i telemetrii co 2 s
+#  obciazenie magistrali to ulamki procenta (patrz docs/BUS_BUDGET.md).
+# =============================================================================
+
+version: 1
+
+special:
+  unconfigured: 0x00   # wezel bez nadanego adresu - nie nadaje telemetrii
+  host:         0xFE   # stanowisko PC / logger (na przyszlosc: komunikacja peer)
+  broadcast:    0xFF   # "do wszystkich"
+
+ranges:
+  - { first: 0x01, last: 0x0F, device_type: 0x0001, name: MPSWP,
+      desc: "Stacje pogodowe. 0x01 = egzemplarz zalany (adres zamrozony przez BL)." }
+  - { first: 0x10, last: 0x1F, device_type: 0x0002, name: MPCC,
+      desc: "Sterowniki zasilania." }
+  - { first: 0x20, last: 0x2F, device_type: 0x0003, name: CanGnssNode,
+      desc: "Wezly nawigacyjne GNSS." }
+  - { first: 0x30, last: 0x3F, device_type: 0x0004, name: CanGeigerProbe,
+      desc: "Sondy radiometryczne." }
+  - { first: 0x40, last: 0xBF, device_type: null, name: null,
+      desc: "WOLNE - do przydzielenia przyszlym klasom urzadzen, po 16 adresow.
+             Przydzial WYLACZNIE przez wpis w tym rejestrze." }
+  - { first: 0xC0, last: 0xFD, device_type: null, name: null,
+      desc: "Pula stanowiska testowego / adresy tymczasowe. Nie uzywac w
+             instalacji docelowej - brak gwarancji unikalnosci." }
+
+# -----------------------------------------------------------------------------
+# Przydzial egzemplarzy (kto fizycznie ma jaki adres)
+# -----------------------------------------------------------------------------
+#  Uzupelniac przy kazdym nowym egzemplarzu. UID to 96-bitowy numer STM32
+#  zwracany w GET_INFO - jednoznacznie identyfikuje plytke niezaleznie od NODE.
+# -----------------------------------------------------------------------------
+assignments:
+  - node: 0x01
+    device_type: 0x0001
+    label: "MPSWP #1"
+    uid: null            # do uzupelnienia po odczycie GET_INFO
+    enclosure: potted    # zalany, nieotwieralny - brak dostepu do SWD
+    notes: "Adres zamrozony: BL_NODE_ID wkompilowany w bootloader v1.0."
+  - node: 0x10
+    device_type: 0x0002
+    label: "MPCC #1"
+    uid: null
+    enclosure: open
+    notes: "Prototyp w fazie realizacji."
+
+# -----------------------------------------------------------------------------
+# Wykrywanie konfliktu adresow
+# -----------------------------------------------------------------------------
+#  Dwa wezly o tym samym NODE to cicha korupcja danych: odpowiedzi mieszaja sie
+#  nierozroznialnie, a telemetria obu trafia w te same kanaly. Protokol wprowadza
+#  obowiazkowa detekcje (komenda uniwersalna + zdarzenie ADDR_CONFLICT):
+#
+#    1. Po starcie, przed pierwsza telemetria, wezel wysyla PING na WLASNY adres.
+#    2. Odpowiedz w oknie ADDR_PROBE_MS => adres jest juz zajety.
+#    3. Wezel wysyla EVENT ADDR_CONFLICT (zrodlo SYSTEM) i WSTRZYMUJE telemetrie
+#       (pozostaje odpowiadac na REQUEST, zeby dalo sie go przeadresowac).
+#    4. Stan sygnalizowany bitem ERR.ADDR_CONFLICT w GET_STATUS.
+#
+#  Wezel NIE zmienia adresu samoczynnie - decyzja nalezy do operatora. Milczaca
+#  autonegocjacja w instalacji pomiarowej jest gorsza niz jawny alarm.
+# -----------------------------------------------------------------------------
+addr_probe_ms: 250

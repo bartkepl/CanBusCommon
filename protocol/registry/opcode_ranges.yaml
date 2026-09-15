@@ -1,0 +1,75 @@
+# =============================================================================
+#  REJESTR: alokacja przestrzeni nazw protokolu (JEDNO ZRODLO PRAWDY)
+# =============================================================================
+#  Kazde pole 8-bitowe protokolu (OBJ jako opcode, ARG jako kod zdarzenia,
+#  id parametru, id kanalu telemetrii) ma tu jawnie przydzielone zakresy.
+#  Walidator (tools/validate_ecosystem.py) odrzuca kazda definicje, ktora
+#  wychodzi poza swoj zakres.
+#
+#  Filozofia (wzorowana na HART):
+#    UNIVERSAL       - obowiazkowe na KAZDYM wezle, identyczna semantyka,
+#                      zamrozone na zawsze. Host moze na nich polegac nie
+#                      wiedzac nic o typie urzadzenia.
+#    COMMON PRACTICE - opcjonalne, ale gdy wezel je implementuje, semantyka
+#                      jest narzucona. Obecnosc zglaszana przez CAPABILITIES.
+#    DEVICE SPECIFIC - dowolne per typ urzadzenia. Host musi znac DEVICE_TYPE
+#                      zeby to zdekodowac.
+#
+#  ZASADA NIENARUSZALNA: numer raz wycofany NIGDY nie wraca do uzycia w innym
+#  znaczeniu. Wycofany opcode zostaje w rejestrze ze statusem 'retired'.
+# =============================================================================
+
+version: 1
+
+# -----------------------------------------------------------------------------
+# Pole OBJ przy FUNC=REQUEST (opcode komendy)
+# -----------------------------------------------------------------------------
+request_opcodes:
+  - { first: 0x00, last: 0x1F, tier: universal,
+      desc: "Komendy uniwersalne - obowiazkowe na kazdym wezle" }
+  - { first: 0x20, last: 0x5F, tier: common_practice,
+      desc: "Komendy powszechnej praktyki - opcjonalne, semantyka narzucona" }
+  - { first: 0x60, last: 0x6F, tier: reserved,
+      desc: "Rezerwa na rozszerzenie warstwy uniwersalnej" }
+  - { first: 0x70, last: 0x7F, tier: bootloader,
+      desc: "BOOTLOADER - ZAMROZONE. BL v1.0 pracuje w zalanym MPSWP i nie da
+             sie go przeprogramowac. Zaden opcode aplikacji nie moze tu wejsc." }
+  - { first: 0x80, last: 0xFF, tier: device_specific,
+      desc: "Komendy specyficzne dla typu urzadzenia. Bit7=1 jest sygnalem dla
+             hosta, ze do dekodowania potrzebny jest DEVICE_TYPE." }
+
+# -----------------------------------------------------------------------------
+# Pole ARG przy FUNC=EVENT (kod zdarzenia)
+# -----------------------------------------------------------------------------
+event_codes:
+  - { first: 0x01, last: 0x1F, tier: universal,
+      desc: "Zdarzenia uniwersalne. 0x00 niedozwolone (rezerwa na 'brak kodu')" }
+  - { first: 0x20, last: 0x7F, tier: common_practice,
+      desc: "Zdarzenia powszechnej praktyki" }
+  - { first: 0x80, last: 0xFF, tier: device_specific,
+      desc: "Zdarzenia specyficzne dla typu urzadzenia" }
+
+# -----------------------------------------------------------------------------
+# Identyfikatory parametrow konfiguracyjnych
+# -----------------------------------------------------------------------------
+param_ids:
+  - { first: 0x01, last: 0x0F, tier: universal,
+      desc: "Parametry uniwersalne - ten sam id, typ, zakres i znaczenie na
+             kazdym wezle. ZAMROZONE. 0x00 niedozwolone." }
+  - { first: 0x10, last: 0xFF, tier: device_specific,
+      desc: "Parametry specyficzne dla urzadzenia (EN_*, kalibracja, wagi
+             fuzji, nastawy peryferiow). Kolizje id miedzy roznymi typami
+             urzadzen sa DOZWOLONE - parametr zawsze adresuje sie do
+             konkretnego wezla, a host rozstrzyga tablice po DEVICE_TYPE." }
+
+# -----------------------------------------------------------------------------
+# Identyfikatory kanalow telemetrii (pole OBJ przy FUNC=TELEMETRY)
+# -----------------------------------------------------------------------------
+#  UWAGA: kanaly telemetrii NIE maja warstw. Id kanalu == id wielkosci
+#  fizycznej z registry/quantities.yaml, globalnie unikalne w calym
+#  ekosystemie. To jedyny sposob, by generyczny logger mogl zdekodowac
+#  telemetrie dowolnego wezla nie wiedzac, czym ten wezel jest.
+# -----------------------------------------------------------------------------
+telemetry_channels:
+  - { first: 0x01, last: 0xFF, tier: global_quantity_registry,
+      desc: "Wylacznie identyfikatory z registry/quantities.yaml. 0x00 = brak." }
