@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -192,7 +193,24 @@ def main() -> int:
 
     manifest = out / "MANIFEST.txt"
     if manifest.exists():
-        print(f"\n{manifest.name} już istnieje — pozostawiony bez zmian.")
+        # Artefakty zostaly wlasnie nadpisane. Manifest opisujacy inny obraz
+        # tworzylby katalog, w ktorym podane app_len i app_crc32 nie odpowiadaja
+        # zawartemu plikowi - a sa to wartosci uzywane przy wycofywaniu wersji.
+        text = manifest.read_text(encoding="utf-8", errors="replace")
+        recorded = re.search(r"app_crc32\s*=\s*0x([0-9A-Fa-f]{8})", text)
+        if recorded and int(recorded.group(1), 16) != crc:
+            print("\n" + "=" * 72)
+            print(" ROZBIEZNOSC: istniejacy MANIFEST.txt opisuje inny obraz")
+            print("=" * 72)
+            print(f"   manifest : app_crc32 = 0x{int(recorded.group(1), 16):08X}")
+            print(f"   obraz    : app_crc32 = 0x{crc:08X}")
+            print("\n Artefakty w katalogu zostaly nadpisane, wiec manifest opisuje teraz")
+            print(" nieistniejacy juz obraz. Wartosci app_len i app_crc32 sluza do")
+            print(" weryfikacji przy wycofywaniu wersji, wiec taka rozbieznosc jest")
+            print(" grozna. Zaktualizuj manifest albo uzyj osobnego katalogu wydania.")
+            print("=" * 72)
+            return 1
+        print(f"\n{manifest.name} opisuje ten sam obraz — pozostawiony bez zmian.")
     else:
         manifest.write_text(
             "===============================================================================\n"
