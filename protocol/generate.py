@@ -502,14 +502,27 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
         a("")
 
     # Flagi jako IntFlag — czytelniejsze niz luzne stale przy dekodowaniu statusu.
-    for cls, fkey in (("StatusSys", "status_sys_flags"), ("StatusErr", "status_err_flags"),
-                      ("StatusErr2", "status_err2_flags"), ("InfoFlags", "info_build_flags")):
+    # Wraz z mapami opisow: interfejs uzytkownika pokazuje znaczenie flagi, a
+    # opis pochodzi z tego samego zrodla co sama flaga, wiec nie moze sie z nia
+    # rozjechac.
+    for cls, fkey, desc_name in (
+        ("StatusSys",  "status_sys_flags",  "STATUS_SYS_DESC"),
+        ("StatusErr",  "status_err_flags",  "STATUS_ERR_DESC"),
+        ("StatusErr2", "status_err2_flags", "STATUS_ERR2_DESC"),
+        ("InfoFlags",  "info_build_flags",  "INFO_FLAGS_DESC"),
+    ):
         flags = c.get(fkey)
         if not flags:
             continue
         a(f"class {cls}(enum.IntFlag):")
         for fl in flags:
             a(f"    {fl['name']} = 1 << {fl['bit']}")
+        a("")
+        a(f"{desc_name} = {{")
+        for fl in flags:
+            d = " ".join(str(fl.get("desc", fl["name"])).split()).replace("'", "\\'")
+            a(f"    {cls}.{fl['name']}: '{d}',")
+        a("}")
         a("")
 
     a("# ---- Skale (wartosc_fizyczna = raw * skala) ----")
