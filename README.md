@@ -1,0 +1,122 @@
+# CanBusCommon
+
+Wspólna baza protokołu CAN dla węzłów pomiarowych i sterujących opartych na
+STM32L432KCU6. Jedno źródło prawdy dla warstwy, którą wszystkie węzły dzielą —
+w miejsce niezależnych kopii w każdym projekcie.
+
+Wpinane do repozytoriów urządzeń jako podmoduł `common/`.
+
+## Dlaczego
+
+Przed ujednoliceniem każdy projekt miał własny `protocol.yaml`, własny generator
+i własną kopię kodeka hosta. Skutki były dokładnie takie, jakich można się
+spodziewać:
+
+- `OBJ = 0x02` oznaczało `HUM` na stacji pogodowej i `ADC0` na sterowniku
+  zasilania — generyczny logger nie miał jak zdekodować wspólnej magistrali;
+- opcode `0x0D` to `ENTER_BOOTLOADER` na jednym węźle i `GET_OUTPUT` na drugim;
+- kod zdarzenia `0x0A` to `CALIB_DONE` albo `BUTTON`, zależnie od nadawcy —
+  a zdarzenia są asynchroniczne, więc host mógł je odebrać, zanim w ogóle
+  wiedział, z czym rozmawia;
+- sam MPSWP miał **dwie różne numeracje tej samej wielkości** (`VOC_INDEX`
+  = 0x04 jako kanał telemetrii, 0x07 jako wielkość w `READ_SENSOR`);
+- kopia kodeka w loggerze rozjechała się o generację, mimo nagłówka
+  „NIE EDYTOWAĆ RĘCZNIE".
+
+## Model warstwowy (jak HART)
+
+| Warstwa | Zakres `OBJ` | Znaczenie |
+|---|---|---|
+| **Universal** | 0x00–0x1F | obowiązkowe na każdym węźle, semantyka identyczna, zamrożone |
+| **Common Practice** | 0x20–0x5F | opcjonalne, ale gdy są — semantyka narzucona; obecność w `CAPABILITIES` |
+| *rezerwa* | 0x60–0x6F | na rozszerzenie warstwy uniwersalnej |
+| **Bootloader** | 0x70–0x7F | **zamrożone** — BL v1.0 pracuje w zalanym module |
+| **Device Specific** | 0x80–0xFF | dowolne per typ urządzenia; bit 7 sygnalizuje hostowi, że potrzebny jest `DEVICE_TYPE` |
+
+## Zawartość
+
+```
+protocol/
+  common.yaml              warstwa uniwersalna + powszechnej praktyki
+  registry/
+    quantities.yaml        wielkości fizyczne — id wielkości JEST id kanału telemetrii
+    sensor_types.yaml      typy czujników (id jedzie w OBJ zdarzeń)
+    device_types.yaml      DEVICE_TYPE, zakres adresów, node bootloadera
+    node_addresses.yaml    plan adresacji, przydział egzemplarzy, detekcja konfliktu
+    opcode_ranges.yaml     alokacja przestrzeni nazw (egzekwowana przez walidator)
+  spec.py                  scalanie warstwy wspólnej ze specyfikacją urządzenia
+  generate.py              generator protocol_gen.{h,c,py}
+bootloader/                wspólne źródła BL + szablon bl_board.h
+host/python/mpcan/         wspólna biblioteka hosta (frame, codec, profile, transport)
+tools/
+  validate_ecosystem.py    kontrola zgodności całej magistrali
+  test_validator.py        test negatywny walidatora
+  test_host_codec.py       test kontraktu generator <-> kodek
+```
+
+## Użycie w projekcie urządzenia
+
+```bash
+git submodule add https://github.com/bartkepl/CanBusCommon.git common
+```
+
+Klonowanie projektu: `git clone --recursive`, albo `git submodule update --init`
+w istniejącej kopii.
+
+`protocol/device.yaml` w repozytorium urządzenia dokłada **wyłącznie** warstwę
+device-specific. Kanały telemetrii i czujniki podaje się **nazwami** — numery
+pochodzą z rejestrów, więc przypisanie błędnego identyfikatora jest niemożliwe,
+a nie tylko wykrywalne.
+
+```bash
+python common/protocol/generate.py protocol/device.yaml       # wygeneruj kod
+python common/protocol/generate.py --check protocol/device.yaml  # CI: czy aktualne
+python common/tools/validate_ecosystem.py protocol/device.yaml   # zgodność
+```
+
+## Zasady nienaruszalne
+
+1. **Numer raz użyty nie wraca w innym znaczeniu.** Na magistrali mogą
+   jednocześnie pracować węzły w profilu 0, 1 i 2; host nie zawsze zdążył
+   wykonać `GET_INFO`, zanim odbierze zdarzenie. Numer o dwóch znaczeniach jest
+   wtedy nierozstrzygalny. Wycofane numery zostają w `retired_*` ze wskazaniem
+   powodu.
+2. **Zakres 0x70–0x7F należy do bootloadera.** Walidator nie przepuści opcode'u
+   aplikacji, który by w niego wszedł.
+3. **Żadna procedura aktualizacji aplikacji nie zapisuje stron flasha 0–7.**
+   To jedyna rzecz, która dzieli zalany moduł od nieodwracalnego bricka.
+4. **Znaczenie istniejącego pola się nie zmienia** — pola dokłada się na końcu.
+   Dzięki temu `GET_INFO` urósł z 4 B do 28 B bez łamania starych hostów.
+
+## Profile i zgodność wsteczna
+
+Profil węzła rozpoznaje się po długości odpowiedzi `GET_INFO`:
+
+| Długość | Profil | Co to jest |
+|---|---|---|
+| 4 B | 0 | MPCC sprzed ujednolicenia |
+| 21 B | 1 | MPSWP sprzed ujednolicenia (egzemplarz zalany) |
+| 28 B | 2 | pełna zgodność z tą bazą |
+
+Hosty obsługują wszystkie trzy. `legacy_opcode_map` i `legacy_event_map`
+w `common.yaml` mówią, co dany numer znaczył w starszym profilu — bez tego
+`0x0E` z niezmigrowanego MPSWP zostałby pokazany jako komenda, której ten węzeł
+w ogóle nie zna.
+
+## Weryfikacja
+
+```bash
+python tools/validate_ecosystem.py    # zgodność przestrzeni nazw i adresów
+python tools/test_validator.py        # czy walidator faktycznie odrzuca błędy
+python tools/test_host_codec.py       # kontrakt generator <-> kodek
+```
+
+Test negatywny walidatora istnieje, bo **walidator, którego nikt nie widział
+odrzucającego błędną specyfikację, zawsze przepuszcza**. Wprowadza 14 naruszeń
+i sprawdza, że każde zostało wykryte *i z właściwego powodu* — wykrycie „przy
+okazji" innej reguły jest raportowane osobno, bo oznacza potencjalnie martwą
+regułę.
+
+## Stan prac
+
+Bieżący etap, ustalenia i następne kroki: [`STATUS.md`](STATUS.md).
