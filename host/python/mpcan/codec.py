@@ -92,6 +92,15 @@ class DeviceStatus:
     sys_flags: list = field(default_factory=list)
     err_flags: list = field(default_factory=list)
 
+    @property
+    def critical(self) -> bool:
+        """Aktywny blad krytyczny — bit 0 bajtu ERR.
+
+        Ten sam warunek wyzwala asynchroniczne zdarzenie CRITICAL_ALARM, wiec
+        host moze go zauwazyc bez odpytywania.
+        """
+        return bool(self.err & 0x01)
+
 
 @dataclass
 class DeviceInfo:
