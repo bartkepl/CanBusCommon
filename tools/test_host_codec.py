@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""
+Test wspolnej biblioteki hosta (mpcan) na rzeczywistym wygenerowanym protokole.
+
+Generuje protocol_gen ze specyfikacji urzadzenia do katalogu tymczasowego,
+wiaze z nim Codec i sprawdza round-tripy: zbuduj ramke -> zdekoduj -> porownaj.
+
+To jest test KONTRAKTU miedzy generatorem a kodekiem. Obie strony zmieniaja sie
+niezaleznie i bez niego rozjazd wyszedlby dopiero na magistrali.
+
+Uzycie:
+    python tools/test_host_codec.py [sciezka/do/device.yaml]
+"""
+from __future__ import annotations
+
+import importlib.util
+import math
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except (AttributeError, OSError):
+        pass
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "host" / "python"))
+
+from mpcan import Codec, Frame, StreamAssembler, profile  # noqa: E402
+
+
+class Check:
+    def __init__(self):
+        self.failed: list[str] = []
+        self.count = 0
+
+    def __call__(self, ok: bool, label: str, detail: str = "") -> bool:
+        self.count += 1
+        print(f"  [{' OK ' if ok else 'FAIL'}] {label}")
+        if not ok:
+            if detail:
+                print(f"         {detail}")
+            self.failed.append(label)
+        return ok
+
+
+def load_proto(device_yaml: pathlib.Path, workdir: pathlib.Path):
+    """Generuje protocol_gen do katalogu tymczasowego i importuje go."""
+    proto_dir = workdir / "protocol"
+    proto_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy(device_yaml, proto_dir / "device.yaml")
+
+    res = subprocess.run(
+        [sys.executable, str(ROOT / "protocol" / "generate.py"),
+         str(proto_dir / "device.yaml")],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if res.returncode != 0:
+        raise SystemExit(f"Generator zwrocil blad:\n{res.stdout}\n{res.stderr}")
+
+    gen = next(workdir.rglob("protocol_gen.py"), None)
+    if gen is None:
+        raise SystemExit("Generator nie wytworzyl protocol_gen.py")
+
+    spec = importlib.util.spec_from_file_location("protocol_gen_under_test", gen)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["protocol_gen_under_test"] = mod   # dataclasses tego wymagaja
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def main() -> int:
+    device_yaml = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else \
+        ROOT.parent / "MPCC" / "protocol" / "device.yaml"
+    if not device_yaml.is_file():
+        print(f"Brak specyfikacji: {device_yaml}")
+        return 1
+
+    print("=" * 72)
+    print(" Test kontraktu generator <-> wspolna biblioteka hosta (mpcan)")
+    print("=" * 72)
+    print(f"\nSpecyfikacja: {device_yaml}")
+
+    chk = Check()
+    with tempfile.TemporaryDirectory() as tmp:
+        p = load_proto(device_yaml, pathlib.Path(tmp))
+        codec = Codec(p)
+        print(f"Urzadzenie:   {p.DEVICE_NAME} (0x{p.DEVICE_TYPE:04X}), "
+              f"profil {p.PROFILE_VERSION}, baza {p.COMMON_BASE_HASH}\n")
+
+        node = p.NODE_DEFAULT
+
+        # --- telemetria -----------------------------------------------------
+        print("Telemetria")
+        ch = p.CHANNEL_IDS[0]
+        fr = codec.build_telemetry(node, ch, 2345, seq=7, n_sensors=3,
+                                   valid=True, range_warn=True)
+        t = codec.decode(fr)
+        chk(t.node == node and int(t.channel) == ch, "kanal i wezel przetrwaly round-trip")
+        chk(t.seq == 7 and t.raw == 2345, "seq i wartosc surowa zgodne")
+        chk(t.n_sensors == 3, "liczba zrodel w usrednieniu zgodna")
+        chk(t.range_warn and not t.range_err_dropped, "flagi zakresu zgodne")
+        chk(abs(t.value - 2345 * p.scale_of(ch)) < 1e-9,
+            f"wartosc fizyczna przeskalowana ({t.value} {t.unit})")
+
+        # VALID=0 musi dac NaN, nie zero - zero jest poprawnym pomiarem.
+        t0 = codec.decode(codec.build_telemetry(node, ch, 0, valid=False))
+        chk(math.isnan(t0.value), "VALID=0 daje NaN, nie zero",
+            f"otrzymano {t0.value!r}")
+
+        # --- zadania --------------------------------------------------------
+        print("\nZadania i odpowiedzi")
+        r = codec.decode(codec.ping(node))
+        chk(int(r.opcode) == int(p.ReqOp.PING), "PING buduje sie i dekoduje")
+
+        for name, build in (("RESET", codec.reset),
+                            ("ENTER_BOOTLOADER", codec.enter_bootloader),
+                            ("LOAD_DEFAULTS", codec.load_defaults)):
+            fr = build(node)
+            op = p.ReqOp[name]
+            chk(fr.data[:1] == bytes([p.GUARD[op]]),
+                f"{name} niesie bajt guard 0x{p.GUARD[op]:02X}",
+                f"otrzymano {fr.data.hex()}")
+
+        chk(int(p.ReqOp.ENTER_BOOTLOADER) == 0x0D,
+            "ENTER_BOOTLOADER na zamrozonym 0x0D")
+
+        sync = codec.decode(codec.set_time_sync(1700000000, 250))
+        chk(sync.node == p.NODE_BROADCAST, "SET_TIME_SYNC idzie broadcastem")
+        chk(int.from_bytes(sync.data[:4], "little") == 1700000000,
+            "znacznik czasu w SET_TIME_SYNC zgodny")
+
+        resp = codec.decode(codec.build_response(node, p.ReqOp.GET_STATUS, 0,
+                                                 p.Status.OK, b"\x01\x02"))
+        chk(resp.status == p.Status.OK and resp.data == b"\x01\x02",
+            "RESPONSE: status i ladunek zgodne")
+
+        # --- status ---------------------------------------------------------
+        print("\nStatus podsystemow")
+        sys_b = int(p.StatusSys.CAN_OK | p.StatusSys.I2C_OK)
+        err_b = int(p.StatusErr.CRITICAL | p.StatusErr.VBAT_LOW)
+        raw = bytes([sys_b, err_b]) + (1).to_bytes(2, "little") + \
+              (0).to_bytes(2, "little") + bytes([1])
+        st = codec.decode_status(raw)
+        chk("CAN_OK" in st.sys_flags and "I2C_OK" in st.sys_flags,
+            "flagi SYS zdekodowane", str(st.sys_flags))
+        chk("CRITICAL" in st.err_flags and "VBAT_LOW" in st.err_flags,
+            "flagi ERR zdekodowane", str(st.err_flags))
+        chk(st.present == [p.SENSOR_IDS[0]], "bitmapa PRESENT mapuje na id czujnikow",
+            str(st.present))
+
+        ca = codec.decode_critical_alarm(bytes([sys_b, err_b]))
+        chk("CRITICAL" in ca.err_flags, "CRITICAL_ALARM dekoduje sie tym samym torem")
+
+        # --- GET_INFO i profile ---------------------------------------------
+        print("\nRamka identyfikacyjna i profile")
+        info_raw = bytearray(p.INFO_LEN)
+        info_raw[p.INFO_OFF_PROTO_VERSION] = p.PROTO_VERSION
+        info_raw[p.INFO_OFF_FW_MAJOR] = p.FW_VERSION_MAJOR
+        info_raw[p.INFO_OFF_FW_MINOR] = p.FW_VERSION_MINOR
+        info_raw[p.INFO_OFF_NODE] = node
+        info_raw[p.INFO_OFF_HW_MAJOR] = p.HW_VERSION_MAJOR
+        info_raw[p.INFO_OFF_HW_MINOR] = p.HW_VERSION_MINOR
+        info_raw[p.INFO_OFF_BUILD_REVISION:p.INFO_OFF_BUILD_REVISION + 2] = \
+            p.BUILD_REVISION.to_bytes(2, "little")
+        info_raw[p.INFO_OFF_UID:p.INFO_OFF_UID + 12] = bytes(range(12))
+        info_raw[p.INFO_OFF_DEVICE_TYPE:p.INFO_OFF_DEVICE_TYPE + 2] = \
+            p.DEVICE_TYPE.to_bytes(2, "little")
+        info_raw[p.INFO_OFF_PROFILE_VERSION] = p.PROFILE_VERSION
+        info_raw[p.INFO_OFF_CAPABILITIES:p.INFO_OFF_CAPABILITIES + 4] = \
+            p.CAPABILITIES.to_bytes(4, "little")
+
+        info = codec.decode_info(bytes(info_raw))
+        chk(info.node == node and info.fw == (p.FW_VERSION_MAJOR, p.FW_VERSION_MINOR),
+            "GET_INFO: wezel i wersja firmware")
+        chk(info.device_type == p.DEVICE_TYPE, "GET_INFO: DEVICE_TYPE")
+        chk(info.capabilities == p.CAPABILITIES, "GET_INFO: bitmapa CAPABILITIES")
+        chk(info.uid_hex == bytes(range(12)).hex().upper(), "GET_INFO: UID")
+
+        chk(p.INFO_LEN == 28, f"dlugosc ramki identyfikacyjnej = 28 B (jest {p.INFO_LEN})")
+        chk(profile.detect_profile(bytes(4)) == 0, "4 B -> profil 0")
+        chk(profile.detect_profile(bytes(21)) == 1, "21 B -> profil 1")
+        chk(profile.detect_profile(bytes(28)) == 2, "28 B -> profil 2")
+        chk(profile.detect_profile(bytes(21), declared=2) == 2,
+            "zadeklarowany profil ma pierwszenstwo przed dlugoscia")
+
+        # Starsze wezly: host musi wiedziec, gdzie slucha ich bootloader.
+        chk(profile.enter_bootloader_opcode(p, 0, "MPCC") == 0x11,
+            "MPCC w profilu 0 slucha ENTER_BOOTLOADER na 0x11")
+        chk(profile.enter_bootloader_opcode(p, 2, "MPCC") == 0x0D,
+            "MPCC w profilu 2 slucha na uniwersalnym 0x0D")
+        chk(profile.opcode_name(p, 1, "MPSWP", 0x0E) == "CALIB_ANTENNA",
+            "0x0E w profilu 1 rozpoznane jako CALIB_ANTENNA")
+        chk(profile.event_name(p, 0, "MPCC", 0x0A) == "BUTTON",
+            "zdarzenie 0x0A w profilu 0 rozpoznane jako BUTTON")
+        chk(profile.event_name(p, 1, "MPSWP", 0x0A) == "CALIB_DONE",
+            "to samo 0x0A w profilu 1 to CALIB_DONE — stad wycofanie numeru")
+
+        # --- STREAM ---------------------------------------------------------
+        print("\nTransfery segmentowane")
+        payload = bytes(range(28))
+        segs = codec.stream_segments(node, p.ReqOp.GET_INFO, 0, payload)
+        chk(len(segs) == 4, f"28 B dzieli sie na 4 segmenty po 7 B (jest {len(segs)})")
+        asm = StreamAssembler()
+        out = None
+        for s in segs:
+            out = asm.push(codec.decode(s))
+        chk(out == payload, "segmenty skladaja sie z powrotem w oryginal")
+        chk(not asm._buf, "asembler nie trzyma niedokonczonych transferow")
+
+        # --- parametry ------------------------------------------------------
+        print("\nParametry")
+        node_id_param = p.PARAM_BY_NAME["NODE_ID"]
+        fr = codec.write_param(node, node_id_param.id, 0x11)
+        req = codec.decode(fr)
+        chk(codec.decode_param_value(node_id_param.id, req.data) == 0x11,
+            "WRITE_PARAM: wartosc u8 przetrwala round-trip")
+
+        f32 = next((x for x in p.PARAMS if x.type == "f32"), None)
+        if f32:
+            fr = codec.write_param(node, f32.id, 1.25)
+            got = codec.decode_param_value(f32.id, codec.decode(fr).data)
+            chk(abs(got - 1.25) < 1e-6, f"WRITE_PARAM: f32 ({f32.name}) round-trip",
+                f"otrzymano {got}")
+
+        chk(codec.param_in_range(node_id_param.id, 0x11), "walidacja zakresu: wartosc w zakresie")
+        chk(not codec.param_in_range(node_id_param.id, 0xFE),
+            "walidacja zakresu: wartosc poza zawezonym zakresem odrzucona")
+
+        cal = [x for x in p.PARAMS if x.calibration]
+        chk(bool(cal), f"parametry kalibracyjne oznaczone flaga ({len(cal)} szt.)")
+
+    print("\n" + "=" * 72)
+    if chk.failed:
+        print(f" WYNIK: {len(chk.failed)} z {chk.count} kontroli nie przeszlo:")
+        for f in chk.failed:
+            print(f"   - {f}")
+        print("=" * 72)
+        return 1
+    print(f" WYNIK: wszystkie {chk.count} kontroli przeszlo")
+    print("=" * 72)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
