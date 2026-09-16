@@ -12,7 +12,7 @@ Aktualizowany na koniec każdej sesji roboczej.
 | 0 | Domknięcie stanu wyjściowego, tagi `pre-profile2`, archiwum obrazów firmware | gotowe |
 | 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
 | 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, oczekuje na budowę w CubeIDE i test na sprzęcie |
-| 3 | Hosty: CanSensorHub, CanSensorLoggerPi, aplikacje PC | nie rozpoczęte |
+| 3 | Hosty: CanSensorHub, CanSensorLoggerPi | CanSensorHub gotowy; logger pozostaje |
 | 4 | CanGnssNode, CanGeigerProbe | nie rozpoczęte |
 | 5 | Migracja pozostałych węzłów | nie rozpoczęte |
 | 6 | Przegląd dokumentacji i upublicznienie repozytorium | nie rozpoczęte |
@@ -173,11 +173,10 @@ symboli `WSC_` → `MPC_`.
    0x0001, `PROFILE_VERSION` 2), `GET_STATUS` bez `ERR.CRITICAL`, telemetria na
    kanałach 0x01–0x06.
 
-**Etap 3 — hosty.** `CanSensorLoggerPi` i `CanSensorHub` obsługują obecnie
-wyłącznie profil 1. Zakres: przeniesienie loggera na podmoduł i bibliotekę
-`mpcan` (usuwa rozjechaną kopię `protocol_gen.py`), uzupełnienie
-`CanSensorHub.Core` o pola profilu 2 w `GET_INFO` i rozpoznawanie profilu,
-wykorzystanie `DEVICE_TYPE` w module wyboru urządzenia.
+**Etap 3 — hosty.** `CanSensorHub` obsługuje profil 2 i jest warunkiem wstępnym
+wgrania firmware, ponieważ to przez jego narzędzie bootloadera prowadzona jest
+aktualizacja. Pozostaje `CanSensorLoggerPi`: przeniesienie na podmoduł
+i bibliotekę `mpcan`, co usuwa rozjechaną kopię `protocol_gen.py`.
 
 **Etap 4 — MPCC.** Migracja na profil 2 wraz z przebudową bootloadera na wspólne
 źródła (usuwa usterkę okna „knock") i wgraniem przez SWD.
@@ -200,7 +199,28 @@ python protocol/generate.py --check <...>     # CI: aktualność plików
 ## Zagadnienia otwarte
 
 - Wybór węzła do migracji pilotażowej — do potwierdzenia.
-- `CanSensorHub` nie posiada zdalnego repozytorium.
 - Katalog `__pycache__` jest śledzony w MPCC; do wyłączenia w `.gitignore`.
 - Podmoduł `common/` wpięty wyłącznie w MPCC; pozostałe repozytoria przy swoich etapach.
 - Repozytorium prywatne do czasu zakończenia etapu 6.
+
+## Etap 3 — CanSensorHub (wykonane)
+
+Repozytorium `github.com/bartkepl/CanSensorHub`. Praca nie była wcześniej objęta
+kontrolą wersji — repozytorium istniało bez żadnego commita.
+
+Aplikacja jest **warunkiem wstępnym** aktualizacji firmware: wgrywanie odbywa się
+przez jej narzędzie bootloadera, a po starcie węzła to ona dekoduje ramkę
+identyfikacyjną i telemetrię profilu 2.
+
+| Element | Zakres |
+|---|---|
+| `Core/Protocol/DeviceIdentity.cs` | dekodowanie ramki identyfikacyjnej 4/21/28 B, rozpoznawanie profilu, bitmapa `DeviceCapability`, wspólne bajty zabezpieczające |
+| `Modules.Mpswp` | przenumerowanie na profil 2, komendy uniwersalne 0x12–0x16, parametry `CAL_LOCK` i `HEARTBEAT_PERIOD` |
+| `Core/Bootloader` | odczyt typu urządzenia z odpowiedzi `HELLO` wersji 1.1 |
+| narzędzie bootloadera | odmowa wgrania obrazu przeznaczonego dla innego typu węzła, **przed** skasowaniem pamięci |
+| widok urządzenia | niezgodność typu urządzenia traktowana poważniej niż różnica wersji |
+
+Kompilacja całego rozwiązania: 0 błędów, 0 ostrzeżeń.
+
+Kolejność wynikająca z zależności: CanSensorHub musi zostać zbudowany i
+uruchomiony **przed** wgraniem firmware 3.0 do stacji pogodowej.
