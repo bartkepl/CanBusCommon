@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import struct
 from dataclasses import dataclass, field
-from typing import Any, Union
+from typing import Any, NamedTuple, Union
 
 from .frame import Frame
 
@@ -435,31 +435,55 @@ class Codec:
 # --------------------------------------------------------------------------- #
 #  Skladanie transferow segmentowanych
 # --------------------------------------------------------------------------- #
+class IncompleteTransfer(NamedTuple):
+    """Opis transferu porzuconego z powodu brakujacych segmentow."""
+    node: int
+    obj: int
+    arg: int
+    missing: list[int]
+    expected: int
+
+
 class StreamAssembler:
     """Zbiera segmenty STREAM per (node, obj, arg) i zwraca kompletny bufor.
 
-    W v1 transfery sa krotkie i nie ma retransmisji per segment — zgubiony
-    segment jest widoczny jako dziura, a cale zadanie ponawia sie na wyzszym
-    poziomie. Dlatego brakujace indeksy zwracamy jako pustki, nie jako blad.
+    Transfer z brakujacym segmentem jest PORZUCANY, a metoda zwraca None — tak
+    samo jak przy braku odpowiedzi. Sklejenie tego, co dotarlo, byloby grozniejsze
+    niz brak danych: odbiorca dostalby krotszy bufor bez zadnego sygnalu bledu.
+    Przy ramce identyfikacyjnej daje to bufor nieodrozninalny od starszego profilu
+    protokolu, co prowadzi do blednego rozpoznania wezla.
+
+    Protokol nie ma retransmisji pojedynczego segmentu — cale zadanie ponawia sie
+    na wyzszym poziomie. Ostatni porzucony transfer jest dostepny przez
+    `last_incomplete`, do diagnostyki i dziennika.
     """
 
     def __init__(self):
         self._buf: dict = {}
+        self.last_incomplete: IncompleteTransfer | None = None
 
     def push(self, sf: StreamFrame) -> bytes | None:
         key = (sf.node, sf.obj, sf.arg)
         segs = self._buf.setdefault(key, {})
         segs[sf.index] = sf.payload
-        if sf.last:
-            data = b"".join(segs.get(i, b"") for i in range(sf.index + 1))
-            del self._buf[key]
-            return data
-        return None
+        if not sf.last:
+            return None
 
-    def missing(self, node, obj, arg, last_index: int) -> list[int]:
-        """Indeksy segmentow, ktorych brakuje — do diagnostyki."""
-        segs = self._buf.get((node, obj, arg), {})
-        return [i for i in range(last_index + 1) if i not in segs]
+        del self._buf[key]
+        expected = sf.index + 1
+        missing = [i for i in range(expected) if i not in segs]
+        if missing:
+            self.last_incomplete = IncompleteTransfer(
+                sf.node, sf.obj, sf.arg, missing, expected)
+            return None
+
+        self.last_incomplete = None
+        return b"".join(segs[i] for i in range(expected))
+
+    def pending(self, node, obj, arg) -> list[int]:
+        """Indeksy segmentow odebranych dla transferu jeszcze nieukonczonego."""
+        return sorted(self._buf.get((node, obj, arg), {}))
 
     def reset(self) -> None:
         self._buf.clear()
+        self.last_incomplete = None

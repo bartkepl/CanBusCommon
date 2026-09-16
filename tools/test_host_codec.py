@@ -212,6 +212,22 @@ def main() -> int:
         chk(out == payload, "segmenty skladaja sie z powrotem w oryginal")
         chk(not asm._buf, "asembler nie trzyma niedokonczonych transferow")
 
+        # Transfer z brakujacym segmentem musi zostac porzucony. Sklejenie tego,
+        # co dotarlo, dalo by krotszy bufor bez sygnalu bledu — przy ramce
+        # identyfikacyjnej nieodrozninalny od starszego profilu protokolu.
+        asm2 = StreamAssembler()
+        dropped = None
+        for i, s in enumerate(segs):
+            if i == 2:
+                continue                      # symulacja zgubionego segmentu
+            dropped = asm2.push(codec.decode(s))
+        chk(dropped is None, "transfer z luka zwraca None zamiast krotszego bufora",
+            f"otrzymano {len(dropped) if dropped else 0} B")
+        inc = asm2.last_incomplete
+        chk(inc is not None and inc.missing == [2],
+            "asembler raportuje, ktorego segmentu zabraklo",
+            f"last_incomplete = {inc}")
+
         # --- parametry ------------------------------------------------------
         print("\nParametry")
         node_id_param = p.PARAM_BY_NAME["NODE_ID"]
