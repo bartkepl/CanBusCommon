@@ -73,7 +73,9 @@ def banner(dev: spec_mod.DeviceSpec, comment: str) -> str:
     lines = [
         f"AUTO-GENEROWANE — NIE EDYTOWAC RECZNIE",
         f"",
-        f"Zrodla: CanBusCommon/protocol/common.yaml + registry/*.yaml",
+        # Bez gwiazdki po ukosniku: w komentarzu blokowym C sekwencja "/*"
+        # wyzwala ostrzezenie -Wcomment przy kazdej jednostce kompilacji.
+        f"Zrodla: CanBusCommon/protocol/common.yaml oraz registry/",
         f"        {dev.path.parent.name}/{dev.path.name}",
         f"Regeneracja: python common/protocol/generate.py protocol/device.yaml",
         f"",
