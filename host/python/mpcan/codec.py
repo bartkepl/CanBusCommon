@@ -241,6 +241,18 @@ class Codec:
                       month & 0xFF, (year % 100) & 0xFF, wday & 0x07])
         return self.request(node, self.proto.ReqOp.SET_TIME, 0, data)
 
+    @staticmethod
+    def parse_time(data: bytes) -> dict:
+        """Odpowiedz GET_TIME: 7 B binarnych [s, min, h, dzien, mies, rok%100, dow].
+
+        Sterownik RTC konwertuje na BCD po swojej stronie; na magistrali pola sa
+        binarne.
+        """
+        if len(data) < 7:
+            return {}
+        return {"sec": data[0], "min": data[1], "hour": data[2], "day": data[3],
+                "month": data[4], "year": 2000 + data[5], "wday": data[6]}
+
     def reset(self, node) -> Frame:
         return self._guarded(node, self.proto.ReqOp.RESET)
 
