@@ -450,7 +450,9 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
         pyenum("Quantity", [(q["name"], q["id"]) for q in dev.quantities])
     pyenum("ReqOp", [(o["name"], o["value"]) for o in dev.all_opcodes])
     pyenum("Status", [(s["name"], s["value"]) for s in c["status_codes"]])
-    pyenum("Event", [(e["name"], e["value"]) for e in dev.all_events])
+    # Nazwa EventCode, nie Event — kodek ma dataclasse Event na zdekodowane
+    # zdarzenie i kolizja nazw byla juz zrodlem pomylek.
+    pyenum("EventCode", [(e["name"], e["value"]) for e in dev.all_events])
     pyenum("ReadingStatus", [(s["name"], s["value"]) for s in c["reading_status_codes"]])
     pyenum("SensorStatus", [(s["name"], s["value"]) for s in c["sensor_status_codes"]])
     pyenum("Capability", [(cp["name"], 1 << cp["bit"]) for cp in c["capabilities"]],
@@ -495,6 +497,17 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
                 a(f"{label}_{prefix}_{fl['name']} = 1 << {fl['bit']}")
         a("")
 
+    # Flagi jako IntFlag — czytelniejsze niz luzne stale przy dekodowaniu statusu.
+    for cls, fkey in (("StatusSys", "status_sys_flags"), ("StatusErr", "status_err_flags"),
+                      ("StatusErr2", "status_err2_flags"), ("InfoFlags", "info_build_flags")):
+        flags = c.get(fkey)
+        if not flags:
+            continue
+        a(f"class {cls}(enum.IntFlag):")
+        for fl in flags:
+            a(f"    {fl['name']} = 1 << {fl['bit']}")
+        a("")
+
     a("# ---- Skale (wartosc_fizyczna = raw * skala) ----")
     a("SCALES = {")
     for q in dev.quantities:
@@ -505,6 +518,42 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
     for q in dev.quantities:
         a(f"    0x{q['id']:02X}: {q['unit']!r},")
     a("}")
+    a("")
+    a("def scale_of(qty: int) -> float:")
+    a("    return SCALES.get(int(qty), 1.0)")
+    a("")
+    a("def unit_of(qty: int) -> str:")
+    a("    return UNITS.get(int(qty), '?')")
+    a("")
+
+    a("def telemetry_unpack(data: bytes) -> dict:")
+    a('    """Rozpakowuje pole danych ramki TELEMETRY (8 B)."""')
+    a("    buf = bytes(data).ljust(8, b'\\x00')")
+    a("    flags = buf[TLM_OFF_FLAGS]")
+    a("    return {")
+    a("        'seq': buf[TLM_OFF_SEQ],")
+    a("        'flags': flags,")
+    a("        'value': int.from_bytes(buf[TLM_OFF_VALUE:TLM_OFF_VALUE + 4], 'little', signed=True),")
+    a("        'qual': int.from_bytes(buf[TLM_OFF_QUAL:TLM_OFF_QUAL + 2], 'little'),")
+    a("        'valid': bool(flags & TLM_FLAG_VALID),")
+    a("        'clamped': bool(flags & TLM_FLAG_CLAMPED),")
+    a("        'range_warn': bool(flags & TLM_FLAG_RANGE_WARN),")
+    a("        'range_err_dropped': bool(flags & TLM_FLAG_RANGE_ERR_DROPPED),")
+    a("        'n_sensors': (flags >> TLM_SRC_SHIFT) & TLM_SRC_MASK,")
+    a("    }")
+    a("")
+    a("def telemetry_pack(seq: int, value: int, n_sensors: int = 0, valid: bool = True,")
+    a("                   clamped: bool = False, range_warn: bool = False,")
+    a("                   range_err_dropped: bool = False, qual: int = 0) -> bytes:")
+    a('    """Buduje pole danych ramki TELEMETRY (8 B). Uzywane przez symulatory."""')
+    a("    flags = ((n_sensors & TLM_SRC_MASK) << TLM_SRC_SHIFT)")
+    a("    if valid:             flags |= TLM_FLAG_VALID")
+    a("    if clamped:           flags |= TLM_FLAG_CLAMPED")
+    a("    if range_warn:        flags |= TLM_FLAG_RANGE_WARN")
+    a("    if range_err_dropped: flags |= TLM_FLAG_RANGE_ERR_DROPPED")
+    a("    return (bytes([seq & 0xFF, flags & 0xFF])")
+    a("            + int(value).to_bytes(4, 'little', signed=True)")
+    a("            + int(qual).to_bytes(2, 'little'))")
     a("")
 
     a("@dataclass(frozen=True)")
