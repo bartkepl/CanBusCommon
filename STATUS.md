@@ -12,7 +12,7 @@ Aktualizowany na koniec każdej sesji roboczej.
 | 0 | Domknięcie stanu wyjściowego, tagi `pre-profile2`, archiwum obrazów firmware | gotowe |
 | 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
 | 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, oczekuje na budowę w CubeIDE i test na sprzęcie |
-| 3 | Hosty: CanSensorHub, CanSensorLoggerPi | CanSensorHub gotowy; logger pozostaje |
+| 3 | Hosty: CanSensorHub, CanSensorLoggerPi | gotowe |
 | 4 | CanGnssNode, CanGeigerProbe | nie rozpoczęte |
 | 5 | Migracja pozostałych węzłów | nie rozpoczęte |
 | 6 | Przegląd dokumentacji i upublicznienie repozytorium | nie rozpoczęte |
@@ -173,10 +173,9 @@ symboli `WSC_` → `MPC_`.
    0x0001, `PROFILE_VERSION` 2), `GET_STATUS` bez `ERR.CRITICAL`, telemetria na
    kanałach 0x01–0x06.
 
-**Etap 3 — hosty.** `CanSensorHub` obsługuje profil 2 i jest warunkiem wstępnym
-wgrania firmware, ponieważ to przez jego narzędzie bootloadera prowadzona jest
-aktualizacja. Pozostaje `CanSensorLoggerPi`: przeniesienie na podmoduł
-i bibliotekę `mpcan`, co usuwa rozjechaną kopię `protocol_gen.py`.
+**Etap 4 — MPCC.** Migracja na profil 2 wraz z przebudową bootloadera na wspólne
+źródła (usuwa usterkę okna „knock") i wgraniem przez SWD. Specyfikacja
+`MPCC/protocol/device.yaml` jest gotowa od etapu 1.
 
 **Etap 4 — MPCC.** Migracja na profil 2 wraz z przebudową bootloadera na wspólne
 źródła (usuwa usterkę okna „knock") i wgraniem przez SWD.
@@ -224,3 +223,48 @@ Kompilacja całego rozwiązania: 0 błędów, 0 ostrzeżeń.
 
 Kolejność wynikająca z zależności: CanSensorHub musi zostać zbudowany i
 uruchomiony **przed** wgraniem firmware 3.0 do stacji pogodowej.
+
+## Etap 3 — hosty (wykonane)
+
+**CanSensorHub** obsługuje profil 2 i jest warunkiem wstępnym aktualizacji
+firmware: wgrywanie odbywa się przez jego narzędzie bootloadera, a po starcie
+węzła to ono dekoduje ramkę identyfikacyjną i telemetrię.
+
+**CanSensorLoggerPi** przeniesiony na podmoduł i bibliotekę `mpcan`. Usunięta
+własna kopia `protocol_gen.py`, która pochodziła ze starszej generacji protokołu
+niż repozytorium źródłowe — to ona była bezpośrednią przyczyną przejścia na
+podmoduł.
+
+Rejestrator korzysta z warstwy **niezależnej od typu urządzenia**
+(`mpcan.universal`). Identyfikator kanału telemetrii jest identyfikatorem
+wielkości fizycznej z rejestru globalnego, więc ten sam numer oznacza tę samą
+wielkość na każdym węźle. Rejestrator nie zawiera zatem tablic żadnego
+konkretnego urządzenia i obsługuje dowolny węzeł magistrali, także przyszły —
+jest to praktyczny efekt ujednolicenia rejestrów.
+
+Ciągłość zapisów zachowana: rejestr globalny nazywa kanał `0x06` jako `IAQ`
+zamiast `IAQ_BME`, a wielkość `0x0D` jako `LIGHTNING_DIST` zamiast `LIGHTNING`.
+Identyfikatory kanałów zachowano właśnie po to, by nie zrywać ciągłości danych
+historycznych, a zmiana nagłówka kolumny zerwałaby ją tak samo skutecznie —
+warstwa zapisu odwzorowuje więc nazwy na historyczne.
+
+## Usterki wykryte podczas migracji i weryfikacji
+
+Migracja pierwszego węzła ujawniła cztery defekty, z których żaden nie ujawniał
+się wcześniej, ponieważ dotychczasowe transfery segmentowane były krótsze.
+
+1. **Firmware gubił segmenty odpowiedzi wieloramkowej.** Kolejka nadawcza
+   przepełniała się, bo segmenty są kolejkowane szybciej, niż magistrala zdąży
+   je wysłać. `LIST_PARAMS` wysyłał 39 segmentów, docierało 35.
+2. **Kolejność nadawania była przestawiona.** `TransmitFifoPriority` wyłączone:
+   przy jednakowych identyfikatorach bxCAN nadaje według numeru skrzynki, nie
+   kolejności zgłoszenia. Zaobserwowano odbiór w kolejności 0, 1, 3, 2.
+3. **Oba asemblery hosta** (`mpcan` i CanSensorHub) finalizowały transfer na
+   segmencie końcowym i sklejały niekompletny wynik w krótszy bufor bez sygnału
+   błędu. Przy ramce identyfikacyjnej dawało to 21 bajtów — nieodróżnialne od
+   profilu 1, więc węzeł profilu 2 byłby rozpoznany jako starszy.
+4. **Narzędzie archiwizujące** nadpisywało artefakty, pozostawiając manifest
+   opisujący obraz, którego w katalogu już nie było.
+
+Defekt trzeci był najpoważniejszy: zamieniał błąd transmisji w dane wyglądające
+na poprawne. Wszystkie cztery są naprawione i pokryte testami.
