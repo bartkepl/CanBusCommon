@@ -452,6 +452,8 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
         pyenum("Quantity", [(q["name"], q["id"]) for q in dev.quantities])
     pyenum("ReqOp", [(o["name"], o["value"]) for o in dev.all_opcodes])
     pyenum("Status", [(s["name"], s["value"]) for s in c["status_codes"]])
+    pyenum("EventSrc", [(s["name"], s["value"]) for s in c["event_sources"]],
+           "Zrodla zdarzen (pole OBJ przy FUNC=EVENT); pozostale wartosci to id czujnika.")
     # Nazwa EventCode, nie Event — kodek ma dataclasse Event na zdekodowane
     # zdarzenie i kolizja nazw byla juz zrodlem pomylek.
     pyenum("EventCode", [(e["name"], e["value"]) for e in dev.all_events])
