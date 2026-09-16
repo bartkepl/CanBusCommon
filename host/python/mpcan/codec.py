@@ -460,25 +460,48 @@ class StreamAssembler:
 
     def __init__(self):
         self._buf: dict = {}
+        self._expected: dict = {}
         self.last_incomplete: IncompleteTransfer | None = None
 
     def push(self, sf: StreamFrame) -> bytes | None:
         key = (sf.node, sf.obj, sf.arg)
         segs = self._buf.setdefault(key, {})
         segs[sf.index] = sf.payload
-        if not sf.last:
+
+        # Segment koncowy wyznacza liczbe segmentow, ale NIE konczy transferu:
+        # kolejnosc odbioru nie musi odpowiadac kolejnosci nadania. Kontroler CAN
+        # nadaje z kilku skrzynek, a przy jednakowych identyfikatorach — a takie
+        # maja wszystkie segmenty jednego transferu — o kolejnosci decyduje numer
+        # skrzynki, nie moment zgloszenia. Segment koncowy potrafi wiec wyprzedzic
+        # poprzedzajacy go segment.
+        if sf.last:
+            self._expected[key] = sf.index + 1
+
+        expected = self._expected.get(key)
+        if expected is None or len(segs) < expected:
             return None
 
         del self._buf[key]
-        expected = sf.index + 1
-        missing = [i for i in range(expected) if i not in segs]
-        if missing:
-            self.last_incomplete = IncompleteTransfer(
-                sf.node, sf.obj, sf.arg, missing, expected)
-            return None
-
+        del self._expected[key]
         self.last_incomplete = None
         return b"".join(segs[i] for i in range(expected))
+
+    def expire(self, node, obj, arg) -> IncompleteTransfer | None:
+        """Porzuca nieukonczony transfer i opisuje, czego zabraklo.
+
+        Wywolywane przez warstwe zadania po uplywie limitu oczekiwania. Do tego
+        momentu brakujacy segment moze jeszcze nadejsc, wiec transfer nie jest
+        odrzucany od razu po odebraniu segmentu koncowego.
+        """
+        key = (node, obj, arg)
+        segs = self._buf.pop(key, None)
+        expected = self._expected.pop(key, None)
+        if segs is None:
+            return None
+        known = expected if expected is not None else (max(segs) + 1)
+        missing = [i for i in range(known) if i not in segs]
+        self.last_incomplete = IncompleteTransfer(node, obj, arg, missing, known)
+        return self.last_incomplete
 
     def pending(self, node, obj, arg) -> list[int]:
         """Indeksy segmentow odebranych dla transferu jeszcze nieukonczonego."""
@@ -486,4 +509,5 @@ class StreamAssembler:
 
     def reset(self) -> None:
         self._buf.clear()
+        self._expected.clear()
         self.last_incomplete = None

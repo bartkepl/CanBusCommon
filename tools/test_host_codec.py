@@ -212,21 +212,33 @@ def main() -> int:
         chk(out == payload, "segmenty skladaja sie z powrotem w oryginal")
         chk(not asm._buf, "asembler nie trzyma niedokonczonych transferow")
 
-        # Transfer z brakujacym segmentem musi zostac porzucony. Sklejenie tego,
-        # co dotarlo, dalo by krotszy bufor bez sygnalu bledu — przy ramce
-        # identyfikacyjnej nieodrozninalny od starszego profilu protokolu.
+        # Segmenty moga dotrzec w innej kolejnosci niz nadane: kontroler CAN nadaje
+        # z kilku skrzynek, a przy jednakowych identyfikatorach — takich jak w
+        # jednym transferze — decyduje numer skrzynki, nie moment zgloszenia.
+        # Segment koncowy potrafi wyprzedzic poprzedzajacy go segment.
+        asm_ooo = StreamAssembler()
+        out_ooo = None
+        for i in (0, 1, 3, 2):
+            out_ooo = asm_ooo.push(codec.decode(segs[i])) or out_ooo
+        chk(out_ooo == payload,
+            "segmenty odebrane w kolejnosci 0,1,3,2 skladaja sie poprawnie",
+            f"otrzymano {len(out_ooo) if out_ooo else 0} B z {len(payload)} B")
+
+        # Transfer, ktoremu segment naprawde zaginal, nie moze zostac sklejony.
+        # Krotszy bufor bez sygnalu bledu jest grozniejszy niz brak danych — przy
+        # ramce identyfikacyjnej bylby nieodrozninalny od starszego profilu.
         asm2 = StreamAssembler()
         dropped = None
         for i, s in enumerate(segs):
             if i == 2:
                 continue                      # symulacja zgubionego segmentu
-            dropped = asm2.push(codec.decode(s))
-        chk(dropped is None, "transfer z luka zwraca None zamiast krotszego bufora",
+            dropped = asm2.push(codec.decode(s)) or dropped
+        chk(dropped is None, "transfer z luka nie zwraca krotszego bufora",
             f"otrzymano {len(dropped) if dropped else 0} B")
-        inc = asm2.last_incomplete
+        inc = asm2.expire(node, int(p.ReqOp.GET_INFO), 0)
         chk(inc is not None and inc.missing == [2],
-            "asembler raportuje, ktorego segmentu zabraklo",
-            f"last_incomplete = {inc}")
+            "po uplywie limitu asembler wskazuje brakujacy segment",
+            f"expire() = {inc}")
 
         # --- parametry ------------------------------------------------------
         print("\nParametry")
