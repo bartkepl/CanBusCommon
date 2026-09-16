@@ -411,9 +411,9 @@ def main() -> int:
     if args:
         paths = [pathlib.Path(a).resolve() for a in args]
     else:
-        paths = spec_mod.discover_devices(spec_mod.COMMON_ROOT.parent.parent)
+        paths = spec_mod.discover_devices()
         if paths:
-            print(f"\nWykryto {len(paths)} specyfikacji urzadzen obok repo wspolnego.")
+            print(f"\nWykryto {len(paths)} specyfikacji urzadzen.")
         else:
             print("\nNie znaleziono zadnego protocol/device.yaml — "
                   "sprawdzam wylacznie warstwe wspolna.")

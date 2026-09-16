@@ -265,11 +265,29 @@ def load_device(device_yaml: pathlib.Path, base: Common | None = None) -> Device
     return spec
 
 
-def discover_devices(search_root: pathlib.Path) -> list[pathlib.Path]:
-    """Znajduje wszystkie protocol/device.yaml w repozytoriach obok tego repo."""
+def discover_devices(search_root: pathlib.Path | None = None) -> list[pathlib.Path]:
+    """Znajduje specyfikacje urzadzen — w obu ukladach, w jakich to repo zyje.
+
+    1. Jako PODMODUL w repozytorium urzadzenia (<projekt>/common/): interesuje
+       nas wylacznie specyfikacja tego jednego projektu.
+    2. Jako repozytorium OBOK repozytoriow urzadzen (uklad warsztatowy): wtedy
+       zbieramy wszystkie, zeby moc sprawdzic zgodnosc miedzy wezlami.
+
+    Bez tego rozroznienia walidator uruchomiony z podmodulu nie znajdowalby
+    niczego i cicho przepuszczal kazda zmiane.
+    """
+    repo_root = COMMON_ROOT.parent          # korzen CanBusCommon
+    parent = repo_root.parent               # katalog nadrzedny
+
+    if search_root is None:
+        own = parent / "protocol" / "device.yaml"
+        if own.is_file():
+            return [own]                    # uklad 1: podmodul
+        search_root = parent                # uklad 2: repozytoria obok siebie
+
     found = []
     for child in sorted(search_root.iterdir()):
-        if not child.is_dir():
+        if not child.is_dir() or child.resolve() == repo_root.resolve():
             continue
         candidate = child / "protocol" / "device.yaml"
         if candidate.is_file():
