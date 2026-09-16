@@ -11,7 +11,7 @@ Aktualizowany na koniec każdej sesji roboczej.
 |---|---|---|
 | 0 | Domknięcie stanu wyjściowego, tagi `pre-profile2`, archiwum obrazów firmware | gotowe |
 | 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
-| 2 | Migracja pierwszego węzła na profil 2 | specyfikacja gotowa, firmware nietknięty |
+| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, oczekuje na budowę w CubeIDE i test na sprzęcie |
 | 3 | Hosty: CanSensorHub, CanSensorLoggerPi, aplikacje PC | nie rozpoczęte |
 | 4 | CanGnssNode, CanGeigerProbe | nie rozpoczęte |
 | 5 | Migracja pozostałych węzłów | nie rozpoczęte |
@@ -41,6 +41,37 @@ konfiguracja Release. UID egzemplarza `4F001C000A50305853353120`.
 | `test_validator.py` | 14 z 14 naruszeń wykrytych |
 | `bootloader/` — wspólne źródła | preprocesor arm-none-eabi, ścieżki v1.0 i v1.1 |
 | `host/python/mpcan/` | 40 z 40 kontroli kontraktu |
+
+**Etap 2 — MPSWP na profilu 2.** Węzłem pilotażowym jest stacja pogodowa
+(uzasadnienie w sekcji poniżej). Zakres wykonany:
+
+- `protocol/device.yaml` zastępuje zniesione `protocol.yaml` i `generate.py`;
+- prefiks symboli protokołu `WSC_` → `MPC_` (485 wystąpień w 20 plikach);
+  symbole modułów firmware zachowują dotychczasowy prefiks, ponieważ nie należą
+  do warstwy protokołu;
+- `GET_INFO` rozszerzone do 28 B, `LOAD_DEFAULTS` z bajtem zabezpieczającym,
+  egzekwowanie `CAL_LOCK`, komendy `GET_CAPABILITIES`, `LIST_PARAMS`,
+  `LIST_CHANNELS`, `SET_TIME_SYNC`, `GET_COUNTERS`;
+- liczniki CAN rozdzielone według przyczyny odrzucenia ramki;
+- aplikacja PC przeniesiona na bibliotekę `mpcan`; `frame.py` i `transport.py`
+  sprowadzone do re-eksportów;
+- narzędzie flashujące odczytuje typ urządzenia z odpowiedzi `HELLO`
+  bootloadera v1.1 wzwyż i odmawia wgrania obrazu przeznaczonego dla innego
+  typu węzła.
+
+| Weryfikacja | Wynik |
+|---|---|
+| Kompilacja firmware | 29 jednostek, zero ostrzeżeń |
+| Nierozwiązane symbole aplikacji | brak (kontrola na plikach obiektowych) |
+| Testy aplikacji PC | 25 z 25 |
+| Zgodność ekosystemu (MPSWP + MPCC) | 82 kontrole |
+| Kontrakt generator ↔ kodek | 40 z 40 |
+
+**Obraz do wgrania powstaje wyłącznie w STM32CubeIDE.** Lokalny toolchain
+(binutils 10.3.1) nie przetwarza skryptu linkera generowanego przez nowszą
+wersję CubeIDE — zgłasza błąd przy sekcji `.ARM.extab`. Kompilacja lokalna służy
+zatem wyłącznie kontroli poprawności źródeł; artefaktów z niej nie należy
+traktować jako obrazu produkcyjnego.
 
 ## Ograniczenia zmian w węzłach
 
@@ -77,16 +108,14 @@ Oba warianty są dopuszczalne; różnią się rodzajem ryzyka, nie jego wielkoś
 | Dojrzałość sprzętu | zweryfikowany, czujniki działają | tor ADC nietestowany |
 | Wartość diagnostyczna wyniku | anomalia wskazuje na zmianę protokołu | anomalia może pochodzić ze sprzętu lub z protokołu |
 
-**Rekomendacja:** migrację aplikacji przeprowadzić na MPSWP. Sprzęt jest
-zweryfikowany, a telemetria porównywalna z danymi historycznymi, więc każda
-rozbieżność po migracji wskazuje na zmianę protokołu. Migracja MPCC łączyłaby
-zmianę protokołu z uruchamianiem nieprzetestowanego toru pomiarowego, co
-utrudnia rozdzielenie przyczyn błędu.
+**Decyzja: migracja aplikacji na MPSWP.** Sprzęt jest zweryfikowany,
+a telemetria porównywalna z danymi historycznymi, więc każda rozbieżność po
+migracji wskazuje na zmianę protokołu. Migracja MPCC łączyłaby zmianę protokołu
+z uruchamianiem nieprzetestowanego toru pomiarowego, co utrudnia rozdzielenie
+przyczyn błędu.
 
-Prace nad bootloaderem prowadzić równolegle na MPCC: dostęp przez SWD, a jego
-bootloader i tak wymaga przebudowy ze względu na usterkę okna „knock".
-
-Decyzja do potwierdzenia przed rozpoczęciem etapu 2.
+Prace nad bootloaderem prowadzone są równolegle na MPCC: dostęp przez SWD, a
+jego bootloader i tak wymaga przebudowy ze względu na usterkę okna „knock".
 
 ## Ustalenia projektowe
 
@@ -132,17 +161,26 @@ symboli `WSC_` → `MPC_`.
 
 ## Następne kroki
 
-Etap 2, po potwierdzeniu wyboru węzła pilotażowego:
+**Domknięcie etapu 2 — po stronie operatora:**
 
-1. Przygotowanie `protocol/device.yaml` dla wybranego węzła (dla MPCC gotowe).
-2. Zamiana prefiksu symboli na `MPC_` w firmware, regeneracja `protocol_gen`,
-   usunięcie lokalnego `protocol.yaml` i `generate.py`.
-3. Dostosowanie firmware: nowe identyfikatory kanałów, rozszerzenie tablicy
-   liczników sekwencji ponad 16 pozycji, `GET_INFO` w wersji 28-bajtowej,
-   `GET_CAPABILITIES`, `CAL_LOCK`, bajt guard dla `LOAD_DEFAULTS`.
-4. Przejście bootloadera na wspólne źródła wraz z `bl_board.h`.
-5. Przeniesienie aplikacji PC na bibliotekę `mpcan`.
-6. Kompilacja, test na sprzęcie, archiwizacja obrazu w `releases/`.
+1. Budowa firmware MPSWP w STM32CubeIDE, konfiguracja Release.
+2. Archiwizacja obrazu w `MPSWP/releases/app-v3.0-build8/` wraz z manifestem
+   (`app_len`, `app_crc32`, sumy SHA-256) — **przed** wgraniem.
+3. Wgranie przez bootloader CAN wg [`docs/UPDATE_SEALED.md`](docs/UPDATE_SEALED.md).
+   Krok 1 procedury weryfikuje bajtowo obraz dotychczasowy (`app_len` 54520,
+   `app_crc32` 0x8EDCF727) bezpośrednio przed nadpisaniem.
+4. Kontrola po wgraniu: zdarzenie `BOOT`, `GET_INFO` (28 B, `DEVICE_TYPE`
+   0x0001, `PROFILE_VERSION` 2), `GET_STATUS` bez `ERR.CRITICAL`, telemetria na
+   kanałach 0x01–0x06.
+
+**Etap 3 — hosty.** `CanSensorLoggerPi` i `CanSensorHub` obsługują obecnie
+wyłącznie profil 1. Zakres: przeniesienie loggera na podmoduł i bibliotekę
+`mpcan` (usuwa rozjechaną kopię `protocol_gen.py`), uzupełnienie
+`CanSensorHub.Core` o pola profilu 2 w `GET_INFO` i rozpoznawanie profilu,
+wykorzystanie `DEVICE_TYPE` w module wyboru urządzenia.
+
+**Etap 4 — MPCC.** Migracja na profil 2 wraz z przebudową bootloadera na wspólne
+źródła (usuwa usterkę okna „knock") i wgraniem przez SWD.
 
 Etap 6 obejmuje przegląd wszystkich plików dokumentacji pod kątem stylu
 specyfikacyjnego (trzecia osoba, forma normatywna, brak odniesień do przebiegu
