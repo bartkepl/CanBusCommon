@@ -113,6 +113,14 @@ class DeviceInfo:
         return self.uid.hex().upper()
 
     @property
+    def debug(self) -> bool:
+        """Obraz zbudowany w konfiguracji Debug — nie do zastosowan docelowych.
+
+        Bit 0 bajtu BUILD_FLAGS (info_build_flags w warstwie wspolnej).
+        """
+        return bool(self.build_flags & 0x01)
+
+    @property
     def profile(self) -> int:
         """Profil rozpoznany po dlugosci odpowiedzi — patrz mpcan.profile."""
         return self.profile_version if self.profile_version is not None else 0
