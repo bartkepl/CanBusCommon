@@ -1,102 +1,168 @@
-# Stan prac — ujednolicenie protokołu CAN
+# Stan prac
 
-> Punkt wznowienia. Aktualizować na koniec każdej sesji.
-> **Ostatnia aktualizacja: 2026-09-16**
+Dokument roboczy: bieżący etap, przyjęte ustalenia, następne kroki.
+Aktualizowany na koniec każdej sesji roboczej.
 
-## Gdzie jesteśmy
+**Ostatnia aktualizacja: 2026-09-16**
 
-| Faza | Zakres | Stan |
+## Etapy
+
+| Etap | Zakres | Stan |
 |---|---|---|
-| 0 | Domknięcie stanu, tagi `pre-profile2`, archiwum obrazów | ✅ **gotowe** |
-| 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | ✅ **gotowe** (zostaje część dokumentacji) |
-| 2 | Migracja MPCC (poligon) | 🟡 `device.yaml` gotowy; **firmware nietknięty** |
-| 3 | Hosty: CanSensorHub, LoggerPi, apki PC | ⬜ nie zaczęte |
-| 4 | CanGnssNode, CanGeigerProbe | ⬜ nie zaczęte |
-| 5 | Aktualizacja zalanego MPSWP przez CAN | ⬜ nie zaczęte |
-| 6 | Dokumentacja końcowa + upublicznienie repo | ⬜ nie zaczęte |
+| 0 | Domknięcie stanu wyjściowego, tagi `pre-profile2`, archiwum obrazów firmware | gotowe |
+| 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
+| 2 | Migracja pierwszego węzła na profil 2 | specyfikacja gotowa, firmware nietknięty |
+| 3 | Hosty: CanSensorHub, CanSensorLoggerPi, aplikacje PC | nie rozpoczęte |
+| 4 | CanGnssNode, CanGeigerProbe | nie rozpoczęte |
+| 5 | Migracja pozostałych węzłów | nie rozpoczęte |
+| 6 | Przegląd dokumentacji i upublicznienie repozytorium | nie rozpoczęte |
 
-## Co jest gotowe i zweryfikowane
+## Zrealizowane
 
-**Repozytorium** `github.com/bartkepl/CanBusCommon` — prywatne, gałąź `main`.
-Wpięte jako podmoduł `common/` w MPCC. URL podany jako publiczny, więc
-upublicznienie nie będzie wymagać zmian w projektach.
+**Repozytorium** `github.com/bartkepl/CanBusCommon`, gałąź `main`, wpięte jako
+podmoduł `common/` w MPCC. Adres podmodułu wskazuje URL publiczny, więc zmiana
+widoczności repozytorium nie wymusi modyfikacji w projektach zależnych.
 
-**Faza 0.** Tagi `pre-profile2` w pięciu repozytoriach. MPSWP: software na
-`main`, hardware na `hw/pcb-2026-09`. Usunięte ryzyko krytyczne — obrazy
-firmware zalanego modułu były poza kontrolą wersji; teraz w `MPSWP/releases/`
-z manifestami. **Obraz wycofania potwierdzony** odczytem `GET_INFO`
-(proto 1, fw 2.7, build 7, hw 1.2, Release), UID `4F001C000A50305853353120`.
+**Etap 0.** Tagi `pre-profile2` w pięciu repozytoriach. MPSWP: oprogramowanie na
+`main`, zmiany sprzętowe na `hw/pcb-2026-09`. Obrazy firmware zalanego modułu
+objęte kontrolą wersji (`MPSWP/releases/`) wraz z manifestami; wcześniej
+istniały wyłącznie jako nieśledzone pliki lokalne. Zgodność obrazu wycofania
+z modułem potwierdzona odczytem `GET_INFO`: proto 1, fw 2.7, build 7, hw 1.2,
+konfiguracja Release. UID egzemplarza `4F001C000A50305853353120`.
 
-**Faza 1.**
+**Etap 1.**
 
 | Element | Weryfikacja |
 |---|---|
 | 6 rejestrów + `common.yaml` | — |
-| `spec.py` — scalanie common + device | działa w układzie podmodułu i warsztatowym |
+| `spec.py` — scalanie warstwy wspólnej ze specyfikacją urządzenia | układ podmodułu i warsztatowy |
 | `generate.py` → `protocol_gen.{h,c,py}` | tryb `--check` dla CI |
-| `validate_ecosystem.py` | **55 kontroli** |
-| `test_validator.py` | **14/14 naruszeń wykrytych** |
+| `validate_ecosystem.py` | 55 kontroli |
+| `test_validator.py` | 14 z 14 naruszeń wykrytych |
 | `bootloader/` — wspólne źródła | preprocesor arm-none-eabi, ścieżki v1.0 i v1.1 |
-| `host/python/mpcan/` | **40/40 kontroli kontraktu** |
+| `host/python/mpcan/` | 40 z 40 kontroli kontraktu |
 
-## Ustalenia, których nie wolno zgubić
+## Ograniczenia zmian w węzłach
 
-**Bootloader zamrożony.** BL v1.0 pracuje w zalanym MPSWP. Kontrakt:
-opcode'y 0x70–0x78, blok **512 B** (stara dokumentacja mówiła 256 — nieprawda),
-CRC32 zlib + CRC16 CCITT-FALSE, magic `0xB00710AD`, `BL_NODE_ID` 0x01, knock
-250 ms, `HELLO` bez UID. Zajmuje 13 548 B z 16 384.
+Zakres swobody różni się między węzłami i wyznacza kolejność prac.
 
-**Aktualizacja aplikacji MPSWP jest bezpieczna** — trzy niezależne drogi
-odzysku. Jedyny brick to zapis stron 0–7; żadna procedura ich nie tyka.
-Pełna procedura: [`docs/UPDATE_SEALED.md`](docs/UPDATE_SEALED.md).
+| Węzeł | Aplikacja | Bootloader | Droga wgrania |
+|---|---|---|---|
+| MPSWP | dowolne zmiany | zmiana możliwa, wysokie ryzyko | CAN (aplikacja), BOOT0 + fabryczny bootloader ST (bootloader) |
+| MPCC | dowolne zmiany | dowolne zmiany | SWD |
+| Pozostałe | dowolne zmiany | dowolne zmiany | SWD |
 
-**Numery 0x0E–0x11 spalone.** Nowe komendy uniwersalne od 0x12. Powód: 0x11 to
-`ENTER_BOOTLOADER` w MPCC profilu 0 z guardem `0xB0`; `SET_TIME_SYNC` na tym
-numerze trafiałby w guard co ~256 synchronizacja. `0x0D` = `ENTER_BOOTLOADER`
-przyjęte z MPSWP i zamrożone dla wszystkich.
+MPSWP pracuje w obudowie zalanej, ale ma sprawny bootloader CAN, więc wymiana
+aplikacji jest operacją rutynową. Pin BOOT0 jest wyprowadzony, co umożliwia
+wgranie nowego bootloadera przez fabryczny bootloader STM32 — ścieżkę tę należy
+traktować jako ostateczność ze względu na ryzyko.
 
-**Telemetria zalanego MPSWP bez zmian** — kanały 0x01–0x06 zachowane.
+**Wymóg wiążący:** każde narzędzie hosta komunikujące się z bootloaderem musi
+zachować wsparcie dla wersji 1.0, obecnej w MPSWP. Wymóg dotyczy narzędzi, nie
+samego bootloadera — ten może być rozwijany.
 
-**Błąd knock w bootloaderze MPCC.** Wersja MPCC odpowiadała na opcode'y
-aplikacyjne i liczyła je jako knock → ~1/5 startów aplikacja nie wstawała.
-MPSWP to naprawił, poprawka nigdy nie wróciła. Wspólne źródło bierze wersję
-z MPSWP. **MPCC wymaga przebudowy i wgrania bootloadera przez SWD.**
+MPCC nie osiągnął jeszcze wersji 1.0. Nie przeprowadzono testów toru ADC ani
+pozostałych podsystemów; projekt był świadomie odkładany na rzecz MPSWP.
 
-**Zmienia się w MPCC:** opcode'y 0x0D–0x10 → 0x80–0x83, zdarzenia 0x0A/0x0B →
-0x80/0x81, kanały ADC0–6 z 0x02–0x08 → 0x20–0x26, VDDA 0x09 → 0x0B,
-prefiks `WSC_` → `MPC_`.
+Zgodność wsteczna protokołu aplikacyjnego jest pożądana, lecz nie jest wymagana.
+Wyjątkiem pozostaje protokół bootloadera MPSWP.
 
-## Następny krok — Faza 2 (MPCC)
+## Wybór węzła do migracji pilotażowej
 
-MPCC jest poligonem: wszystko sprawdzamy tam, zanim dotkniemy zalanego MPSWP.
+Oba warianty są dopuszczalne; różnią się rodzajem ryzyka, nie jego wielkością.
 
-1. **Rename `WSC_` → `MPC_`** w firmware MPCC (mechanicznie, ~20 plików).
-2. **Regeneracja** `protocol_gen.{h,c,py}` z `device.yaml`; usunięcie starego
-   `protocol/protocol.yaml` i `protocol/generate.py`.
-3. **Dostosowanie firmware** do zmian: nowe kanały telemetrii, `s_seq[16]` →
-   `s_seq[256]` (id kanałów przekraczają 16), `GET_INFO` v2 (28 B),
-   `GET_CAPABILITIES`, `CAL_LOCK`, guard na `LOAD_DEFAULTS`.
-4. **Bootloader MPCC** na wspólne źródła + `bl_board.h`; przebudowa i wgranie
-   przez SWD (naprawia błąd knock).
-5. **Aplikacja PC MPCC** na `mpcan`.
+| Kryterium | MPSWP | MPCC |
+|---|---|---|
+| Czas iteracji | wolniejszy (CAN) | szybszy (SWD) |
+| Dojrzałość sprzętu | zweryfikowany, czujniki działają | tor ADC nietestowany |
+| Wartość diagnostyczna wyniku | anomalia wskazuje na zmianę protokołu | anomalia może pochodzić ze sprzętu lub z protokołu |
+
+**Rekomendacja:** migrację aplikacji przeprowadzić na MPSWP. Sprzęt jest
+zweryfikowany, a telemetria porównywalna z danymi historycznymi, więc każda
+rozbieżność po migracji wskazuje na zmianę protokołu. Migracja MPCC łączyłaby
+zmianę protokołu z uruchamianiem nieprzetestowanego toru pomiarowego, co
+utrudnia rozdzielenie przyczyn błędu.
+
+Prace nad bootloaderem prowadzić równolegle na MPCC: dostęp przez SWD, a jego
+bootloader i tak wymaga przebudowy ze względu na usterkę okna „knock".
+
+Decyzja do potwierdzenia przed rozpoczęciem etapu 2.
+
+## Ustalenia projektowe
+
+**Protokół bootloadera v1.0 — zakres zamrożony w narzędziach.** Opcode'y
+0x70–0x78, blok 512 B, CRC32 zlib oraz CRC16 CCITT-FALSE, magic `0xB00710AD`,
+`BL_NODE_ID` 0x01, okno „knock" 250 ms, odpowiedź `HELLO` bez UID. Obraz zajmuje
+13 548 B z 16 384 B slotu.
+
+**Aktualizacja aplikacji przez CAN nie może zablokować węzła.** Bootloader ma
+trzy niezależne drogi wejścia w tryb programowania; jedynym nieodwracalnym
+działaniem jest zapis stron flasha 0–7, którego żadna procedura nie wykonuje.
+Procedura: [`docs/UPDATE_SEALED.md`](docs/UPDATE_SEALED.md).
+
+**Numery opcode'ów 0x0E–0x11 pozostają wycofane.** Nowe komendy uniwersalne
+zaczynają się od 0x12. Numer 0x11 oznaczał `ENTER_BOOTLOADER` z bajtem guard
+`0xB0`; komenda `SET_TIME_SYNC` umieszczona pod tym numerem trafiałaby w guard
+średnio raz na 256 synchronizacji, ponieważ jest nadawana broadcastem, a jej
+ładunek rozpoczyna młodszy bajt uniksowego znacznika czasu. Wycofanie kosztuje
+cztery numery z trzydziestu dwóch i pozostaje zasadne także po pełnej migracji
+floty: archiwalne obrazy firmware mogą zostać ponownie wgrane jako obraz
+wycofania.
+
+**Wartość 0x0D oznacza `ENTER_BOOTLOADER` w całym ekosystemie.** Wynika
+z bootloadera MPSWP. Bajt guard rozstrzyga niezgodność w obu kierunkach, więc
+przyjęcie tej wartości nie prowadzi do niezamierzonego wejścia w bootloader.
+
+**Identyfikatory kanałów telemetrii MPSWP (0x01–0x06) pozostają niezmienione.**
+Podstawą jest ciągłość danych historycznych w plikach CSV loggera, nie
+niemożność zmiany firmware.
+
+**Usterka okna „knock" w bootloaderze MPCC.** Wersja MPCC odpowiadała na
+opcode'y aplikacyjne i zaliczała je jako „knock", przez co część startów
+kończyła się pozostaniem w trybie programowania zamiast uruchomieniem
+aplikacji. Wersja MPSWP zawiera poprawkę, która nie została przeniesiona.
+Wspólne źródło bazuje na wersji poprawionej. MPCC wymaga przebudowy i wgrania
+bootloadera przez SWD.
+
+## Zakres zmian w MPCC względem stanu wyjściowego
+
+Opcode'y 0x0D–0x10 → 0x80–0x83. Zdarzenia 0x0A i 0x0B → 0x80 i 0x81. Kanały
+telemetrii ADC0–ADC6 z 0x02–0x08 → 0x20–0x26. `VDDA` z 0x09 → 0x0B. Prefiks
+symboli `WSC_` → `MPC_`.
+
+## Następne kroki
+
+Etap 2, po potwierdzeniu wyboru węzła pilotażowego:
+
+1. Przygotowanie `protocol/device.yaml` dla wybranego węzła (dla MPCC gotowe).
+2. Zamiana prefiksu symboli na `MPC_` w firmware, regeneracja `protocol_gen`,
+   usunięcie lokalnego `protocol.yaml` i `generate.py`.
+3. Dostosowanie firmware: nowe identyfikatory kanałów, rozszerzenie tablicy
+   liczników sekwencji ponad 16 pozycji, `GET_INFO` w wersji 28-bajtowej,
+   `GET_CAPABILITIES`, `CAL_LOCK`, bajt guard dla `LOAD_DEFAULTS`.
+4. Przejście bootloadera na wspólne źródła wraz z `bl_board.h`.
+5. Przeniesienie aplikacji PC na bibliotekę `mpcan`.
 6. Kompilacja, test na sprzęcie, archiwizacja obrazu w `releases/`.
 
-Pozostała dokumentacja (`PROTOCOL_CORE.md`, `ADDRESS_PLAN.md`,
-`CONFORMANCE.md`) — do dopisania przy Fazie 6.
+Etap 6 obejmuje przegląd wszystkich plików dokumentacji pod kątem stylu
+specyfikacyjnego (trzecia osoba, forma normatywna, brak odniesień do przebiegu
+prac) oraz uzupełnienie `PROTOCOL_CORE.md`, `ADDRESS_PLAN.md` i
+`CONFORMANCE.md`. Warunek wstępny upublicznienia repozytorium.
 
-## Polecenia
+## Polecenia weryfikacyjne
 
 ```bash
-python tools/validate_ecosystem.py            # cała magistrala
+python tools/validate_ecosystem.py            # zgodność całej magistrali
 python tools/test_validator.py                # test negatywny walidatora
-python tools/test_host_codec.py               # kontrakt generator <-> kodek
+python tools/test_host_codec.py               # kontrakt generator ↔ kodek
 python protocol/generate.py <device.yaml>     # generacja
-python protocol/generate.py --check <...>     # CI: czy pliki aktualne
+python protocol/generate.py --check <...>     # CI: aktualność plików
 ```
 
-## Otwarte
+## Zagadnienia otwarte
 
-- `CanSensorHub` nie ma remote'a na GitHubie.
-- `__pycache__` jest śledzony w MPCC — do dodania w `.gitignore`.
-- Podmoduł `common/` wpięty tylko w MPCC; pozostałe repozytoria przy swoich fazach.
-- Repo prywatne — upublicznić na koniec (Faza 6).
+- Wybór węzła do migracji pilotażowej — do potwierdzenia.
+- `CanSensorHub` nie posiada zdalnego repozytorium.
+- Katalog `__pycache__` jest śledzony w MPCC; do wyłączenia w `.gitignore`.
+- Podmoduł `common/` wpięty wyłącznie w MPCC; pozostałe repozytoria przy swoich etapach.
+- Repozytorium prywatne do czasu zakończenia etapu 6.
