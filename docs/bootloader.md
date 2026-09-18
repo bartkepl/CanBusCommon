@@ -61,6 +61,7 @@ Maksymalny rozmiar aplikacji wynosi `0x3B800`, czyli 243 712 B.
 | 0x74 | `BL_OP_PROG_END` | zakończenie bloku wraz z CRC16, programowanie |
 | 0x75 | `BL_OP_VERIFY` | weryfikacja: `app_len` u32 i `app_crc32` u32, zapis metadanych |
 | 0x76 | `BL_OP_GO` | skok do aplikacji, wymaga bajtu `0xA5` |
+| 0x77 | — | **zarezerwowane, nieużywane** — luka między `BL_OP_GO` a `BL_OP_PROG_BLOCK` |
 | 0x78 | `BL_OP_PROG_BLOCK` | UART: cały blok w jednej ramce |
 
 ## Kody statusu

@@ -40,13 +40,13 @@ konfiguracja Release. UID egzemplarza `4F001C000A50305853353120`.
 
 | Element | Weryfikacja |
 |---|---|
-| 6 rejestrów + `common.yaml` | — |
+| 5 rejestrów + `common.yaml` | — |
 | `spec.py` — scalanie warstwy wspólnej ze specyfikacją urządzenia | układ podmodułu i warsztatowy |
 | `generate.py` → `protocol_gen.{h,c,py}` | tryb `--check` dla CI |
 | `validate_ecosystem.py` | 55 kontroli |
 | `test_validator.py` | 14 z 14 naruszeń wykrytych |
 | `bootloader/` — wspólne źródła | preprocesor arm-none-eabi, ścieżki v1.0 i v1.1 |
-| `host/python/mpcan/` | 40 z 40 kontroli kontraktu |
+| `host/python/mpcan/` | 43 z 43 kontroli kontraktu |
 
 **Etap 2 — MPSWP na profilu 2.** Węzłem pilotażowym jest stacja pogodowa
 (uzasadnienie w sekcji poniżej). Zakres wykonany:
@@ -71,7 +71,7 @@ konfiguracja Release. UID egzemplarza `4F001C000A50305853353120`.
 | Nierozwiązane symbole aplikacji | brak (kontrola na plikach obiektowych) |
 | Testy aplikacji PC | 25 z 25 |
 | Zgodność ekosystemu (MPSWP + MPCC) | 82 kontrole |
-| Kontrakt generator ↔ kodek | 40 z 40 |
+| Kontrakt generator ↔ kodek | 43 z 43 |
 
 **Obraz do wgrania powstaje wyłącznie w STM32CubeIDE.** Lokalny toolchain
 (binutils 10.3.1) nie przetwarza skryptu linkera generowanego przez nowszą
@@ -197,11 +197,11 @@ następuje repozytorium po repozytorium, na sygnał — ten dokument nie powiela
 listy, żeby nie powstały dwa niezależnie aktualizowane źródła tego samego
 stanu.
 
-Poza pozycjami z `TODO.md`, etap 6 obejmuje też uzupełnienie zapowiedzianych
-w tym dokumencie plików `PROTOCOL_CORE.md`, `ADDRESS_PLAN.md`
-i `CONFORMANCE.md`, oraz — jako warunek wstępny upublicznienia — dodanie pliku
-`LICENSE` tam, gdzie go brakuje (CanBusCommon, CanSensorHub, CanGeigerProbe,
-ControlPanelV3S), co `TODO.md` odnotowuje per repozytorium.
+Poza pozycjami z `TODO.md`: karty referencyjne `PROTOCOL_CORE.md`,
+`ADDRESS_PLAN.md` i `CONFORMANCE.md` (zapowiedziane w tym dokumencie) oraz
+`LICENSE` (MIT) — dodane 2026-09-19. `LICENSE` w pozostałych repozytoriach bez
+niego (CanSensorHub, CanGeigerProbe, ControlPanelV3S) — jako warunek wstępny
+upublicznienia — pozostaje w `TODO.md`, do wykonania per repozytorium.
 
 ## Polecenia weryfikacyjne
 
@@ -239,7 +239,7 @@ identyfikacyjną i telemetrię profilu 2.
 Kompilacja całego rozwiązania: 0 błędów, 0 ostrzeżeń.
 
 Kolejność wynikająca z zależności: CanSensorHub musi zostać zbudowany i
-uruchomiony **przed** wgraniem firmware 3.0 do stacji pogodowej.
+uruchomiony **przed** wgraniem firmware profilu 2 (finalnie 3.1 build 9) do stacji pogodowej.
 
 ## Etap 3 — hosty (wykonane)
 
@@ -302,5 +302,15 @@ i jest zainstalowany w środowisku. Zensical rozważono jako następcę; treść
 zwykłym Markdownem w układzie katalogów zgodnym z MkDocs, więc zmiana
 generatora nie wymaga przepisywania stron.
 
-Pozostaje do etapu 6: `PROTOCOL_CORE.md`, `ADDRESS_PLAN.md`, `CONFORMANCE.md`
-oraz przegląd pozostałych repozytoriów przed upublicznieniem.
+**Wszystkie pozycje `TODO.md` dotyczące CanBusCommon zamknięte 2026-09-19:**
+`LICENSE` (MIT), rozbieżności liczbowe w tym dokumencie (5 rejestrów nie 6,
+43 kontrole kontraktu nie 40), zduplikowany akapit i nieaktualne wpisy
+w „Zagadnienia otwarte” (usunięte przy zmianie kolejności planu), adnotacja
+„zarezerwowane” przy opcode'zie `0x77` w `docs/bootloader.md`, karty
+referencyjne `PROTOCOL_CORE.md`/`ADDRESS_PLAN.md`/`CONFORMANCE.md`. Te ostatnie
+celowo nie powielają treści stron `docs/` — są jednoekranowymi wyciągami
+z odsyłaczem do pełnego omówienia, żeby nie powstało drugie, niezależnie
+aktualizowane źródło tych samych tabel.
+
+Pozostaje do etapu 6: przegląd pozostałych repozytoriów wg `TODO.md`
+przed upublicznieniem.

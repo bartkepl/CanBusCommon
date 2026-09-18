@@ -1,0 +1,87 @@
+# Zgodność węzła ze wspólną bazą — lista kontrolna
+
+Wymagania, które firmware węzła musi spełniać, żeby uznać go za zgodny
+z warstwą wspólną. W odróżnieniu od [`docs/integracja.md`](docs/integracja.md),
+który opisuje procedurę i uzasadnienie, ten dokument jest listą do odhaczenia
+podczas przeglądu nowej implementacji albo migracji istniejącej.
+
+Każda pozycja odpowiada wymaganiu wyprowadzonemu z kontraktu warstwy wspólnej
+lub z usterki wykrytej podczas migracji pierwszego węzła
+([`docs/walidacja.md`](docs/walidacja.md#usterki-wykryte-podczas-migracji)).
+Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
+
+## Warstwa uniwersalna (obowiązkowa bez wyjątku)
+
+- [ ] Węzeł odpowiada na wszystkie komendy uniwersalne, które deklaruje przez
+      `CAPABILITIES` — a `CAPABILITIES` zgłasza dokładnie to, co jest
+      zaimplementowane, nie więcej.
+- [ ] `GET_INFO` zwraca 28 B, bufor jest **jawnie wyzerowany** przed
+      wypełnieniem (brak niezainicjowanych bajtów w ramce identyfikacyjnej).
+- [ ] `DEVICE_TYPE`, `PROFILE_VERSION` i `CAPABILITIES` w `GET_INFO` są zgodne
+      z wpisem w `protocol/registry/device_types.yaml`.
+- [ ] `GET_STATUS` zwraca dokładnie 7 B po bajcie statusu, w jednej ramce CAN.
+- [ ] `RESET`, `ENTER_BOOTLOADER` i `LOAD_DEFAULTS` odrzucają żądanie kodem
+      `ERR_BAD_PARAM`, gdy brakuje właściwego bajtu zabezpieczającego.
+- [ ] `WRITE_PARAM` na parametr oznaczony jako kalibracyjny zwraca
+      `ERR_READONLY`, dopóki `CAL_LOCK` ma wartość 1.
+- [ ] Węzeł **nie odpowiada** na rozgłoszeniowe `SET_TIME_SYNC`.
+- [ ] Identyfikatory kanałów telemetrii są identyfikatorami wielkości
+      z `protocol/registry/quantities.yaml` — żaden kanał nie ma numeru
+      nadanego lokalnie, poza rejestrem.
+- [ ] Każdy czujnik zadeklarowany w `device.yaml` ma pokrycie w rejestrze
+      sterowników firmware — `LIST_SENSORS` nie zgłasza czujnika
+      zadeklarowanego jako nieobecny.
+
+## Warstwa transportowa (segmentacja, kolejkowanie)
+
+- [ ] Nadawanie segmentu `STREAM` **czeka na miejsce w kolejce nadawczej**
+      zamiast porzucać ramkę przy pełnym buforze.
+- [ ] `TransmitFifoPriority` (albo odpowiednik sterownika CAN) jest włączone,
+      tak by ramki o jednakowym identyfikatorze nadawały się w kolejności
+      zgłoszenia, nie według numeru skrzynki.
+- [ ] Asembler transferów segmentowanych po stronie hosta jest odporny na
+      odbiór w kolejności innej niż nadana.
+- [ ] Asembler **nigdy** nie skleja transferu niekompletnego w krótszy,
+      pozornie poprawny bufor — brakujący segment kończy się sygnałem błędu,
+      nie danymi.
+- [ ] Licznik sekwencji telemetrii jest indeksowany **pozycją kanału** na
+      liście nadawanych kanałów, nie identyfikatorem wielkości.
+
+## Numery i rejestry
+
+- [ ] Żaden opcode, kod zdarzenia ani identyfikator parametru nie leży
+      w zakresie oznaczonym jako wycofany (`retired_opcodes`, `retired_events`
+      w `protocol/common.yaml`).
+- [ ] Żaden opcode aplikacji nie wchodzi w zakres `0x70`–`0x7F`
+      (zarezerwowany dla bootloadera).
+- [ ] `python tools/validate_ecosystem.py` przechodzi bez błędów dla
+      pełnego zestawu węzłów na magistrali, nie tylko dla węzła nowego.
+
+## Bootloader
+
+- [ ] Narzędzie hosta komunikujące się z bootloaderem obsługuje **wersję
+      1.0** kontraktu, niezależnie od wersji zaimplementowanej w nowym węźle.
+- [ ] Rozpoznaniem trybu programowania (okno „knock”) jest wyłącznie opcode
+      należący do zakresu `0x70`–`0x7F` — nie każdy odebrany opcode.
+- [ ] Długość obrazu aplikacji jest wielokrotnością 8 B.
+- [ ] Narzędzie flashujące odrzuca wgranie obrazu niezgodnego z
+      `DEVICE_TYPE` zgłoszonym w `HELLO` (gdy bootloader ma wersję ≥ 1.1) —
+      **przed** skasowaniem pamięci.
+
+## Wersjonowanie
+
+- [ ] Numer wersji firmware (`FW_MAJOR`/`FW_MINOR`/`BUILD_REVISION`) jest
+      podnoszony przed każdą budową przeznaczoną do wgrania — dwa różne obrazy
+      nigdy nie zgłaszają tej samej wersji.
+- [ ] Obraz archiwizowany jest budowany narzędziem, które porównuje postać
+      `.bin` i `.hex` (rozbieżne wypełnienie przerw wyrównujących) i odrzuca
+      manifest niezgodny z zawartością katalogu.
+
+## Weryfikacja końcowa
+
+- [ ] `python protocol/generate.py --check protocol/device.yaml` — pliki
+      generowane są aktualne względem opisu.
+- [ ] `python tools/test_host_codec.py` przechodzi w całości.
+- [ ] Procedura odbiorcza na sprzęcie (wzorem
+      [`MPSWP/docs/TEST_PROFILE2.md`](https://github.com/bartkepl/MPSWP/blob/main/docs/TEST_PROFILE2.md))
+      potwierdza ramkę identyfikacyjną, status i telemetrię na żywym węźle.

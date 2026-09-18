@@ -54,6 +54,16 @@ tools/
   test_host_codec.py       test kontraktu generator <-> kodek
 ```
 
+Trzy karty referencyjne w korzeniu repozytorium — jednoekranowe zestawienia do
+wglądu bez budowania strony dokumentacji, pochodne wobec YAML i `docs/`:
+
+- [`PROTOCOL_CORE.md`](PROTOCOL_CORE.md) — układ identyfikatora, komendy
+  i parametry warstwy uniwersalnej, kody statusu;
+- [`ADDRESS_PLAN.md`](ADDRESS_PLAN.md) — zakresy adresów `NODE`, typy
+  urządzeń, ewidencja egzemplarzy;
+- [`CONFORMANCE.md`](CONFORMANCE.md) — lista kontrolna zgodności węzła,
+  do odhaczenia przy przeglądzie nowej implementacji.
+
 ## Użycie w projekcie urządzenia
 
 ```bash
@@ -130,3 +140,7 @@ pip install mkdocs-material
 mkdocs serve     # podglad lokalny
 mkdocs build     # statyczna strona w site/
 ```
+
+## Licencja
+
+[MIT](LICENSE).
