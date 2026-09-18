@@ -3,7 +3,7 @@
 Dokument roboczy: bieżący etap, przyjęte ustalenia, następne kroki.
 Aktualizowany na koniec każdej sesji roboczej.
 
-**Ostatnia aktualizacja: 2026-09-16**
+**Ostatnia aktualizacja: 2026-09-18**
 
 ## Etapy
 
@@ -15,7 +15,7 @@ Aktualizowany na koniec każdej sesji roboczej.
 | 3 | Hosty: CanSensorHub, CanSensorLoggerPi | gotowe |
 | 4 | CanGnssNode, CanGeigerProbe | nie rozpoczęte |
 | 5 | Migracja pozostałych węzłów | nie rozpoczęte |
-| 6 | Przegląd dokumentacji i upublicznienie repozytorium | nie rozpoczęte |
+| 6 | Przegląd dokumentacji i upublicznienie repozytorium | w toku — strony CanBusCommon, MPSWP i CanSensorHub gotowe |
 
 ## Zrealizowane
 
@@ -268,3 +268,22 @@ się wcześniej, ponieważ dotychczasowe transfery segmentowane były krótsze.
 
 Defekt trzeci był najpoważniejszy: zamieniał błąd transmisji w dane wyglądające
 na poprawne. Wszystkie cztery są naprawione i pokryte testami.
+
+## Dokumentacja
+
+Trzy serwisy dokumentacji w jednym układzie (MkDocs Material, język polski,
+katalog `docs/`, budowa w trybie `--strict` bez ostrzeżeń):
+
+| Repozytorium | Zakres |
+|---|---|
+| CanBusCommon | 13 stron: model warstwowy, identyfikator, profile, komendy, telemetria, status, rejestry, generator, walidacja, biblioteka hosta, bootloader, integracja nowego węzła |
+| MPSWP | zapis migracji na profil 2, procedura odbiorcza w nawigacji, poprawki stron zdezaktualizowanych przez migrację |
+| CanSensorHub | architektura, warstwa protokołu, narzędzie bootloadera, dodawanie modułu, budowanie |
+
+Wybrano MkDocs Material, ponieważ buduje strony MPSWP od początku projektu
+i jest zainstalowany w środowisku. Zensical rozważono jako następcę; treść jest
+zwykłym Markdownem w układzie katalogów zgodnym z MkDocs, więc zmiana
+generatora nie wymaga przepisywania stron.
+
+Pozostaje do etapu 6: `PROTOCOL_CORE.md`, `ADDRESS_PLAN.md`, `CONFORMANCE.md`
+oraz przegląd pozostałych repozytoriów przed upublicznieniem.
