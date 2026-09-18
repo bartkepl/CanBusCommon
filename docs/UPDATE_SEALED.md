@@ -10,7 +10,7 @@ firmware jest bootloader CAN**. Obecnie: MPSWP #1, UID
 ## Dlaczego to jest bezpieczne
 
 Bootloader ma **trzy niezależne drogi** wejścia w tryb programowania
-([`bl_core.c`](../bootloader/bl_core.c)):
+([`bl_core.c`](https://github.com/bartkepl/CanBusCommon/blob/main/bootloader/bl_core.c)):
 
 1. `ENTER_BOOTLOADER` z aplikacji → magic `0xB00710AD` w SRAM2 → miękki reset
 2. **okno „knock" 250 ms przy każdym załączeniu zasilania** — działa również

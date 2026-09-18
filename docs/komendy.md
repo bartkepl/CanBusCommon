@@ -1,0 +1,171 @@
+# Komendy
+
+## Komendy uniwersalne (`OBJ` 0x00–0x1F)
+
+Obowiązkowe na każdym węźle. Host może na nich polegać, nie wiedząc nic o typie
+urządzenia.
+
+| Opcode | Nazwa | `ARG` | Odpowiedź | Opis |
+|---|---|---|---|---|
+| 0x00 | `PING` | — | `RESPONSE` | test obecności; używane także do wykrywania konfliktu adresów |
+| 0x01 | `GET_INFO` | — | `STREAM` | ramka identyfikacyjna, 28 B |
+| 0x02 | `READ_AVG` | wielkość | `RESPONSE` | bieżąca wartość kanału |
+| 0x03 | `READ_SENSOR` | czujnik | `STREAM` | wszystkie wielkości jednego czujnika |
+| 0x04 | `READ_PARAM` | parametr | `RESPONSE` | odczyt parametru |
+| 0x05 | `WRITE_PARAM` | parametr | `RESPONSE` | zapis parametru |
+| 0x06 | `LIST_SENSORS` | — | `STREAM` | pary (identyfikator czujnika, status) |
+| 0x07 | `SAVE_CONFIG` | — | `RESPONSE` | zapis konfiguracji do pamięci nieulotnej |
+| 0x08 | `LOAD_DEFAULTS` | — | `RESPONSE` | przywrócenie wartości domyślnych — **wymaga `0x5A`** |
+| 0x09 | `GET_TIME` | — | `RESPONSE` | odczyt RTC, 7 B BCD |
+| 0x0A | `SET_TIME` | — | `RESPONSE` | ustawienie RTC, 7 B BCD |
+| 0x0B | `GET_STATUS` | — | `RESPONSE` | status podsystemów, dokładnie 7 B |
+| 0x0C | `RESET` | — | `RESPONSE` | reset po odesłaniu potwierdzenia — **wymaga `0xA5`** |
+| 0x0D | `ENTER_BOOTLOADER` | — | `RESPONSE` | wejście w bootloader — **wymaga `0xB0`** |
+| 0x12 | `GET_CAPABILITIES` | — | `RESPONSE` | bitmapa `CAPABILITIES` (u32 LE) |
+| 0x13 | `LIST_PARAMS` | — | `STREAM` | enumeracja parametrów |
+| 0x14 | `LIST_CHANNELS` | — | `STREAM` | enumeracja nadawanych kanałów |
+| 0x15 | `SET_TIME_SYNC` | — | **brak** | rozgłoszeniowa synchronizacja czasu |
+| 0x16 | `GET_COUNTERS` | — | `STREAM` | liczniki diagnostyczne warstwy łącza |
+
+Numery 0x0E–0x11 są wycofane — patrz [Numery wycofane](warstwy.md#numery-wycofane).
+
+### Szczegóły wybranych komend
+
+#### `READ_SENSOR` (0x03)
+
+Zwraca wszystkie wielkości raportowane przez jeden czujnik, segmentami po 6 B:
+
+```
+[qty u8][value i32 LE][reading_status u8]
+```
+
+Pole `reading_status` odnosi odczyt do limitów zakresu — patrz
+[Status odczytu](status.md#status-odczytu-wzgledem-limitow).
+
+#### `WRITE_PARAM` (0x05)
+
+`ARG` przenosi identyfikator parametru, dane — wartość w typie właściwym dla
+parametru. Zapis jest odrzucany kodem `ERR_READONLY`, gdy parametr ma flagę
+kalibracyjną, a `CAL_LOCK` ma wartość 1.
+
+#### `LOAD_DEFAULTS` (0x08)
+
+Wymaga bajtu `0x5A` w danych. Komenda kasuje całą konfigurację wraz
+z kalibracją, więc otrzymała tę samą klasę ochrony co `RESET`.
+
+#### `SET_TIME` (0x0A) i `GET_TIME` (0x09)
+
+Dane to **7 bajtów w formacie BCD** zgodnym z układem MCP79410.
+
+!!! warning "Sprostowanie wcześniejszej dokumentacji"
+    Dokumentacja MPSWP sprzed ujednolicenia podawała dla `SET_TIME` format
+    `unix u32`. Firmware zawsze oczekiwał 7 bajtów BCD. Obowiązuje opis
+    powyższy.
+
+#### `GET_STATUS` (0x0B)
+
+Odpowiedź ma **dokładnie 7 bajtów** po bajcie statusu, dzięki czemu mieści się
+w jednej ramce CAN. Własność ta jest zamrożona: status musi być odczytywalny
+jednym zapytaniem, bez składania segmentów. Rozszerzenia idą przez
+`GET_STATUS_EXT`.
+
+#### `LIST_PARAMS` (0x13)
+
+Segmenty po 3 B na parametr:
+
+```
+[id u8][typ u8][flagi u8]
+```
+
+Flagi: bit 0 — zapis dozwolony, bit 1 — przechowywany w pamięci nieulotnej,
+bit 2 — parametr kalibracyjny. Nazwy i opisy nie są przesyłane; host pobiera je
+z rejestru na podstawie `DEVICE_TYPE`. Komenda pozwala potwierdzić, że tablica
+parametrów w węźle odpowiada tej, z którą zbudowano aplikację hosta.
+
+#### `LIST_CHANNELS` (0x14)
+
+Segmenty po 2 B na kanał:
+
+```
+[quantity_id u8][flagi u8]
+```
+
+Bit 0 oznacza kanał aktywny, to jest posiadający źródło danych. Ponieważ
+identyfikator kanału jest globalnym identyfikatorem wielkości fizycznej, host
+może na tej podstawie zdekodować telemetrię, nie znając typu urządzenia.
+
+#### `SET_TIME_SYNC` (0x15)
+
+Rozgłoszenie z hosta pod adres `0xFF`. Dane: `unix u32 LE` i `ms u16 LE`.
+
+Węzeł ustawia RTC i **nie odpowiada**. Odpowiedzi od wszystkich węzłów
+jednocześnie zalałyby magistralę, a nadawca nie miałby jak ich rozróżnić.
+Bez wspólnej osi czasu korelacja zapisów z wielu węzłów opierałaby się na
+niezależnych zegarach RTC, które się rozchodzą.
+
+#### `GET_COUNTERS` (0x16)
+
+Liczniki warstwy łącza umożliwiają ocenę jakości magistrali bez podpinania
+analizatora. Brak ramek sam z siebie nie odróżnia ciszy od awarii — liczniki
+tę różnicę pokazują. Układ opisuje [Status i diagnostyka](status.md#liczniki-diagnostyczne).
+
+## Komendy powszechnej praktyki (`OBJ` 0x20–0x5F)
+
+Opcjonalne. Węzeł, który je implementuje, musi zachować narzuconą semantykę,
+a obecność zgłasza w `CAPABILITIES`.
+
+| Opcode | Nazwa | Capability | Opis |
+|---|---|---|---|
+| 0x20 | `GET_STATUS_EXT` | `STATUS_EXT` | status rozszerzony, `STREAM` |
+| 0x21 | `SELF_TEST` | `SELF_TEST` | wymuszenie autotestu; `ERR_BUSY` w trakcie operacji krytycznej |
+| 0x22 | `CLEAR_COUNTERS` | `COUNTERS` | zerowanie liczników diagnostycznych |
+
+## Komendy specyficzne (`OBJ` 0x80–0xFF)
+
+Definiowane w `device.yaml` konkretnego urządzenia. Host potrzebuje
+`DEVICE_TYPE`, aby je zdekodować — co sygnalizuje sam ustawiony bit 7.
+
+Przykłady z węzłów istniejących:
+
+| Urządzenie | Opcode | Nazwa |
+|---|---|---|
+| MPSWP | 0x80 | `CALIB_ANTENNA` |
+| MPCC | 0x80 | `GET_OUTPUT` |
+| MPCC | 0x81 | `SET_OUTPUT` |
+| MPCC | 0x82 | `SET_LED` |
+| MPCC | 0x83 | `READ_ADC` |
+
+## Parametry uniwersalne
+
+Identyfikatory 0x01–0x0F są zamrożone co do numeru, typu i znaczenia. Węzeł
+implementuje ten podzbiór, który go dotyczy; `NODE_ID` i `TELEMETRY_PERIOD` są
+obowiązkowe zawsze. Parametry specyficzne zajmują 0x10–0xFF.
+
+| Id | Nazwa | Typ | Zakres | Domyślnie | Jedn. | Opis |
+|---|---|---|---|---|---|---|
+| 0x01 | `NODE_ID` | u8 | 1–254 | 1 | — | adres węzła; zakres przydzielony typowi urządzenia |
+| 0x02 | `TELEMETRY_PERIOD` | u16 | 100–60000 | 2000 | ms | okres rozgłaszania telemetrii |
+| 0x03 | `MEASURE_PERIOD` | u16 | 100–60000 | 1000 | ms | okres cyklu pomiarowego |
+| 0x04 | `CAN_TERMINATION` | u8 | 0–1 | 1 | — | rezystor terminujący 120 Ω na płytce |
+| 0x05 | `CAN_SILENT` | u8 | 0–1 | 0 | — | tryb nasłuchu transceivera |
+| 0x06 | `TELEMETRY_SYNTH` | u8 | 0–1 | 0 | — | wartości syntetyczne przy braku źródła |
+| 0x07 | `LOW_POWER` | u8 | 0–1 | 1 | — | usypianie rdzenia między zdarzeniami |
+| 0x08 | `IRQ_MODE` | u8 | 0–2 | 1 | — | obsługa przerwań: wyłączona / EXTI / odpytywanie |
+| 0x09 | `CAL_LOCK` | u8 | 0–1 | **1** | — | blokada zapisu parametrów kalibracyjnych |
+| 0x0A | `HEARTBEAT_PERIOD` | u16 | 1000–60000 | 10000 | ms | okres zdarzenia `HEARTBEAT` |
+
+Identyfikatory 0x0B–0x0F pozostają rezerwą warstwy uniwersalnej.
+
+!!! note "`CAL_LOCK` jest domyślnie włączony"
+    Metrologia węzła nie może zostać zmieniona jedną przypadkową ramką.
+    Zdjęcie blokady jest świadomą, osobną czynnością operatora, a jej stan
+    widać w fladze `CAL_LOCKED` statusu rozszerzonego.
+
+!!! note "`TELEMETRY_SYNTH` wyłącznie do demonstracji"
+    Wartość 1 sprawia, że kanał bez źródła nadaje dane syntetyczne zamiast
+    zgłaszać brak danych. Ustawienie nie należy do instalacji pomiarowej.
+
+Węzeł może zawęzić zakres parametru uniwersalnego przez
+`universal_param_overrides` w swoim `device.yaml` — na przykład podnieść dolną
+granicę `MEASURE_PERIOD`, gdy wymagają tego peryferia. Rozszerzenie zakresu
+poza wartości warstwy wspólnej jest odrzucane przez walidator.

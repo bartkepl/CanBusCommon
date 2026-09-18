@@ -1,0 +1,114 @@
+# Integracja nowego węzła
+
+Procedura wprowadzenia kolejnego typu urządzenia na wspólną magistralę.
+Kolejność kroków jest istotna: przydział numerów poprzedza implementację,
+ponieważ numer nadany poza rejestrem nie daje się później wycofać bez kosztu.
+
+## 1. Przydział numerów w rejestrach
+
+Zmiany wykonywane są w repozytorium wspólnym, **przed** rozpoczęciem prac nad
+węzłem.
+
+| Rejestr | Co dopisać |
+|---|---|
+| `device_types.yaml` | nowy `DEVICE_TYPE`, zakres adresów, wersja bootloadera |
+| `node_addresses.yaml` | zakres 16 adresów z puli wolnej `0x40`–`0xBF` |
+| `quantities.yaml` | wielkości fizyczne, których jeszcze nie ma w rejestrze |
+| `sensor_types.yaml` | typy czujników, których jeszcze nie ma w rejestrze |
+
+!!! tip "Wielkość już istniejąca nie dostaje nowego numeru"
+    Jeżeli węzeł mierzy temperaturę, używa identyfikatora `0x01`. Nowy numer dla
+    tej samej wielkości fizycznej zniweczyłby cel rejestru — host generyczny
+    przestałby rozpoznawać kanał.
+
+Przy wyborze zakresu adresów należy uwzględnić, że niższy adres oznacza wyższy
+priorytet arbitrażu. Węzły istotniejsze dla bezpieczeństwa powinny otrzymywać
+zakresy niższe.
+
+## 2. Wpięcie podmodułu
+
+```bash
+git submodule add https://github.com/bartkepl/CanBusCommon common
+git submodule update --init --recursive
+```
+
+Adres podmodułu wskazuje URL publiczny, więc zmiana widoczności repozytorium
+wspólnego nie wymusza modyfikacji w projektach zależnych.
+
+## 3. Opis urządzenia
+
+Plik `protocol/device.yaml` zawiera wyłącznie to, czym węzeł różni się od
+warstwy wspólnej. Układ sekcji opisuje
+[Generator kodu](generator.md#opis-urzadzenia-deviceyaml).
+
+Zestaw `capabilities` musi odpowiadać temu, co firmware rzeczywiście
+implementuje. Bitmapa zgłoszona ponad stan prowadzi hosta generycznego do
+wysłania komendy, której węzeł nie obsłuży.
+
+## 4. Generacja i walidacja
+
+```bash
+python common/protocol/generate.py protocol/device.yaml
+python common/tools/validate_ecosystem.py
+```
+
+Walidator uruchomiony bez argumentów sprawdza wszystkie znalezione węzły, więc
+wykryje kolizję znaczeń z urządzeniem już istniejącym.
+
+## 5. Bootloader
+
+Skopiować `common/bootloader/bl_board.h.template` do projektu jako
+`bl_board.h` i uzupełnić:
+
+| Stała | Znaczenie |
+|---|---|
+| `BL_NODE_ID` | adres, na którym nasłuchuje bootloader — niezależny od `NODE_ID` aplikacji |
+| `BL_DEVICE_TYPE` | wartość z rejestru typów urządzeń |
+| `BL_VER_MINOR` | `1` dla nowych węzłów |
+
+Pozostałe pliki bootloadera dołącza się do projektu bez modyfikacji. Nowy węzeł
+otrzymuje w ten sposób poprawkę okna rozpoznania od pierwszej budowy.
+
+## 6. Aplikacja firmware
+
+Zakres obowiązkowy to warstwa uniwersalna w całości. Elementy, których
+implementacja bywa pomijana, a które są wymagane:
+
+- ramka identyfikacyjna **28 B z jawnie wyzerowanym buforem**;
+- bajty zabezpieczające dla `RESET`, `ENTER_BOOTLOADER` i `LOAD_DEFAULTS`;
+- egzekwowanie `CAL_LOCK` przy zapisie parametrów kalibracyjnych;
+- nadawanie segmentów **z oczekiwaniem na miejsce w kolejce**;
+- `TransmitFifoPriority` włączone w konfiguracji peryferium CAN;
+- licznik sekwencji telemetrii indeksowany **pozycją kanału**, nie
+  identyfikatorem wielkości;
+- brak odpowiedzi na rozgłoszeniowe `SET_TIME_SYNC`.
+
+Każdy z tych punktów odpowiada usterce wykrytej podczas migracji pierwszego
+węzła — patrz [Walidacja](walidacja.md#usterki-wykryte-podczas-migracji).
+
+Iterowanie po czujnikach i kanałach powinno odwoływać się do tablic
+generowanych (`mpc_sensor_ids`, `mpc_channel_ids`), a nie do kopii list
+w kodzie aplikacji.
+
+!!! warning "Czujnik zadeklarowany musi być czujnikiem obsługiwanym"
+    Każdy wpis w sekcji `sensors` pliku `device.yaml` musi mieć pokrycie
+    w rejestrze sterowników firmware. W przeciwnym razie `LIST_SENSORS` zgłosi
+    czujnik jako nieobecny, a `READ_SENSOR` odpowie kodem `ERR_BAD_PARAM` —
+    opis protokołu rozejdzie się z implementacją w sposób, którego walidator
+    nie wykryje, ponieważ działa na plikach YAML, nie na kodzie.
+
+## 7. Aplikacja hosta
+
+Warstwa uniwersalna pochodzi z biblioteki `mpcan`; aplikacja dokłada wyłącznie
+komendy specyficzne, przez `codec.request(...)`. Rejestrator i inne hosty
+generyczne nie wymagają żadnych zmian — obsłużą nowy węzeł na podstawie samych
+rejestrów.
+
+## 8. Ewidencja egzemplarza
+
+Po uruchomieniu pierwszego egzemplarza należy dopisać go do sekcji
+`assignments` rejestru adresów: adres, typ, etykieta, numer UID odczytany
+z ramki identyfikacyjnej, rodzaj obudowy i wersja firmware.
+
+UID jednoznacznie identyfikuje płytkę niezależnie od nadanego adresu, co pozwala
+potwierdzić, że obraz firmware trafił do właściwego urządzenia.

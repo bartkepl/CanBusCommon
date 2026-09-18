@@ -1,0 +1,80 @@
+site_name: CanBusCommon — wspólna baza protokołu CAN
+site_description: >-
+  Jedno źródło prawdy dla warstwy protokołu dzielonej przez wszystkie węzły
+  magistrali: rejestry, generator kodu, walidator ekosystemu, bootloader,
+  biblioteka hosta.
+site_author: CanBusCommon
+docs_dir: docs
+use_directory_urls: true
+
+theme:
+  name: material
+  language: pl
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - navigation.tracking
+    - content.code.copy
+    - content.code.annotate
+    - toc.follow
+    - search.suggest
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/weather-night
+        name: Tryb ciemny
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Tryb jasny
+
+nav:
+  - Start: index.md
+  - Zasady:
+      - Model warstwowy: warstwy.md
+      - Identyfikator i klasy komunikatów: model.md
+      - Profile i zgodność wsteczna: profile.md
+  - Specyfikacja:
+      - Komendy: komendy.md
+      - Telemetria i zdarzenia: telemetria.md
+      - Status i diagnostyka: status.md
+      - Rejestry: rejestry.md
+  - Narzędzia:
+      - Generator kodu: generator.md
+      - Walidacja: walidacja.md
+      - Biblioteka hosta (Python): host-python.md
+  - Bootloader:
+      - Kontrakt bootloadera: bootloader.md
+      - Aktualizacja modułu zalanego: UPDATE_SEALED.md
+  - Integracja nowego węzła: integracja.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - footnotes
+  - toc:
+      permalink: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+plugins:
+  - search:
+      lang: pl

@@ -120,3 +120,13 @@ regułę.
 ## Stan prac
 
 Bieżący etap, ustalenia i następne kroki: [`STATUS.md`](STATUS.md).
+
+## Dokumentacja
+
+Strona dokumentacji w katalogu `docs/` (MkDocs Material):
+
+```bash
+pip install mkdocs-material
+mkdocs serve     # podglad lokalny
+mkdocs build     # statyczna strona w site/
+```
