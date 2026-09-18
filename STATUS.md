@@ -3,25 +3,31 @@
 Dokument roboczy: bieżący etap, przyjęte ustalenia, następne kroki.
 Aktualizowany na koniec każdej sesji roboczej.
 
-**Ostatnia aktualizacja: 2026-09-18**
+**Ostatnia aktualizacja: 2026-09-19**
 
 ## Etapy
+
+Kolejność zmieniona 2026-09-19: etap 4 wstrzymany, etap 5 pominięty na razie
+(brak sprzętu), etap 6 wysunięty na bieżący. Uzasadnienie przy każdym etapie
+niżej.
 
 | Etap | Zakres | Stan |
 |---|---|---|
 | 0 | Domknięcie stanu wyjściowego, tagi `pre-profile2`, archiwum obrazów firmware | gotowe |
 | 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
-| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, oczekuje na budowę w CubeIDE i test na sprzęcie |
+| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.1 build 9, 36/36 kontroli) — **zaległość: grupa H, stabilność 24 h, odłożona** |
 | 3 | Hosty: CanSensorHub, CanSensorLoggerPi | gotowe |
-| 4 | CanGnssNode, CanGeigerProbe | nie rozpoczęte |
-| 5 | Migracja pozostałych węzłów | nie rozpoczęte |
-| 6 | Przegląd dokumentacji i upublicznienie repozytorium | w toku — strony CanBusCommon, MPSWP i CanSensorHub gotowe |
+| 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | **wstrzymane** — częściowo wykonane (zamiana symboli `WSC_`→`MPC_`, rejestracja czujnika AFE, poprawka indeksowania `s_seq`), reszta odłożona |
+| 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — brak gotowego sprzętu/PCB |
+| 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg [`TODO.md`](../TODO.md) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
 
 ## Zrealizowane
 
 **Repozytorium** `github.com/bartkepl/CanBusCommon`, gałąź `main`, wpięte jako
-podmoduł `common/` w MPCC. Adres podmodułu wskazuje URL publiczny, więc zmiana
-widoczności repozytorium nie wymusi modyfikacji w projektach zależnych.
+podmoduł `common/` w MPSWP, MPCC i CanSensorLoggerPi. Adres podmodułu wskazuje
+URL publiczny, więc zmiana widoczności repozytorium nie wymusi modyfikacji
+w projektach zależnych. CanSensorHub (C#/.NET) nie korzysta z podmodułu —
+warstwa protokołu jest tam reimplementowana w `CanSensorHub.Core.Protocol`.
 
 **Etap 0.** Tagi `pre-profile2` w pięciu repozytoriach. MPSWP: oprogramowanie na
 `main`, zmiany sprzętowe na `hw/pcb-2026-09`. Obrazy firmware zalanego modułu
@@ -161,29 +167,41 @@ symboli `WSC_` → `MPC_`.
 
 ## Następne kroki
 
-**Domknięcie etapu 2 — po stronie operatora:**
+**Etap 2 — zamknięty**, poza grupą H. Firmware 3.1 build 9 wgrany i
+zweryfikowany na sprzęcie (36/36 kontroli grup C–G, procedura
+[`MPSWP/docs/TEST_PROFILE2.md`](https://github.com/bartkepl/MPSWP/blob/main/docs/TEST_PROFILE2.md)).
+Zaległość odłożona świadomie: grupa H (praca ciągła 24 h, liczniki po dobie,
+test odłączenia magistrali) — do wykonania później, nie w ramach etapu 6.
 
-1. Budowa firmware MPSWP w STM32CubeIDE, konfiguracja Release.
-2. Archiwizacja obrazu w `MPSWP/releases/app-v3.0-build8/` wraz z manifestem
-   (`app_len`, `app_crc32`, sumy SHA-256) — **przed** wgraniem.
-3. Wgranie przez bootloader CAN wg [`docs/UPDATE_SEALED.md`](docs/UPDATE_SEALED.md).
-   Krok 1 procedury weryfikuje bajtowo obraz dotychczasowy (`app_len` 54520,
-   `app_crc32` 0x8EDCF727) bezpośrednio przed nadpisaniem.
-4. Kontrola po wgraniu: zdarzenie `BOOT`, `GET_INFO` (28 B, `DEVICE_TYPE`
-   0x0001, `PROFILE_VERSION` 2), `GET_STATUS` bez `ERR.CRITICAL`, telemetria na
-   kanałach 0x01–0x06.
+**Etap 4 — MPCC — wstrzymany.** Wykonano zamianę symboli i rejestracji
+(commit `firmware/MPCC`), nie wykonano: handlerów profilu 2 (`GET_INFO` 28 B,
+`GET_CAPABILITIES`, `LIST_PARAMS`, `LIST_CHANNELS`, `SET_TIME_SYNC`,
+`GET_COUNTERS`), warstwy CAN (`wsc_can_send_wait`, `TransmitFifoPriority`),
+przebudowy bootloadera na wspólne źródła (usuwa usterkę okna „knock") i wgrania
+przez SWD. Specyfikacja `MPCC/protocol/device.yaml` jest gotowa od etapu 1;
+wznowienie nie wymaga ponownej analizy, tylko kontynuacji. Powód wstrzymania:
+zmiana priorytetu na etap 6.
 
-**Etap 4 — MPCC.** Migracja na profil 2 wraz z przebudową bootloadera na wspólne
-źródła (usuwa usterkę okna „knock") i wgraniem przez SWD. Specyfikacja
-`MPCC/protocol/device.yaml` jest gotowa od etapu 1.
+**Etap 5 — CanGnssNode, CanGeigerProbe — pominięty.** Powód: brak gotowego
+sprzętu/PCB dla obu węzłów w chwili podjęcia decyzji (2026-09-19). Rejestry
+(`device_types.yaml`, `node_addresses.yaml`) mają już przydzielone zakresy
+adresów (0x20–0x2F, 0x30–0x3F) i typy urządzeń (0x0003, 0x0004) — przydział
+numerów nie czeka na sprzęt i nie wymaga rewizji przy wznowieniu.
 
-**Etap 4 — MPCC.** Migracja na profil 2 wraz z przebudową bootloadera na wspólne
-źródła (usuwa usterkę okna „knock") i wgraniem przez SWD.
+**Etap 6 — bieżący.** Przegląd dokumentacji i spójności całej rodziny
+projektów. Zakres i lista pozycji: [`TODO.md`](../TODO.md) w korzeniu
+`CANbusSensors/` — wynik audytu przeprowadzonego w osobnej sesji roboczej
+2026-09-18, obejmujący wszystkie repozytoria rodziny (poza
+`MSPSC_M12ConnAdapter`, jeszcze bez repozytorium git). Realizacja pozycji
+następuje repozytorium po repozytorium, na sygnał — ten dokument nie powiela
+listy, żeby nie powstały dwa niezależnie aktualizowane źródła tego samego
+stanu.
 
-Etap 6 obejmuje przegląd wszystkich plików dokumentacji pod kątem stylu
-specyfikacyjnego (trzecia osoba, forma normatywna, brak odniesień do przebiegu
-prac) oraz uzupełnienie `PROTOCOL_CORE.md`, `ADDRESS_PLAN.md` i
-`CONFORMANCE.md`. Warunek wstępny upublicznienia repozytorium.
+Poza pozycjami z `TODO.md`, etap 6 obejmuje też uzupełnienie zapowiedzianych
+w tym dokumencie plików `PROTOCOL_CORE.md`, `ADDRESS_PLAN.md`
+i `CONFORMANCE.md`, oraz — jako warunek wstępny upublicznienia — dodanie pliku
+`LICENSE` tam, gdzie go brakuje (CanBusCommon, CanSensorHub, CanGeigerProbe,
+ControlPanelV3S), co `TODO.md` odnotowuje per repozytorium.
 
 ## Polecenia weryfikacyjne
 
@@ -197,9 +215,8 @@ python protocol/generate.py --check <...>     # CI: aktualność plików
 
 ## Zagadnienia otwarte
 
-- Wybór węzła do migracji pilotażowej — do potwierdzenia.
-- Katalog `__pycache__` jest śledzony w MPCC; do wyłączenia w `.gitignore`.
-- Podmoduł `common/` wpięty wyłącznie w MPCC; pozostałe repozytoria przy swoich etapach.
+- Katalog `__pycache__` nadal śledzony w MPCC (potwierdzone 2026-09-19,
+  20 plików) — do wyłączenia w `.gitignore`; drobne, poza zakresem `TODO.md`.
 - Repozytorium prywatne do czasu zakończenia etapu 6.
 
 ## Etap 3 — CanSensorHub (wykonane)
