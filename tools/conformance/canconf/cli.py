@@ -200,7 +200,9 @@ def _open(args, std):
             raise SystemExit("Podaj plik zapisu: --file ruch.asc")
         return transports.open_transport("replay", std, path=args.file,
                                          speed=args.speed)
-    return transports.open_transport("sim", std, node=args.node or 0x01,
+    # `scan` i `ports` nie maja opcji --node, wiec siegamy po nia ostroznie.
+    return transports.open_transport("sim", std,
+                                     node=getattr(args, "node", None) or 0x01,
                                      fault=getattr(args, "sim_fault", None))
 
 
