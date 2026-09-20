@@ -64,6 +64,7 @@ nav:
       - 0001 — CAPABILITIES a implementacja: adr/0001-capabilities-odpowiada-implementacji.md
       - 0002 — Wspólne źródła bootloadera: adr/0002-wspolne-zrodla-bootloadera.md
       - 0003 — Układy ładunków jako dane: adr/0003-uklady-ladunkow.md
+      - 0004 — Powielenie maski zdolności: adr/0004-powielenie-maski-zdolnosci.md
 
 markdown_extensions:
   - admonition
