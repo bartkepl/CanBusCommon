@@ -281,22 +281,23 @@ którego bitmapa powstała.
 | Repozytorium | Zakres | Stan |
 |---|---|---|
 | MPCC | dopisać cztery obsługi — [`docs/PLAN_MIGRACJI_PROFIL2.md`](https://github.com/bartkepl/MPCC/blob/main/docs/PLAN_MIGRACJI_PROFIL2.md), pozycje B, D8, D9 | wariant przyjęty |
-| MPSWP | rozstrzygnięcie otwarte: dopisać obsługi albo zdjąć bity | **do decyzji** |
+| MPSWP | dopisać te same cztery obsługi — ten sam kod, dwa węzły | wariant przyjęty 2026-09-20 |
 | CanSensorHub | maska zdolności jest zapisaną na sztywno kopią (`MpswpCapabilities.Mask`), z której korzysta symulator — musi wejść **w tym samym commicie** co zmiana `device.yaml` | wynika z powyższych |
 
 CanSensorLoggerPi nie wymaga zmian.
 
-**Rozstrzygnięcie dla MPSWP.** Trzy z czterech obsług są opakowaniami na funkcje
-już obecne i działające w zalanym module, więc różnica kosztu między wariantami
-sprowadza się do czwartej pozycji i do apetytu na ryzyko: każdy nowy tor kodu
-w module bez dostępu do SWD jest trudniejszy do zdiagnozowania. Koszt wgrania
-jest natomiast identyczny w obu wariantach — jeden cykl przez bootloader CAN
-z procedurą odbiorczą.
+**Rozstrzygnięcie: dopisać obsługi w obu węzłach.** Uzasadnienie i odrzucony
+wariant: [ADR 0001](docs/adr/0001-capabilities-odpowiada-implementacji.md).
 
-Zdjęcie bitu `ADDR_CONFLICT_DETECT` wymagałoby ponadto zmiany w specyfikacji
-wspólnej: `registry/node_addresses.yaml` określa wykrywanie konfliktu adresu jako
-**obowiązkowe** i podaje gotowy mechanizm. Wariant „zdjąć bity” oznacza zatem
-albo udokumentowane odstępstwo, albo złagodzenie tego wymagania w rejestrze.
+Przesądziły dwa ustalenia. Trzy z czterech obsług są opakowaniami na funkcje już
+obecne i działające w obu modułach, więc różnica nakładu między wariantami jest
+mniejsza, niż zakładano. Zdjęcie bitu `ADDR_CONFLICT_DETECT` wymagałoby ponadto
+zmiany w specyfikacji wspólnej — `registry/node_addresses.yaml` określa
+wykrywanie konfliktu adresu jako **obowiązkowe** — czyli dopasowania standardu
+do implementacji zamiast odwrotnie.
+
+Kolejność: MPCC jest poligonem, bo ma dostęp przez SWD. Wgranie do zalanego
+MPSWP następuje osobnym cyklem dopiero po weryfikacji na MPCC.
 
 **Dług konstrukcyjny wskazany przy okazji.** Zbiór zdolności istnieje
 w czterech miejscach: `device.yaml` → `protocol_gen.h` → stała w C# → symulator.

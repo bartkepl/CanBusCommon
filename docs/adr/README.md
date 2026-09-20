@@ -1,0 +1,16 @@
+# Rejestr decyzji architektonicznych
+
+Decyzje, które wiążą więcej niż jedno repozytorium rodziny CANbusSensors albo
+których uzasadnienie przestałoby być oczywiste po kilku miesiącach.
+
+Zapis obejmuje **kontekst i konsekwencje**, nie samą treść decyzji. Decyzja bez
+zapisanego powodu bywa po czasie odwracana przez kogoś, kto nie zna ograniczenia,
+które ją wymusiło — a w tej rodzinie część ograniczeń wynika ze sprzętu, którego
+nie da się już zmienić.
+
+| Nr | Decyzja | Stan |
+|---|---|---|
+| [0001](0001-capabilities-odpowiada-implementacji.md) | `CAPABILITIES` zgłasza dokładnie to, co zaimplementowane — obsługi dopisywane w obu węzłach | przyjęta |
+| [0002](0002-wspolne-zrodla-bootloadera.md) | Wspólne źródła bootloadera: MPCC wpięty, MPSWP_BL pozostaje zamrożony | przyjęta |
+
+Decyzje dotyczące pojedynczego urządzenia zapisuje się w jego repozytorium.
