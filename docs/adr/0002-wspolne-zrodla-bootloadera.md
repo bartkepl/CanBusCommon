@@ -37,6 +37,18 @@ węzła, typem urządzenia i wersją wire.
 **MPSWP_BL pozostaje przy lokalnych kopiach i nie jest wpinany.** Jest to
 świadome odstępstwo od zasady „jedno źródło prawdy", nie zaniedbanie.
 
+**Polityka wersji wire** (potwierdzona przez operatora 2026-09-20):
+
+| Węzeł | Wersja | Podstawa |
+|---|---|---|
+| MPSWP | **1.0, zamrożona** | brak drogi wymiany bootloadera w zalanym module |
+| MPCC | **1.1 lub nowsza** | dostęp przez SWD, brak ograniczenia |
+| węzły przyszłe | 1.1 lub nowsza | wpinają wspólne źródła od pierwszej budowy |
+
+Wersja wspólnych źródeł może rosnąć ponad 1.1, o ile każda kolejna zachowa
+kontrakt 1.0 po stronie formatu wymiany — pola wersji 1.0 pozostają
+nietknięte, a rozszerzenia zajmują bajty dotąd zerowe.
+
 ## Uzasadnienie odstępstwa dla MPSWP
 
 Egzemplarz nr 1 pracuje w obudowie zalanej. Bootloader jest w nim **zamrożony
