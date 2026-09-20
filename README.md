@@ -52,6 +52,7 @@ tools/
   validate_ecosystem.py    kontrola zgodności całej magistrali
   test_validator.py        test negatywny walidatora
   test_host_codec.py       test kontraktu generator <-> kodek
+  conformance/             tester zgodności węzła (canconf)
 ```
 
 Trzy karty referencyjne w korzeniu repozytorium — jednoekranowe zestawienia do
@@ -63,6 +64,27 @@ wglądu bez budowania strony dokumentacji, pochodne wobec YAML i `docs/`:
   urządzeń, ewidencja egzemplarzy;
 - [`CONFORMANCE.md`](CONFORMANCE.md) — lista kontrolna zgodności węzła,
   do odhaczenia przy przeglądzie nowej implementacji.
+
+## Test zgodności
+
+Standard opisuje, jak węzeł ma się zachowywać. [`tools/conformance/`](tools/conformance/)
+sprawdza, czy faktycznie się tak zachowuje — **metodą czarnej skrzynki**, bez
+znajomości typu urządzenia i bez jego `device.yaml`.
+
+```bash
+cd tools/conformance
+python -m canconf run --port COM5 --node 0x01   # badanie węzła
+python -m canconf gui                           # to samo w oknie
+```
+
+Zakres sprawdzenia — 114 kontroli — wyprowadzany jest z `common.yaml` i rejestrów
+w czasie działania, więc narzędzie obsługuje także węzły, które dopiero powstaną,
+a dopisanie komendy do YAML-a rozszerza test bez zmiany kodu. Przebieg kończy się
+raportem (HTML, JSON, Markdown) z werdyktem i listą rzeczy do poprawy.
+
+Domyślny poziom nie zmienia stanu węzła; operacje nieodwracalne wymagają osobnej
+zgody w wierszu poleceń. Szczegóły: [Tester zgodności](docs/conformance-tester.md),
+[Manual testów](docs/conformance-tests.md).
 
 ## Użycie w projekcie urządzenia
 
@@ -131,13 +153,6 @@ python -m canconf run --port COM5 --node 0x01   # badanie węzła
 python -m canconf gui                           # to samo w oknie
 python -m canconf selftest                      # czy tester wykrywa niezgodność
 ```
-
-[Tester zgodności](docs/conformance-tester.md) bada węzeł **metodą czarnej
-skrzynki**: nie zna jego typu, a cały zakres sprawdzenia wyprowadza z warstwy
-uniwersalnej i rejestrów globalnych wczytywanych z YAML-a. Dzięki temu obsługuje
-każdy obecny węzeł magistrali i każdy, który dopiero powstanie — nowy typ
-urządzenia nie wymaga dopisania niczego do narzędzia. Procedura badania i spis
-114 kontroli: [Manual testów](docs/conformance-tests.md).
 
 Test negatywny walidatora istnieje, bo **narzędzie, którego nikt nie widział
 odrzucającego błędne wejście, zawsze przepuszcza**. Walidator dostaje 14 naruszeń
