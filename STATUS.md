@@ -316,11 +316,11 @@ przepisywanie jej ręcznie.
   opisy ładunków zdarzeń, ścieżka `READ_SENSOR` bez danych, długość
   segmentów pośrednich): [`docs/zgloszenia-zgodnosci.md`](docs/zgloszenia-zgodnosci.md).
   Pozycja `READ_AVG` blokuje poprawkę firmware w obu węzłach.
-- **Luka w standardzie:** kodowanie bajtu typu parametru w `LIST_PARAMS`
-  (`u8`=0, `u16`=1, `u32`=2, `i16`=3, `i32`=4, `f32`=5) jedzie na magistralę,
-  ale istnieje wyłącznie jako kolejność listy w `protocol/generate.py` — nie ma
-  go w `common.yaml`. Przestawienie tam literałów zmieniłoby znaczenie bajtu
-  wysłanego przez zalany moduł. Do przeniesienia do `common.yaml`.
+- ~~**Luka w standardzie:** kodowanie bajtu typu parametru w `LIST_PARAMS`
+  istnieje wyłącznie jako kolejność listy w `protocol/generate.py`.~~
+  **Domknięte 2026-09-20** — przeniesione do `common.yaml` jako
+  `param_type_codes`, generator i tester czytają stamtąd
+  ([ADR 0003](docs/adr/0003-uklady-ladunkow.md)).
 - **Luka w standardzie:** przypisanie bitów `CAPABILITIES` do komend jest tylko
   w `docs/profile.md`; naturalnym domknięciem byłoby pole `capability:` przy
   wpisach `universal_opcodes`.

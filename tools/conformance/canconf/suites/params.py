@@ -18,7 +18,7 @@ import struct
 
 from ..context import Context
 from ..standard import (PARAM_FLAG_CALIBRATION, PARAM_FLAG_NONVOLATILE,
-                        PARAM_FLAG_WRITABLE, PARAM_TYPE_CODES, PARAM_TYPE_SOURCE)
+                        PARAM_FLAG_WRITABLE)
 from ..verdict import Level
 
 TITLE = "Parametry konfiguracyjne"
@@ -55,26 +55,34 @@ def run(ctx: Context):
             yield ctx.skip(cid, f"LIST_PARAMS: {ex.describe()}")
         return
 
-    # --- PAR-001: dlugosc podzielna przez 3 ---------------------------------
-    ok_len = len(payload) % 3 == 0 and len(payload) > 0
+    # --- PAR-001: dlugosc podzielna przez rozmiar rekordu -------------------
+    # Rozmiar bierze sie z common.yaml (record_layouts.param_entry), nie ze
+    # stalej w kodzie — patrz zgloszenie Z2.
+    rec = std.record_for("LIST_PARAMS")
+    size = rec["len"] if rec else 3
+    ok_len = len(payload) % size == 0 and len(payload) > 0
     yield ctx.verdict(
         "PAR-001", ok_len,
-        ok_detail=f"{len(payload) // 3} parametrow w {len(payload)} B",
-        fail_detail=f"{len(payload)} B nie dzieli sie przez 3 — rozbior calej "
-                    f"listy jest przesuniety",
-        expected="wielokrotnosc 3", observed=f"{len(payload)} B",
+        ok_detail=f"{len(payload) // size} parametrow w {len(payload)} B "
+                  f"(rekord {size} B)",
+        fail_detail=f"{len(payload)} B nie dzieli sie przez {size} — rozbior "
+                    f"calej listy jest przesuniety",
+        expected=f"wielokrotnosc {size}", observed=f"{len(payload)} B",
         evidence=ctx.ev(ex), elapsed_ms=ex.complete_ms)
     if not ok_len:
         for cid in ALL[1:]:
             yield ctx.skip(cid, "lista parametrow nie nadaje sie do rozbioru")
         return
 
+    off = rec["offsets"] if rec else {"ID": 0, "TYPE": 1, "FLAGS": 2}
     entries = []
-    for i in range(0, len(payload), 3):
-        pid, tcode, flags = payload[i], payload[i + 1], payload[i + 2]
+    for i in range(0, len(payload), size):
+        pid = payload[i + off["ID"]]
+        tcode = payload[i + off["TYPE"]]
+        flags = payload[i + off["FLAGS"]]
         entries.append({
             "id": pid, "type_code": tcode,
-            "type": PARAM_TYPE_CODES.get(tcode),
+            "type": std.param_type_codes.get(tcode),
             "flags": flags,
             "writable": bool(flags & PARAM_FLAG_WRITABLE),
             "nonvolatile": bool(flags & PARAM_FLAG_NONVOLATILE),
@@ -121,7 +129,7 @@ def run(ctx: Context):
         "PAR-004", not bad_types and not unknown_codes,
         ok_detail="typy parametrow uniwersalnych zgodne ze wspolna baza",
         fail_detail="; ".join(bad_types + unknown_codes)
-                    + (f" (kodowanie bajtu typu wedlug {PARAM_TYPE_SOURCE})"
+                    + (" (kodowanie bajtu typu: common.yaml/param_type_codes)"
                        if unknown_codes else ""),
         expected="typ zgodny z common.yaml",
         observed="; ".join(bad_types + unknown_codes) or "zgodne")

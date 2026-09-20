@@ -8,6 +8,21 @@ prowadzone osobno i wymienione na końcu wyłącznie jako zależność.
 2026-09-20. Wynik: 81 PASS, 3 FAIL, 2 WARN. Raport:
 `MPSWP/releases/raport-app-v3.2-build10/`.
 
+!!! success "Stan: rozstrzygnięte po stronie warstwy wspólnej i testera"
+    Wszystkie cztery pozycje domknięte 2026-09-20 —
+    [ADR 0003](adr/0003-uklady-ladunkow.md). `base_hash` warstwy wspólnej
+    zmienia się z `10363e131dd3a0b0` na `6be300217e79206b`.
+
+    | Poz. | Rozstrzygnięcie |
+    |---|---|
+    | Z1 | `read_avg_layout` = `flags u8` + `value i32`, 5 B. Odrzucone warianty i powód w ADR |
+    | Z2 | `event_payloads` — układy siedmiu zdarzeń jako dane; `events_without_payload` dla czterech pozostałych |
+    | Z3 | `ERR_NOT_READY` dopisane jako poprawna odpowiedź `READ_SENSOR`; `SEN-005` ją przyjmuje |
+    | Z4 | Kończenie segmentu na granicy rekordu udokumentowane; `STR-008` raportuje to jako informację |
+
+    Pozostaje **regeneracja `protocol_gen` i poprawki firmware w obu
+    repozytoriach węzłów** — poza zakresem tej zmiany.
+
 Każde ustalenie zostało sprawdzone w kodzie firmware przed zakwalifikowaniem.
 W trzech z czterech przypadków **implementacja jest poprawna, a braki leżą
 w opisie standardu** — tester zgłasza naruszenie, bo standard nie rozstrzyga.

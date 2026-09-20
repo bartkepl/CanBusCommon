@@ -242,6 +242,44 @@ def gen_h(dev: spec_mod.DeviceSpec) -> str:
         a(f"#define {P}_INFO_FLAG_{fl['name']} (1u << {fl['bit']}u)  /* {fl['desc']} */")
     a("")
 
+    # Uklady ladunkow zdarzen, odpowiedzi READ_AVG i rekordow transferow
+    # segmentowanych. Do 2026-09-20 zyly wylacznie jako proza w polach 'desc',
+    # wiec firmware powtarzalo je u siebie jako stale — a kazdy odbiorca mogl
+    # policzyc inaczej. Emitowane, zeby wezel skladal ramke z tych samych
+    # liczb, wedlug ktorych bada go tester.
+    a("/* ---- Uklady ladunkow zdarzen uniwersalnych ---- */")
+    for ev_name, fields in (c.get("event_payloads") or {}).items():
+        layout(f"EVT_{ev_name}", ev_name.lower(), fields)
+
+    if c.get("events_without_payload"):
+        names = ", ".join(c["events_without_payload"])
+        a(f"/* Zdarzenia bez ladunku: {names} */")
+        a("")
+
+    a("/* ---- Odpowiedz jednoramkowa: ladunek po bajcie statusu ---- */")
+    a(f"#define {P}_RESPONSE_MAX_DATA {c['response_max_data']}u")
+    a("")
+
+    if c.get("read_avg_layout"):
+        a("/* ---- Odpowiedz READ_AVG ---- */")
+        layout("READ_AVG", "read_avg", c["read_avg_layout"])
+
+    a("/* ---- Rekordy transferow segmentowanych ---- */")
+    a(f"#define {P}_STREAM_MAX_PAYLOAD {c['stream_header']['max_payload']}u")
+    for rec_name, fields in (c.get("record_layouts") or {}).items():
+        layout(f"REC_{rec_name.upper()}", rec_name, fields)
+        size = sum(spec_mod.CTYPE_SIZE[f["ctype"]] * f.get("len", 1)
+                   for f in fields)
+        per = c["stream_header"]["max_payload"] // size
+        a(f"/* Segment miesci {per} rekordow = {size * per} B; konczenie segmentu")
+        a(" * na granicy rekordu jest zalecane, patrz common.yaml/stream_header. */")
+        a(f"#define {P}_REC_{rec_name.upper()}_PER_SEG {per}u")
+        a("")
+
+    a("/* ---- Kodowanie bajtu typu parametru (pole TYPE w param_entry) ---- */")
+    a("/* Kolejnosc ZAMROZONA — jedzie na magistrali. */")
+    a("")
+
     a("/* ---- Bity CAPABILITIES ---- */")
     for cap in c["capabilities"]:
         cm = f"  /* {cap['desc']} */" if cap.get("desc") else ""
@@ -288,9 +326,13 @@ def gen_h(dev: spec_mod.DeviceSpec) -> str:
         a(f"  {P}_PARAM_{prm['name']} = 0x{prm['id']:02X},")
     a(f"}} {p}_param_id_t;")
     a("")
+    # Kodowanie jedzie na magistrali w odpowiedzi LIST_PARAMS, wiec jego
+    # zrodlem jest common.yaml, a nie kolejnosc literalow w tym pliku.
+    # Przestawienie ich tutaj zmienialoby znaczenie bajtu juz wyslanego przez
+    # modul zalany.
     a("typedef enum {")
-    for i, t in enumerate(["U8", "U16", "U32", "I16", "I32", "F32"]):
-        a(f"  {P}_PTYPE_{t} = {i},")
+    for t in c["param_type_codes"]:
+        a(f"  {P}_PTYPE_{t['name'].upper()} = {t['value']},")
     a(f"}} {p}_ptype_t;")
     a("")
     a(f"typedef enum {{ {P}_ACC_RO = 0, {P}_ACC_RW = 1 }} {p}_access_t;")
@@ -481,6 +523,36 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
     a("")
     a(f"STREAM_LAST = 1 << {c['stream_header']['last_bit']}")
     a(f"STREAM_IMASK = 0x{c['stream_header']['index_mask']:02X}")
+    a(f"STREAM_MAX_PAYLOAD = {c['stream_header']['max_payload']}")
+    a(f"RESPONSE_MAX_DATA = {c['response_max_data']}")
+    a("")
+
+    # Uklady ladunkow zdarzen i rekordow — jako dane, zeby host nie musial
+    # parsowac ich z opisu slownego.
+    def emit_map(name: str, source: dict) -> None:
+        a(f"{name} = {{")
+        for key, fields in source.items():
+            total = sum(spec_mod.CTYPE_SIZE[f["ctype"]] * f.get("len", 1)
+                        for f in fields)
+            entries = ", ".join(
+                f"({f['name']!r}, {f['offset']}, {f['ctype']!r})" for f in fields)
+            a(f"    {key!r}: {{'len': {total}, 'fields': [{entries}]}},")
+        a("}")
+        a("")
+
+    emit_map("EVENT_PAYLOADS", c.get("event_payloads") or {})
+    a(f"EVENTS_WITHOUT_PAYLOAD = {list(c.get('events_without_payload') or [])!r}")
+    a("")
+    emit_map("RECORD_LAYOUTS", c.get("record_layouts") or {})
+    a("RECORD_OF_OPCODE = {")
+    for o in c["universal_opcodes"] + c["common_practice_opcodes"]:
+        if o.get("record"):
+            a(f"    0x{o['value']:02X}: {o['record']!r},   # {o['name']}")
+    a("}")
+    a("")
+    a("PARAM_TYPE_CODES = {"
+      + ", ".join(f"{t['value']}: {t['name']!r}" for t in c["param_type_codes"])
+      + "}")
     a("")
 
     for label, key, flagsets in (
@@ -488,6 +560,7 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
         ("STATUS_EXT", "status_ext_layout", [("ERR2", "status_err2_flags")]),
         ("COUNTERS", "counters_layout", []),
         ("INFO", "info_layout", [("FLAG", "info_build_flags")]),
+        ("READ_AVG", "read_avg_layout", []),
     ):
         fields = c.get(key)
         if not fields:

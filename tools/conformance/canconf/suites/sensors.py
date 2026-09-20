@@ -50,21 +50,26 @@ def run(ctx: Context):
             yield ctx.skip(cid, f"LIST_SENSORS: {ex.describe()}")
         return
 
-    ok_len = len(payload) % 2 == 0
+    rec = std.record_for("LIST_SENSORS")
+    size = rec["len"] if rec else 2
+    ok_len = len(payload) % size == 0
     yield ctx.verdict(
         "SEN-001", ok_len,
-        ok_detail=f"{len(payload) // 2} czujnikow w {len(payload)} B",
-        fail_detail=f"{len(payload)} B — dlugosc nieparzysta przesuwa rozbior "
-                    f"calej listy",
-        expected="dlugosc parzysta", observed=f"{len(payload)} B",
+        ok_detail=f"{len(payload) // size} czujnikow w {len(payload)} B "
+                  f"(rekord {size} B)",
+        fail_detail=f"{len(payload)} B nie dzieli sie przez {size} — rozbior "
+                    f"calej listy jest przesuniety",
+        expected=f"wielokrotnosc {size}", observed=f"{len(payload)} B",
         evidence=ctx.ev(ex), elapsed_ms=ex.complete_ms)
     if not ok_len:
         for cid in ALL[1:]:
             yield ctx.skip(cid, "lista czujnikow nie nadaje sie do rozbioru")
         return
 
-    sensors = [{"id": payload[i], "status": payload[i + 1], "pos": i // 2}
-               for i in range(0, len(payload), 2)]
+    off = rec["offsets"] if rec else {"SENSOR": 0, "STATUS": 1}
+    sensors = [{"id": payload[i + off["SENSOR"]],
+                "status": payload[i + off["STATUS"]], "pos": i // size}
+               for i in range(0, len(payload), size)]
     for s in sensors:
         entry = std.sensor(s["id"])
         s["name"] = entry["name"] if entry else None
@@ -179,25 +184,42 @@ def _read_sensors(ctx: Context, sensors: list):
             yield ctx.skip(cid, "komenda READ_SENSOR nieobslugiwana przez wezel")
         return
 
-    bad_len, bad_qty, bad_status, non_ok = [], [], [], []
+    rec = std.record_for("READ_SENSOR")
+    size = rec["len"] if rec else 6
+    off = rec["offsets"] if rec else {"QTY": 0, "VALUE": 1, "READING_STATUS": 5}
+
+    bad_len, bad_qty, bad_status, non_ok, not_ready = [], [], [], [], []
     seen = 0
     for s in present:
         ex = ctx.req("READ_SENSOR", arg=s["id"],
                      note=f"READ_SENSOR 0x{s['id']:02X} {s['name'] or ''}")
         payload = ex.payload
+
+        # Czujnik obecny, ktory nie ma w tej chwili odczytu, odpowiada
+        # ERR_NOT_READY zamiast strumienia — droga dopisana do standardu po
+        # zgloszeniu Z3. Dotyczy detektora czekajacego na zdarzenie (AS3935)
+        # oraz czujnika, ktory z zalozenia nie raportuje wielkosci: pusta lista
+        # 'provides' w rejestrze (PCF8574 — ekspander wejsc, zrodlo przerwan).
+        if payload is None and ex.status == 0x08:
+            declared_q = std.sensor_provides(s["id"])
+            why = ("czujnik nie raportuje zadnych wielkosci wedlug rejestru"
+                   if not declared_q else "brak odczytu w tej chwili")
+            not_ready.append(f"0x{s['id']:02X} {s['name'] or ''}: {why}")
+            continue
+
         if payload is None:
             bad_len.append(f"0x{s['id']:02X}: {ex.describe()}")
             continue
-        if len(payload) % 6 != 0 or not payload:
+        if len(payload) % size != 0 or not payload:
             bad_len.append(f"0x{s['id']:02X}: {len(payload)} B nie dzieli sie "
-                           f"przez 6")
+                           f"przez {size}")
             continue
         seen += 1
         declared = set(std.sensor_provides(s["id"]))
-        for i in range(0, len(payload), 6):
-            qty = payload[i]
-            value = struct.unpack_from("<i", payload, i + 1)[0]
-            rst = payload[i + 5]
+        for i in range(0, len(payload), size):
+            qty = payload[i + off["QTY"]]
+            value = struct.unpack_from("<i", payload, i + off["VALUE"])[0]
+            rst = payload[i + off["READING_STATUS"]]
             q = std.quantity(qty)
             if q is None:
                 bad_qty.append(f"0x{s['id']:02X}: wielkosc 0x{qty:02X} spoza "
@@ -217,9 +239,12 @@ def _read_sensors(ctx: Context, sensors: list):
 
     yield ctx.verdict(
         "SEN-005", not bad_len,
-        ok_detail=f"odczytano {seen} czujnikow, kazdy w segmentach po 6 B",
+        ok_detail=f"odczytano {seen} czujnikow w rekordach po {size} B"
+                  + (f"; ERR_NOT_READY (dopuszczalne): {'; '.join(not_ready)}"
+                     if not_ready else ""),
         fail_detail="; ".join(bad_len),
-        expected="dlugosc bedaca wielokrotnoscia 6",
+        expected=f"strumien rekordow po {size} B albo ERR_NOT_READY, gdy "
+                 f"czujnik obecny nie ma odczytu",
         observed="; ".join(bad_len) or "zgodne")
 
     yield ctx.verdict(

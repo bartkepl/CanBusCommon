@@ -70,17 +70,23 @@ Skutki praktyczne:
   dwa raporty z różnym skrótem opisują różne standardy i nie są porównywalne
   wprost.
 
-!!! warning "Jeden wyjątek i jedna luka"
-    Kodowanie bajtu typu parametru w odpowiedzi `LIST_PARAMS`
-    (`u8`=0, `u16`=1, `u32`=2, `i16`=3, `i32`=4, `f32`=5) **nie jest zapisane
-    w `common.yaml`** — istnieje wyłącznie jako kolejność listy
-    w `protocol/generate.py`, choć jedzie na magistralę. Tester powtarza tę mapę
-    u siebie z podanym źródłem, a jego test własny porównuje ją z generatorem,
-    więc rozjazd ujawni się od razu. Domknięciem byłoby przeniesienie listy do
-    `common.yaml`.
+Z YAML-a pochodzą także **układy bajtów**, których tester do 2026-09-20 nie
+miał skąd wziąć i powtarzał u siebie jako stałe: ładunki zdarzeń
+(`event_payloads`), odpowiedź `READ_AVG` (`read_avg_layout`), rekordy transferów
+segmentowanych (`record_layouts`) i kodowanie bajtu typu parametru
+(`param_type_codes`). Zmiana wynikła z badania, w którym tester zgłosił
+naruszenie na węźle, który miał rację — policzył sześć pól `HEARTBEAT` jako
+sześć bajtów, pomijając szerokość `uptime_s`. Decyzja:
+[ADR 0003](adr/0003-uklady-ladunkow.md).
 
-    Podobnie przypisanie bitów `CAPABILITIES` do komend pochodzi
+!!! warning "Co wciąż nie pochodzi z YAML-a"
+    Przypisanie bitów `CAPABILITIES` do komend pochodzi
     z [dokumentacji](profile.md#bitmapa-capabilities), a nie z pola w YAML-u.
+    Domknięciem byłoby pole `capability:` przy wpisach `universal_opcodes`.
+
+    Numery bitów w bajcie flag parametru (`param_entry.FLAGS`) są w YAML-u
+    opisane prozą w polu `desc`, nie jako dane — ostatnia pozostałość tej klasy
+    w testerze.
 
 ## Instalacja
 

@@ -519,13 +519,13 @@ Stan blokady kalibracji widać dwiema drogami. Rozbieżność oznacza, że opera
 
 ### PAR — Parametry konfiguracyjne
 
-#### `PAR-001` LIST_PARAMS zwraca ciąg trójek bajtowych
+#### `PAR-001` LIST_PARAMS zwraca całkowitą liczbę rekordów
 
-**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Długość transferu jest wielokrotnością 3.
+**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Długość transferu jest wielokrotnością rozmiaru rekordu param_entry.
 
-Każdy parametr opisują trzy bajty. Długość niepodzielna przez trzy oznacza ucięty albo nadmiarowy wpis, a wtedy cały dalszy rozbiór jest przesunięty.
+Rozmiar rekordu pochodzi z record_layouts, nie ze stałej w narzędziu. Długość niepodzielna przez ten rozmiar oznacza ucięty albo nadmiarowy wpis, a wtedy cały dalszy rozbiór jest przesunięty.
 
-Źródło wymagania: `docs/komendy.md#list_params-0x13`
+Źródło wymagania: `common.yaml: record_layouts/param_entry`, `docs/komendy.md#list_params-0x13`
 
 #### `PAR-002` Identyfikatory parametrów są unikalne i niezerowe
 
@@ -610,13 +610,13 @@ Wartość 1 sprawia, że kanał bez źródła nadaje dane wymyślone zamiast zg�
 
 ### SEN — Czujniki
 
-#### `SEN-001` LIST_SENSORS zwraca ciąg par bajtowych
+#### `SEN-001` LIST_SENSORS zwraca całkowitą liczbę rekordów
 
-**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Długość transferu jest parzysta.
+**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Długość transferu jest wielokrotnością rozmiaru rekordu sensor_entry.
 
-Para: identyfikator i status. Długość nieparzysta przesuwa rozbiór całej listy.
+Rekord to identyfikator i status. Rozmiar pochodzi z record_layouts; długość niepodzielna przez niego przesuwa rozbiór całej listy.
 
-Źródło wymagania: `docs/komendy.md`, `common.yaml: universal_opcodes/LIST_SENSORS`
+Źródło wymagania: `common.yaml: record_layouts/sensor_entry`, `docs/komendy.md`
 
 #### `SEN-002` Identyfikatory czujników pochodzą z rejestru globalnego
 
@@ -642,13 +642,13 @@ Bitmapy są indeksowane pozycją na własnej liście czujników węzła. Rozjazd
 
 Źródło wymagania: `docs/status.md`, `host/python/mpcan/universal.py: sensor_order_from_list`
 
-#### `SEN-005` READ_SENSOR zwraca ciąg sześciobajtowych odczytów
+#### `SEN-005` READ_SENSOR zwraca rekordy odczytów albo zgłasza brak danych
 
-**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Długość transferu jest wielokrotnością 6.
+**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Odpowiedzią jest transfer o długości będącej wielokrotnością rozmiaru rekordu sensor_reading albo ERR_NOT_READY.
 
-Segment opisują sześć bajtów: wielkość, wartość i status odczytu.
+Rekord odczytu opisuje wielkość, wartość i status względem limitów. Czujnik OBECNY, który nie ma w tej chwili żadnego odczytu, odpowiada ERR_NOT_READY zamiast strumienia — dotyczy to detektora czekającego na zdarzenie oraz czujnika, który z założenia nie raportuje wielkości (puste „provides” w rejestrze, jak ekspander wejść). Standard tej ścieżki nie przewidywał do 2026-09-20, więc zachowanie zasadne było zgłaszane jako naruszenie.
 
-Źródło wymagania: `common.yaml: universal_opcodes/READ_SENSOR`
+Źródło wymagania: `common.yaml: record_layouts/sensor_reading`, `docs/adr/0003-uklady-ladunkow.md`
 
 #### `SEN-006` Wielkości zwracane przez czujnik zgodne z rejestrem
 
@@ -693,13 +693,13 @@ Limity zakresu to funkcja opcjonalna. Węzeł, który jej nie zgłasza, a mimo t
 
 ### CHN — Kanały telemetrii
 
-#### `CHN-001` LIST_CHANNELS zwraca ciąg par bajtowych
+#### `CHN-001` LIST_CHANNELS zwraca całkowitą liczbę rekordów
 
-**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Długość transferu jest parzysta.
+**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Długość transferu jest wielokrotnością rozmiaru rekordu channel_entry.
 
-Para: identyfikator wielkości i flagi.
+Rekord to identyfikator wielkości i flagi. Rozmiar pochodzi z record_layouts.
 
-Źródło wymagania: `docs/komendy.md#list_channels-0x14`
+Źródło wymagania: `common.yaml: record_layouts/channel_entry`, `docs/komendy.md#list_channels-0x14`
 
 #### `CHN-002` Identyfikatory kanałów pochodzą z rejestru wielkości
 
@@ -709,13 +709,13 @@ Identyfikator kanału JEST identyfikatorem wielkości fizycznej. To jedyna włas
 
 Źródło wymagania: `registry/quantities.yaml`, `CONFORMANCE.md`
 
-#### `CHN-003` READ_AVG odpowiada dla każdego kanału aktywnego
+#### `CHN-003` READ_AVG odpowiada układem read_avg_layout dla kanału aktywnego
 
-**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Kanał z ustawionym bitem 0 flag daje odpowiedź OK.
+**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Odpowiedź ma status OK i długość zgodną z read_avg_layout.
 
-Kanał zgłoszony jako aktywny ma źródło danych, więc odczyt bieżącej wartości musi być możliwy.
+Kanał zgłoszony jako aktywny ma źródło danych, więc odczyt bieżącej wartości musi być możliwy. Do 2026-09-20 standard nie określał układu tej odpowiedzi wcale: węzły odsyłały cały ładunek telemetrii, obcinany po drodze do siedmiu bajtów, a host czytający wartość od offsetu 0 dostawał ją przesuniętą o dwa bajty. Obie strony były „zgodne ze standardem”, bo standard milczał.
 
-Źródło wymagania: `common.yaml: universal_opcodes/READ_AVG`
+Źródło wymagania: `common.yaml: read_avg_layout`, `docs/adr/0003-uklady-ladunkow.md`
 
 #### `CHN-004` READ_AVG nieznanego kanału jest odrzucany
 
@@ -859,13 +859,13 @@ Segment po znaczniku końca trafia do następnego transferu tej samej komendy i 
 
 Źródło wymagania: `docs/telemetria.md`
 
-#### `STR-008` Segmenty pośrednie są wypełnione do siedmiu bajtów
+#### `STR-008` Segmenty pośrednie są wypełnione zgodnie z rodzajem transferu
 
-**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Każdy segment poza ostatnim niesie 7 bajtów ładunku (kontrola ostrzegawcza).
+**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Segment pośredni niesie tyle bajtów, ile wynika z rozmiaru rekordu, a przy transferze bez rekordów — pełne 7 bajtów.
 
-Standard tego nie wymaga, ale segment pośredni krótszy niż siedem bajtów wydłuża transfer bez powodu i zwykle jest objawem błędu w dzieleniu ładunku.
+Transfer bez struktury rekordowej wypełnia segment do końca. Transfer złożony z rekordów o stałym rozmiarze wolno — i zaleca się — kończyć na granicy rekordu, żeby żaden rekord nie był dzielony między ramki: przy rekordzie 3 B segment niesie dwa komplety, czyli 6 z 7 bajtów. Kosztem jest jeden segment więcej na każde sześć bajtów, zyskiem — odbiorca składający transfer bez pamiętania ogona z poprzedniej ramki. Kontrola raportuje to jako informację, nie zastrzeżenie.
 
-Źródło wymagania: `docs/telemetria.md`
+Źródło wymagania: `common.yaml: stream_header`, `docs/telemetria.md`, `docs/adr/0003-uklady-ladunkow.md`
 
 
 ### ADR — Adresacja
@@ -996,13 +996,13 @@ Pole OBJ zdarzenia niesie identyfikator czujnika. Numer spoza rejestru wskazuje 
 
 Źródło wymagania: `common.yaml: event_sources`, `registry/sensor_types.yaml`
 
-#### `EVT-004` Długość ładunku zdarzenia uniwersalnego zgodna z opisem
+#### `EVT-004` Długość ładunku zdarzenia zgodna z układem ze standardu
 
-**Poziom:** pasywny &nbsp;&nbsp; **Kryterium:** Ładunek ma długość przewidzianą dla danego kodu zdarzenia.
+**Poziom:** pasywny &nbsp;&nbsp; **Kryterium:** Ładunek ma długość wynikającą z układu w common.yaml. Zdarzenie, którego standard nie rozstrzyga, nie jest sprawdzane.
 
-Układy ładunków zdarzeń uniwersalnych są częścią kontraktu. Krótszy ładunek zmusza hosta do interpretacji brakujących pól jako zer.
+Układy ładunków są częścią kontraktu, a krótszy ładunek zmusza hosta do interpretacji brakujących pól jako zer. Do 2026-09-20 układy istniały wyłącznie jako proza w polu „desc”: każdy odbiorca parsował je z tekstu i każdy mógł policzyć inaczej. Tester policzył sześć pól HEARTBEAT jako sześć bajtów, pomijając szerokość uptime_s, i zgłosił naruszenie na węźle, który miał rację. Długość bierze się teraz z event_payloads.
 
-Źródło wymagania: `common.yaml: universal_events`, `docs/telemetria.md#zdarzenia`
+Źródło wymagania: `common.yaml: event_payloads`, `docs/telemetria.md#zdarzenia`, `docs/adr/0003-uklady-ladunkow.md`
 
 #### `EVT-005` Zdarzenie HEARTBEAT jest nadawane
 

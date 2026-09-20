@@ -60,6 +60,23 @@ ramki to nagłówek segmentu:
 
 Pozostałe bajty przenoszą ładunek, najwyżej 7 na segment.
 
+!!! note "Segment kończony na granicy rekordu"
+    Nadawca **nie musi** wypełniać segmentu do siedmiu bajtów. Gdy transfer
+    składa się z rekordów o stałym rozmiarze (`record_layouts` w `common.yaml`),
+    wolno — i zaleca się — kończyć segment na granicy rekordu:
+
+    | Rekord | Rekordów w segmencie | Wypełnienie |
+    |---|---|---|
+    | 2 B (`sensor_entry`, `channel_entry`) | 3 | 6 z 7 B |
+    | 3 B (`param_entry`) | 2 | 6 z 7 B |
+    | 6 B (`sensor_reading`) | 1 | 6 z 7 B |
+
+    Kosztem jest jeden segment więcej na każde sześć bajtów. Zyskiem — żaden
+    rekord nie jest dzielony między ramki, więc odbiorca składa transfer bez
+    pamiętania ogona z poprzedniego segmentu. Transfer bez struktury rekordowej
+    (`GET_INFO`, `GET_COUNTERS`, `GET_STATUS_EXT`) wypełnia segmenty do końca.
+    Decyzja: [ADR 0003](adr/0003-uklady-ladunkow.md).
+
 ### Wymagania wobec nadawcy
 
 Segmenty są kolejkowane szybciej, niż magistrala zdąży je wysłać. Nadawca musi
@@ -93,19 +110,25 @@ komunikatów.
 
 ### Zdarzenia uniwersalne
 
+Układy ładunków są danymi maszynowymi w `common.yaml`
+(sekcja `event_payloads`), nie opisem słownym — generator i tester wyprowadzają
+je stamtąd. Powód: dopóki istniały wyłącznie jako proza, każdy odbiorca parsował
+je z tekstu i każdy mógł policzyć inaczej. Szczegóły:
+[ADR 0003](adr/0003-uklady-ladunkow.md).
+
 | Kod | Nazwa | Ładunek |
 |---|---|---|
-| 0x01 | `BOOT` | `[przyczyna_resetu u8, wersja_fw u8, ostatnia_usterka u8, licznik_usterek u8, licznik_bootów u8, maska_POST u8]` |
+| 0x01 | `BOOT` | 6 B — `event_payloads.BOOT` |
 | 0x03 | `SENSOR_ALERT` | — (źródło = identyfikator czujnika) |
 | 0x04 | `SENSOR_FAULT` | — |
 | 0x05 | `SENSOR_BACK` | — |
 | 0x06 | `BUS_RECOVERED` | — |
-| 0x07 | `HEARTBEAT` | `[uptime_s u16, busoff u8, i2c_err u8, can_drop u8, czujniki u8, flagi u8]` |
-| 0x08 | `SENSOR_IRQ` | bitmapa aktywnych linii |
-| 0x09 | `CRITICAL_ALARM` | `[SYS u8, ERR u8]` |
-| 0x0C | `SENSOR_RANGE` | `[qty u8, reading_status u8, value i32 LE]` |
-| 0x0D | `ADDR_CONFLICT` | `[node u8]` |
-| 0x0E | `CONFIG_CHANGED` | `[param_id u8, źródło u8]` |
+| 0x07 | `HEARTBEAT` | **7 B** — `event_payloads.HEARTBEAT` |
+| 0x08 | `SENSOR_IRQ` | 1 B — `event_payloads.SENSOR_IRQ` |
+| 0x09 | `CRITICAL_ALARM` | 2 B — `event_payloads.CRITICAL_ALARM` |
+| 0x0C | `SENSOR_RANGE` | 6 B — `event_payloads.SENSOR_RANGE` |
+| 0x0D | `ADDR_CONFLICT` | 1 B — `event_payloads.ADDR_CONFLICT` |
+| 0x0E | `CONFIG_CHANGED` | 2 B — `event_payloads.CONFIG_CHANGED` |
 
 Numery 0x02, 0x0A i 0x0B są wycofane — patrz
 [Kody zdarzeń wycofane](warstwy.md#kody-zdarzen-wycofane).
@@ -116,6 +139,12 @@ Przyczyna resetu jest bitmapą: bit 0 `LPWR`, bit 1 `WWDG`, bit 2 `IWDG`,
 bit 3 `SOFT`, bit 4 `BOR/POR`, bit 5 `PIN (NRST)`, bit 6 `OBL`. Bit `SOFT`
 odróżnia reset zamierzony — na przykład po wyjściu z bootloadera — od resetu
 niezamierzonego.
+
+!!! warning "Sprostowanie: bajt 1 niesie wersję protokołu"
+    Wcześniejszy opis podawał w bajcie 1 `fw_ver`. **Oba węzły wysyłają tam
+    wersję protokołu** (`PROTO_VERSION`, tę samą co `GET_INFO` offset 0) i robią
+    to od początku. Nazwa została doprowadzona do zgodności z magistralą, nie
+    odwrotnie: pole jest już w służbie w module zalanym.
 
 #### `SENSOR_ALERT` (0x03)
 

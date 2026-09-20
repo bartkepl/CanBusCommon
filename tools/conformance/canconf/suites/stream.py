@@ -43,6 +43,7 @@ def run(ctx: Context):
 
     # --- wybor komendy o najwiekszej liczbie segmentow ----------------------
     best = None
+    collected: list = []
     for name in STREAM_COMMANDS:
         if ctx.probe(name) != "present":
             continue
@@ -50,10 +51,9 @@ def run(ctx: Context):
                      settle=0.15)
         if not ex.segments:
             continue
+        collected.append((name, ex))
         if best is None or len(ex.segments) > len(best[1].segments):
             best = (name, ex)
-        if len(ex.segments) >= 6:
-            break
 
     if best is None:
         for cid in ALL:
@@ -138,20 +138,7 @@ def run(ctx: Context):
         observed=f"{ex.extra_responses} dodatkowych ramek", evidence=ctx.ev(ex))
 
     # --- STR-008: wypelnienie segmentow posrednich --------------------------
-    if n < 2:
-        yield ctx.skip("STR-008", "transfer jednosegmentowy — brak segmentow "
-                                  "posrednich")
-    else:
-        short = [f"segment {s.index}: {len(s.payload)} B"
-                 for s in ex.segments if not s.last and len(s.payload) != 7]
-        yield ctx.verdict(
-            "STR-008", not short, soft=True,
-            ok_detail="segmenty posrednie wypelnione do 7 B",
-            fail_detail="; ".join(short) + ". Standard tego nie wymaga, ale "
-                        "krotszy segment posredni wydluza transfer bez powodu "
-                        "i zwykle jest objawem bledu w dzieleniu ladunku",
-            expected="7 bajtow ladunku w kazdym segmencie poza ostatnim",
-            observed="; ".join(short) or "wypelnione")
+    yield from _fill(ctx, collected)
 
     # --- STR-006: powtarzalnosc pod obciazeniem -----------------------------
     yield from _stress(ctx, name, n)
@@ -186,3 +173,53 @@ def _stress(ctx: Context, name: str, seg_count: int):
         expected=f"{repeats} transferow kompletnych",
         observed=f"{repeats - incomplete} kompletnych, {incomplete} "
                  f"niekompletnych")
+
+
+def _fill(ctx: Context, collected: list):
+    """STR-008 — wypelnienie segmentow posrednich, dla KAZDEGO transferu.
+
+    Transfer zlozony z rekordow o stalym rozmiarze wolno konczyc na granicy
+    rekordu, zamiast rozcinac rekord miedzy ramki: przy rekordzie 3 B segment
+    niesie dwa komplety, czyli 6 z 7 bajtow. Jest to rozwiazanie zamierzone,
+    opisane przy stream_header w common.yaml, wiec raportowane jako informacja.
+
+    Ocena obejmuje wszystkie zebrane transfery, nie tylko najdluzszy: rodzaj
+    wypelnienia zalezy od struktury transferu, a nie od jego dlugosci —
+    najdluzszym bywa GET_INFO, ktory zadnych rekordow nie ma.
+    """
+    multi = [(name, ex) for name, ex in collected if len(ex.segments) >= 2]
+    if not multi:
+        yield ctx.skip("STR-008", "zaden transfer nie mial segmentow posrednich")
+        return
+
+    notes, problems = [], []
+    for name, ex in multi:
+        record = ctx.std.record_for(name)
+        want = ctx.std.segment_fill(record)
+        odd = [f"segment {s.index}: {len(s.payload)} B"
+               for s in ex.segments if not s.last and len(s.payload) != want]
+        if record and want != ctx.std.stream_max_payload:
+            per = ctx.std.records_per_segment(record)
+            notes.append(f"{name}: rekord {record['len']} B, {per} na segment "
+                         f"= {want} z {ctx.std.stream_max_payload} B")
+            if odd:
+                problems.append(
+                    f"{name} rozcina rekord {record['len']} B miedzy ramki "
+                    f"({'; '.join(odd)}) — odbiorca musi pamietac ogon "
+                    f"z poprzedniego segmentu")
+        else:
+            notes.append(f"{name}: transfer plaski, {want} B na segment")
+            if odd:
+                problems.append(f"{name}: {'; '.join(odd)}")
+
+    if problems:
+        yield ctx.warn(
+            "STR-008", "; ".join(problems)
+            + ". Wypelnienie zalecane: " + " | ".join(notes),
+            expected="segment posredni wypelniony do granicy rekordu albo "
+                     "do konca, zaleznie od rodzaju transferu",
+            observed="; ".join(problems))
+    else:
+        yield ctx.info("STR-008", "wypelnienie zgodne z rodzajem transferu: "
+                       + " | ".join(notes),
+                       observed=f"sprawdzono {len(multi)} transferow")

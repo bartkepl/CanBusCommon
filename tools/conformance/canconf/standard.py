@@ -209,49 +209,30 @@ CAPABILITY_COVERAGE = [
 ]
 
 
-# --------------------------------------------------------------------------- #
-#  Uklady ladunkow zdarzen uniwersalnych
-# --------------------------------------------------------------------------- #
-#  Dlugosci wyprowadzone z opisow w common.yaml (pole `desc` kazdego zdarzenia)
-#  i docs/telemetria.md#zdarzenia. Zdarzenie bez wpisu nie jest sprawdzane pod
-#  wzgledem dlugosci — brak opisu nie jest tym samym co "dowolna dlugosc", wiec
-#  tester milczy zamiast zgadywac.
-# --------------------------------------------------------------------------- #
-EVENT_PAYLOAD_LEN = {
-    "BOOT": 6,
-    "HEARTBEAT": 6,
-    "CRITICAL_ALARM": 2,
-    "SENSOR_RANGE": 6,
-    "ADDR_CONFLICT": 1,
-    "CONFIG_CHANGED": 2,
-}
-
 
 # --------------------------------------------------------------------------- #
-#  Kodowanie bajtu typu w odpowiedzi LIST_PARAMS
+#  Bajt flag parametru w odpowiedzi LIST_PARAMS
 # --------------------------------------------------------------------------- #
-#  LUKA STANDARDU. Bajt typu jedzie na magistrali (drugi bajt trojki opisujacej
-#  parametr), ale jego kodowanie nie jest zapisane ani w common.yaml, ani
-#  w docs/komendy.md. Jedyne miejsce, w ktorym istnieje, to kolejnosc listy
-#  w protocol/generate.py:
+#  Znaczenie bitow opisuje common.yaml (record_layouts.param_entry, pole FLAGS).
+#  Same numery bitow sa tu stalymi, bo YAML podaje je proza w opisie pola —
+#  jedyna pozostalosc tej klasy w testerze.
 #
-#      for i, t in enumerate(["U8", "U16", "U32", "I16", "I32", "F32"]):
-#          a(f"  {P}_PTYPE_{t} = {i},")
-#
-#  Wartosc na magistrali zalezy wiec od kolejnosci literalow w generatorze —
-#  przestawienie ich zmienia znaczenie bajtu juz wyslanego przez zalany modul.
-#  Mapa jest tu powtorzona swiadomie, z podanym zrodlem; selftest porownuje ja
-#  z generatorem, wiec rozjazd ujawni sie od razu. Domknieciem byloby
-#  przeniesienie tej listy do common.yaml.
-# --------------------------------------------------------------------------- #
-PARAM_TYPE_CODES = {0: "u8", 1: "u16", 2: "u32", 3: "i16", 4: "i32", 5: "f32"}
-PARAM_TYPE_SOURCE = "protocol/generate.py (enum <p>_ptype_t)"
-
-# Bajt flag parametru w LIST_PARAMS — ten jest opisany w standardzie
-# (common.yaml: universal_opcodes/LIST_PARAMS oraz docs/komendy.md#list_params-0x13).
+#  Kodowanie bajtu TYPU (nie flag) bylo do 2026-09-20 powtorzone w tym pliku
+#  jako kopia kolejnosci literalow z generate.py. Po zgloszeniu Z2 zostalo
+#  przeniesione do common.yaml (sekcja param_type_codes) i jest stamtad
+#  odczytywane — patrz Standard.param_type_codes.
 PARAM_FLAG_WRITABLE = 1 << 0
 PARAM_FLAG_NONVOLATILE = 1 << 1
 PARAM_FLAG_CALIBRATION = 1 << 2
+
+
+def _layout(fields: list) -> dict:
+    """Uklad pol z YAML-a: laczna dlugosc i lista (nazwa, offset, typ)."""
+    total = sum(_spec.CTYPE_SIZE[f["ctype"]] * f.get("len", 1) for f in fields)
+    return {"len": total,
+            "fields": [(f["name"], int(f["offset"]), f["ctype"]) for f in fields],
+            "offsets": {f["name"]: int(f["offset"]) for f in fields},
+            "ctypes": {f["name"]: f["ctype"] for f in fields}}
 
 
 @dataclass
@@ -270,6 +251,15 @@ class Standard:
     retired_opcodes: list = field(default_factory=list)
     retired_events: list = field(default_factory=list)
     status_codes: dict = field(default_factory=dict)      # value -> name
+    # --- uklady odczytane z YAML-a, nie powtorzone w kodzie ------------------
+    event_payloads: dict = field(default_factory=dict)    # nazwa -> {len, fields}
+    events_without_payload: list = field(default_factory=list)
+    record_layouts: dict = field(default_factory=dict)    # nazwa -> {len, fields}
+    record_of_opcode: dict = field(default_factory=dict)  # nazwa komendy -> nazwa rekordu
+    read_avg: dict = field(default_factory=dict)          # {len, fields}
+    param_type_codes: dict = field(default_factory=dict)  # wartosc -> nazwa typu
+    response_max_data: int = 7
+    stream_max_payload: int = 7
 
     def __post_init__(self):
         c = self.common.common
@@ -282,6 +272,19 @@ class Standard:
         self.retired_opcodes = [int(r["value"]) for r in c["retired_opcodes"]]
         self.retired_events = [int(r["value"]) for r in c["retired_events"]]
         self.status_codes = {int(s["value"]): s["name"] for s in c["status_codes"]}
+
+        self.event_payloads = {name: _layout(fields)
+                               for name, fields in (c.get("event_payloads") or {}).items()}
+        self.events_without_payload = list(c.get("events_without_payload") or [])
+        self.record_layouts = {name: _layout(fields)
+                               for name, fields in (c.get("record_layouts") or {}).items()}
+        self.record_of_opcode = {e["name"]: e["record"]
+                                 for e in self.opcodes.values() if e.get("record")}
+        self.read_avg = _layout(c["read_avg_layout"]) if c.get("read_avg_layout") else {}
+        self.param_type_codes = {int(t["value"]): t["name"]
+                                 for t in (c.get("param_type_codes") or [])}
+        self.response_max_data = int(c.get("response_max_data", 7))
+        self.stream_max_payload = int(c.get("stream_header", {}).get("max_payload", 7))
 
     # --- metadane ------------------------------------------------------------
     @property
@@ -392,6 +395,44 @@ class Standard:
 
     def status_name(self, value: int) -> str:
         return self.status_codes.get(int(value), f"0x{value:02X}")
+
+    # --- uklady ladunkow -----------------------------------------------------
+    def event_payload(self, name: str | None) -> dict | None:
+        """Uklad ladunku zdarzenia albo None, gdy standard go nie rozstrzyga.
+
+        Zdarzenie wymienione w `events_without_payload` zwraca uklad o dlugosci
+        zero — to jest rozstrzygniecie ("brak danych"), w odroznieniu od None
+        ("standard milczy"). Mylenie tych dwoch stanow bylo przyczyna
+        zgloszenia Z2.
+        """
+        if name is None:
+            return None
+        if name in self.event_payloads:
+            return self.event_payloads[name]
+        if name in self.events_without_payload:
+            return {"len": 0, "fields": []}
+        return None
+
+    def record_for(self, opcode_name: str) -> dict | None:
+        """Uklad rekordu transferu segmentowanego danej komendy."""
+        key = self.record_of_opcode.get(opcode_name)
+        return self.record_layouts.get(key) if key else None
+
+    def records_per_segment(self, record: dict) -> int:
+        """Ile calych rekordow miesci sie w ladunku segmentu."""
+        size = record.get("len", 0)
+        return (self.stream_max_payload // size) if size else 0
+
+    def segment_fill(self, record: dict | None) -> int:
+        """Docelowe wypelnienie segmentu posredniego dla danego rekordu.
+
+        Transfer bez struktury rekordowej wypelnia segment do konca; transfer
+        rekordowy moze konczyc segment na granicy rekordu — patrz komentarz
+        przy stream_header w common.yaml.
+        """
+        if not record or not record.get("len"):
+            return self.stream_max_payload
+        return record["len"] * self.records_per_segment(record)
 
     # --- czujniki i wielkosci ------------------------------------------------
     def sensor_provides(self, sid: int) -> list:

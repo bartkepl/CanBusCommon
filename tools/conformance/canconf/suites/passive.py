@@ -24,7 +24,6 @@ from __future__ import annotations
 import struct
 
 from ..context import Context
-from ..standard import EVENT_PAYLOAD_LEN
 from ..verdict import Level, Measurement
 
 TITLE = "Telemetria, zdarzenia i czasy"
@@ -272,22 +271,33 @@ def _events(ctx: Context):
             observed=", ".join(f"0x{c:02X}" for c in bad_src) or "zgodne")
 
         # --- EVT-004: dlugosci ladunkow -------------------------------------
-        wrong = []
+        # Dlugosc bierze sie z ukladu w common.yaml (event_payloads), a nie
+        # z liczenia pol wymienionych w opisie slownym. Wczesniejsza wersja
+        # liczyla pola zamiast bajtow i zglaszala naruszenie na HEARTBEAT,
+        # ktory ma szesc pol, ale siedem bajtow — patrz zgloszenie Z2.
+        wrong, checked = [], []
         for e in events:
             name = known.get(e.code)
-            want = EVENT_PAYLOAD_LEN.get(name)
-            if want is not None and len(e.data) != want:
+            layout = std.event_payload(name)
+            if layout is None:
+                continue
+            checked.append(e)
+            if len(e.data) != layout["len"]:
+                fields = ", ".join(f"{fn} {ct}" for fn, _off, ct in layout["fields"])
                 wrong.append(f"{name} (0x{e.code:02X}): {len(e.data)} B zamiast "
-                             f"{want} B")
-        checked = [e for e in events if EVENT_PAYLOAD_LEN.get(known.get(e.code))]
+                             f"{layout['len']} B"
+                             + (f" — uklad: {fields}" if fields else
+                                " — standard przewiduje ladunek pusty"))
         if not checked:
             yield ctx.skip("EVT-004", "zadne z odebranych zdarzen nie ma "
-                                      "opisanego ukladu ladunku")
+                                      "ukladu rozstrzygnietego przez standard")
         else:
             yield ctx.verdict(
                 "EVT-004", not wrong,
-                ok_detail=f"sprawdzono {len(checked)} zdarzen o opisanym "
-                          f"ukladzie ladunku",
+                ok_detail=f"sprawdzono {len(checked)} zdarzen o ukladzie "
+                          f"opisanym w common.yaml: "
+                          + ", ".join(sorted({known.get(e.code, "?")
+                                              for e in checked})),
                 fail_detail="; ".join(sorted(set(wrong)))
                             + ". Krotszy ladunek zmusza hosta do interpretacji "
                               "brakujacych pol jako zer",

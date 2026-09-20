@@ -46,22 +46,26 @@ def run(ctx: Context):
             yield ctx.skip(cid, f"LIST_CHANNELS: {ex.describe()}")
         return
 
-    ok_len = len(payload) % 2 == 0
+    rec = std.record_for("LIST_CHANNELS")
+    size = rec["len"] if rec else 2
+    ok_len = len(payload) % size == 0
     yield ctx.verdict(
         "CHN-001", ok_len,
-        ok_detail=f"{len(payload) // 2} kanalow w {len(payload)} B",
-        fail_detail=f"{len(payload)} B — dlugosc nieparzysta przesuwa rozbior "
-                    f"calej listy",
-        expected="dlugosc parzysta", observed=f"{len(payload)} B",
+        ok_detail=f"{len(payload) // size} kanalow w {len(payload)} B "
+                  f"(rekord {size} B)",
+        fail_detail=f"{len(payload)} B nie dzieli sie przez {size} — rozbior "
+                    f"calej listy jest przesuniety",
+        expected=f"wielokrotnosc {size}", observed=f"{len(payload)} B",
         evidence=ctx.ev(ex), elapsed_ms=ex.complete_ms)
     if not ok_len:
         for cid in ALL[1:]:
             yield ctx.skip(cid, "lista kanalow nie nadaje sie do rozbioru")
         return
 
+    off = rec["offsets"] if rec else {"QUANTITY": 0, "FLAGS": 1}
     channels = []
-    for i in range(0, len(payload), 2):
-        qid, flags = payload[i], payload[i + 1]
+    for i in range(0, len(payload), size):
+        qid, flags = payload[i + off["QUANTITY"]], payload[i + off["FLAGS"]]
         q = std.quantity(qid)
         channels.append({"id": qid, "flags": flags, "active": bool(flags & 0x01),
                          "name": q["name"] if q else None,
@@ -91,13 +95,19 @@ def run(ctx: Context):
         observed=", ".join(f"0x{i:02X}" for i in ids), evidence=ctx.ev(ex))
 
     # --- CHN-003: READ_AVG kanalow aktywnych --------------------------------
+    # Uklad odpowiedzi pochodzi z common.yaml (read_avg_layout). Do zgloszenia
+    # Z1 standard go nie okreslal wcale, a tester czytal wartosc od offsetu 0 —
+    # podczas gdy wezly odsylaly caly ladunek telemetrii, w ktorym wartosc
+    # zaczyna sie dwa bajty dalej. Obie strony byly "zgodne ze standardem",
+    # bo standard milczal.
+    avg = std.read_avg
     active = [c for c in channels if c["active"]]
     if ctx.probe("READ_AVG") != "present":
         yield ctx.skip("CHN-003", "komenda READ_AVG nieobslugiwana przez wezel")
     elif not active:
         yield ctx.skip("CHN-003", "wezel nie zglasza zadnego kanalu aktywnego")
     else:
-        bad = []
+        bad, bad_len = [], []
         for c in active:
             exr = ctx.req("READ_AVG", arg=c["id"],
                           note=f"READ_AVG 0x{c['id']:02X} {c['name'] or ''}")
@@ -105,15 +115,30 @@ def run(ctx: Context):
                 bad.append(f"0x{c['id']:02X} {c['name']}: "
                            + (ctx.status_text(exr) if exr.answered
                               else exr.describe()))
-            elif len(exr.data) >= 4:
-                c["read_avg"] = struct.unpack_from("<i", exr.data, 0)[0]
+                continue
+            if avg and len(exr.data) != avg["len"]:
+                bad_len.append(f"0x{c['id']:02X} {c['name']}: {len(exr.data)} B "
+                               f"zamiast {avg['len']} B")
+                continue
+            if avg:
+                c["read_avg_flags"] = exr.data[avg["offsets"]["FLAGS"]]
+                c["read_avg"] = struct.unpack_from(
+                    "<i", exr.data, avg["offsets"]["VALUE"])[0]
+                c["read_avg_valid"] = bool(c["read_avg_flags"] & 0x01)
+        layout_txt = (", ".join(f"{n}@{o} {t}" for n, o, t in avg["fields"])
+                      if avg else "brak ukladu w standardzie")
         yield ctx.verdict(
-            "CHN-003", not bad,
-            ok_detail=f"odczytano {len(active)} kanalow aktywnych",
-            fail_detail="; ".join(bad) + ". Kanal zgloszony jako aktywny ma "
-                        "zrodlo danych, wiec odczyt musi byc mozliwy",
-            expected="status OK dla kazdego kanalu aktywnego",
-            observed="; ".join(bad) or "wszystkie odczytane")
+            "CHN-003", not bad and not bad_len,
+            ok_detail=f"odczytano {len(active)} kanalow aktywnych, uklad "
+                      f"{avg['len'] if avg else '?'} B ({layout_txt})",
+            fail_detail="; ".join(bad + bad_len)
+                        + (". Kanal zgloszony jako aktywny ma zrodlo danych, "
+                           "wiec odczyt musi byc mozliwy" if bad else "")
+                        + (f". Uklad odpowiedzi: read_avg_layout — {layout_txt}"
+                           if bad_len else ""),
+            expected=f"status OK i {avg['len'] if avg else '?'} B wedlug "
+                     f"read_avg_layout",
+            observed="; ".join(bad + bad_len) or "wszystkie odczytane")
 
     # CHN-005 (zestawienie READ_AVG z telemetria) wykonuje suita pasywna: tu
     # wartosci sa dopiero zbierane, a porownanie wymaga materialu z calego okna

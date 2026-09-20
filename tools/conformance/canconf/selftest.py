@@ -29,7 +29,6 @@ import sys
 
 from . import catalog, runner, standard, transports
 from .context import Options
-from .standard import PARAM_TYPE_CODES
 from .transports.simulated import FAULTS
 from .verdict import Level, Verdict
 
@@ -153,27 +152,57 @@ def _catalog_checks(ok, bad) -> int:
         print("        (dopisuje je runner jako nieosiagniete — sprawdz, czy "
               "to zamierzone)")
 
-    # Kodowanie bajtu typu parametru zyje tylko w generatorze. Rozjazd z ta
-    # tablica oznaczalby, ze tester zle rozbiera odpowiedz LIST_PARAMS.
-    try:
-        gen = (standard.ROOT / "protocol" / "generate.py").read_text(
-            encoding="utf-8")
-        m = re.search(r'enumerate\(\[([^\]]*)\]\)', gen)
-        listed = [x.strip().strip('"\'').lower()
-                  for x in m.group(1).split(",")] if m else []
-        expected = [PARAM_TYPE_CODES[i] for i in range(len(listed))]
-        if listed == expected:
-            print(f"  {ok()} kodowanie bajtu typu parametru zgodne "
-                  f"z generatorem: {', '.join(listed)}")
+    # Kodowanie bajtu typu parametru bylo do 2026-09-20 powtorzone w testerze
+    # jako kopia kolejnosci literalow z generate.py. Po zgloszeniu Z2 pochodzi
+    # z common.yaml i generator czyta je z tego samego miejsca — sprawdzamy,
+    # czy ktos nie przywrocil literalow do generatora.
+    std_codes = standard.load().param_type_codes
+    if std_codes:
+        print(f"  {ok()} kodowanie bajtu typu parametru pochodzi z common.yaml: "
+              + ", ".join(f"{v}={n}" for v, n in sorted(std_codes.items())))
+    else:
+        failures += 1
+        print(f"  {bad()} common.yaml nie definiuje param_type_codes")
+
+    gen = (standard.ROOT / "protocol" / "generate.py").read_text(encoding="utf-8")
+    if re.search(r'enumerate\(\["U8"', gen):
+        failures += 1
+        print(f"  {bad()} generate.py znow wylicza typy parametru z wlasnej "
+              f"listy literalow zamiast czytac common.yaml")
+
+    # Uklady ladunkow zdarzen musza byc danymi, nie proza — to jest sedno
+    # zgloszenia Z2.
+    std_obj = standard.load()
+    known_events = {e["name"] for e in std_obj.common.common["universal_events"]}
+    described = set(std_obj.event_payloads) | set(std_obj.events_without_payload)
+    missing = sorted(known_events - described)
+    if missing:
+        failures += 1
+        print(f"  {bad()} zdarzenia bez rozstrzygnietego ukladu ladunku: "
+              f"{missing}")
+    else:
+        print(f"  {ok()} wszystkie {len(known_events)} zdarzen uniwersalnych ma "
+              f"rozstrzygniety uklad ladunku "
+              f"({len(std_obj.event_payloads)} z ladunkiem, "
+              f"{len(std_obj.events_without_payload)} bez)")
+
+    # Kazda komenda o odpowiedzi rekordowej musi wskazywac istniejacy uklad.
+    for opname, recname in std_obj.record_of_opcode.items():
+        if recname not in std_obj.record_layouts:
+            failures += 1
+            print(f"  {bad()} komenda {opname} wskazuje nieistniejacy rekord "
+                  f"'{recname}'")
+
+    # Uklad odpowiedzi READ_AVG musi miescic sie w ramce RESPONSE.
+    if std_obj.read_avg:
+        if std_obj.read_avg["len"] <= std_obj.response_max_data:
+            print(f"  {ok()} uklad READ_AVG {std_obj.read_avg['len']} B miesci "
+                  f"sie w {std_obj.response_max_data} B ramki RESPONSE")
         else:
             failures += 1
-            print(f"  {bad()} kodowanie bajtu typu parametru rozjechalo sie "
-                  f"z generatorem")
-            print(f"        generate.py: {listed}")
-            print(f"        canconf    : {expected}")
-    except Exception as exc:                                  # noqa: BLE001
-        print(f"  {ok()} kodowania bajtu typu nie udalo sie porownac "
-              f"z generatorem ({exc})")
+            print(f"  {bad()} uklad READ_AVG {std_obj.read_avg['len']} B "
+                  f"przekracza {std_obj.response_max_data} B — odpowiedz "
+                  f"zostalaby cicho obcieta")
 
     # Kazda usterka wskazuje istniejaca kontrole.
     for name, (_desc, check) in FAULTS.items():

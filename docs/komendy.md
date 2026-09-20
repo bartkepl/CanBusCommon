@@ -9,7 +9,7 @@ urządzenia.
 |---|---|---|---|---|
 | 0x00 | `PING` | — | `RESPONSE` | test obecności; używane także do wykrywania konfliktu adresów |
 | 0x01 | `GET_INFO` | — | `STREAM` | ramka identyfikacyjna, 28 B |
-| 0x02 | `READ_AVG` | wielkość | `RESPONSE` | bieżąca wartość kanału |
+| 0x02 | `READ_AVG` | wielkość | `RESPONSE` | bieżąca wartość kanału, 5 B |
 | 0x03 | `READ_SENSOR` | czujnik | `STREAM` | wszystkie wielkości jednego czujnika |
 | 0x04 | `READ_PARAM` | parametr | `RESPONSE` | odczyt parametru |
 | 0x05 | `WRITE_PARAM` | parametr | `RESPONSE` | zapis parametru |
@@ -31,9 +31,34 @@ Numery 0x0E–0x11 są wycofane — patrz [Numery wycofane](warstwy.md#numery-wy
 
 ### Szczegóły wybranych komend
 
+#### `READ_AVG` (0x02)
+
+Odpowiedź ma **5 bajtów** po bajcie statusu, według `read_avg_layout`:
+
+```
+[flags u8][value i32 LE]
+```
+
+Pole `flags` ma te same znaczenia co w telemetrii: `VALID`, liczba źródeł
+w fuzji, `CLAMPED`, `RANGE_WARN`, `RANGE_ERR_DROPPED`. Host używa więc jednego
+dekodera flag dla obu dróg do tej samej wielkości.
+
+Układ jest **podzbiorem ładunku telemetrii**: odpada `seq` (licznik zgubionych
+ramek rozgłaszanych nie ma sensu w odpowiedzi na żądanie) i `qual` (pole
+nieużywane). Uzasadnienie i odrzucone warianty:
+[ADR 0003](adr/0003-uklady-ladunkow.md).
+
+!!! danger "Odpowiedź `RESPONSE` mieści najwyżej 7 bajtów danych"
+    Bajt zerowy ramki zajmuje kod statusu. Układ dłuższy niż 7 B trzeba
+    podzielić na `STREAM`. Ograniczenie zapisane jest jawnie
+    (`response_max_data`), bo jego brak doprowadził do cichego obcięcia:
+    firmware przekazywało 8 B ładunku telemetrii do funkcji wysyłającej, która
+    skracała go do 7 — ostatnie pole przepadało bez żadnego sygnału.
+
 #### `READ_SENSOR` (0x03)
 
-Zwraca wszystkie wielkości raportowane przez jeden czujnik, segmentami po 6 B:
+Zwraca wszystkie wielkości raportowane przez jeden czujnik, rekordami po 6 B
+(`record_layouts.sensor_reading`):
 
 ```
 [qty u8][value i32 LE][reading_status u8]
@@ -41,6 +66,15 @@ Zwraca wszystkie wielkości raportowane przez jeden czujnik, segmentami po 6 B:
 
 Pole `reading_status` odnosi odczyt do limitów zakresu — patrz
 [Status odczytu](status.md#status-odczytu-wzgledem-limitow).
+
+!!! note "Czujnik obecny, lecz bez danych"
+    Czujnik **obecny**, który nie ma w tej chwili żadnego odczytu, odpowiada
+    `ERR_NOT_READY` zamiast strumienia. Dotyczy to detektora czekającego na
+    zdarzenie (AS3935 nie ma odczytu do czasu wyładowania) oraz czujnika, który
+    z założenia nie raportuje wielkości — PCF8574 ma w
+    [rejestrze](rejestry.md#typy-czujnikow) puste `provides` i jest opisany jako
+    „nie mierzy, źródło przerwań". Rozróżnienie „nie teraz" od „nigdy" host
+    wyprowadza z rejestru.
 
 #### `WRITE_PARAM` (0x05)
 
@@ -71,7 +105,7 @@ jednym zapytaniem, bez składania segmentów. Rozszerzenia idą przez
 
 #### `LIST_PARAMS` (0x13)
 
-Segmenty po 3 B na parametr:
+Rekordy po 3 B na parametr (`record_layouts.param_entry`):
 
 ```
 [id u8][typ u8][flagi u8]
@@ -84,7 +118,7 @@ parametrów w węźle odpowiada tej, z którą zbudowano aplikację hosta.
 
 #### `LIST_CHANNELS` (0x14)
 
-Segmenty po 2 B na kanał:
+Rekordy po 2 B na kanał (`record_layouts.channel_entry`):
 
 ```
 [quantity_id u8][flagi u8]

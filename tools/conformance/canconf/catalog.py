@@ -292,12 +292,13 @@ _CMD = [
 #  PAR — parametry
 # --------------------------------------------------------------------------- #
 _PAR = [
-    _c("PAR-001", "LIST_PARAMS zwraca ciąg trójek bajtowych", Level.READONLY,
-       ["docs/komendy.md#list_params-0x13"],
-       "Każdy parametr opisują trzy bajty. Długość niepodzielna przez trzy "
-       "oznacza ucięty albo nadmiarowy wpis, a wtedy cały dalszy rozbiór jest "
-       "przesunięty.",
-       "Długość transferu jest wielokrotnością 3."),
+    _c("PAR-001", "LIST_PARAMS zwraca całkowitą liczbę rekordów",
+       Level.READONLY,
+       ["common.yaml: record_layouts/param_entry", "docs/komendy.md#list_params-0x13"],
+       "Rozmiar rekordu pochodzi z record_layouts, nie ze stałej w narzędziu. "
+       "Długość niepodzielna przez ten rozmiar oznacza ucięty albo nadmiarowy "
+       "wpis, a wtedy cały dalszy rozbiór jest przesunięty.",
+       "Długość transferu jest wielokrotnością rozmiaru rekordu param_entry."),
     _c("PAR-002", "Identyfikatory parametrów są unikalne i niezerowe",
        Level.READONLY, ["registry/opcode_ranges.yaml: param_ids"],
        "Identyfikator 0x00 jest niedozwolony, a duplikat czyni adresowanie "
@@ -356,11 +357,12 @@ _PAR = [
 #  SEN — czujniki
 # --------------------------------------------------------------------------- #
 _SEN = [
-    _c("SEN-001", "LIST_SENSORS zwraca ciąg par bajtowych", Level.READONLY,
-       ["docs/komendy.md", "common.yaml: universal_opcodes/LIST_SENSORS"],
-       "Para: identyfikator i status. Długość nieparzysta przesuwa rozbiór "
-       "całej listy.",
-       "Długość transferu jest parzysta."),
+    _c("SEN-001", "LIST_SENSORS zwraca całkowitą liczbę rekordów",
+       Level.READONLY,
+       ["common.yaml: record_layouts/sensor_entry", "docs/komendy.md"],
+       "Rekord to identyfikator i status. Rozmiar pochodzi z record_layouts; "
+       "długość niepodzielna przez niego przesuwa rozbiór całej listy.",
+       "Długość transferu jest wielokrotnością rozmiaru rekordu sensor_entry."),
     _c("SEN-002", "Identyfikatory czujników pochodzą z rejestru globalnego",
        Level.READONLY, ["registry/sensor_types.yaml", "CONFORMANCE.md"],
        "Identyfikator czujnika jedzie w polu OBJ zdarzeń. Zdarzenia są "
@@ -381,10 +383,20 @@ _SEN = [
        "czujnika.",
        "Bit na pozycji i w bitmapie PRESENT odpowiada statusowi i-tego czujnika "
        "z listy; analogicznie FAULT."),
-    _c("SEN-005", "READ_SENSOR zwraca ciąg sześciobajtowych odczytów",
-       Level.READONLY, ["common.yaml: universal_opcodes/READ_SENSOR"],
-       "Segment opisują sześć bajtów: wielkość, wartość i status odczytu.",
-       "Długość transferu jest wielokrotnością 6."),
+    _c("SEN-005",
+       "READ_SENSOR zwraca rekordy odczytów albo zgłasza brak danych",
+       Level.READONLY,
+       ["common.yaml: record_layouts/sensor_reading",
+        "docs/adr/0003-uklady-ladunkow.md"],
+       "Rekord odczytu opisuje wielkość, wartość i status względem limitów. "
+       "Czujnik OBECNY, który nie ma w tej chwili żadnego odczytu, odpowiada "
+       "ERR_NOT_READY zamiast strumienia — dotyczy to detektora czekającego na "
+       "zdarzenie oraz czujnika, który z założenia nie raportuje wielkości "
+       "(puste „provides” w rejestrze, jak ekspander wejść). Standard tej "
+       "ścieżki nie przewidywał do 2026-09-20, więc zachowanie zasadne było "
+       "zgłaszane jako naruszenie.",
+       "Odpowiedzią jest transfer o długości będącej wielokrotnością rozmiaru "
+       "rekordu sensor_reading albo ERR_NOT_READY."),
     _c("SEN-006", "Wielkości zwracane przez czujnik zgodne z rejestrem",
        Level.READONLY, ["registry/sensor_types.yaml", "registry/quantities.yaml"],
        "Rejestr podaje, co dany typ czujnika mierzy. Wielkość spoza tej listy "
@@ -418,10 +430,13 @@ _SEN = [
 #  CHN — kanaly telemetrii
 # --------------------------------------------------------------------------- #
 _CHN = [
-    _c("CHN-001", "LIST_CHANNELS zwraca ciąg par bajtowych", Level.READONLY,
-       ["docs/komendy.md#list_channels-0x14"],
-       "Para: identyfikator wielkości i flagi.",
-       "Długość transferu jest parzysta."),
+    _c("CHN-001", "LIST_CHANNELS zwraca całkowitą liczbę rekordów",
+       Level.READONLY,
+       ["common.yaml: record_layouts/channel_entry",
+        "docs/komendy.md#list_channels-0x14"],
+       "Rekord to identyfikator wielkości i flagi. Rozmiar pochodzi "
+       "z record_layouts.",
+       "Długość transferu jest wielokrotnością rozmiaru rekordu channel_entry."),
     _c("CHN-002", "Identyfikatory kanałów pochodzą z rejestru wielkości",
        Level.READONLY, ["registry/quantities.yaml", "CONFORMANCE.md"],
        "Identyfikator kanału JEST identyfikatorem wielkości fizycznej. To "
@@ -429,11 +444,17 @@ _CHN = [
        "telemetrię nie wiedząc, z czym rozmawia.",
        "Każdy kanał jest zarejestrowaną wielkością, żaden nie równa się 0x00 "
        "i żaden się nie powtarza."),
-    _c("CHN-003", "READ_AVG odpowiada dla każdego kanału aktywnego",
-       Level.READONLY, ["common.yaml: universal_opcodes/READ_AVG"],
+    _c("CHN-003",
+       "READ_AVG odpowiada układem read_avg_layout dla kanału aktywnego",
+       Level.READONLY,
+       ["common.yaml: read_avg_layout", "docs/adr/0003-uklady-ladunkow.md"],
        "Kanał zgłoszony jako aktywny ma źródło danych, więc odczyt bieżącej "
-       "wartości musi być możliwy.",
-       "Kanał z ustawionym bitem 0 flag daje odpowiedź OK."),
+       "wartości musi być możliwy. Do 2026-09-20 standard nie określał układu "
+       "tej odpowiedzi wcale: węzły odsyłały cały ładunek telemetrii, obcinany "
+       "po drodze do siedmiu bajtów, a host czytający wartość od offsetu 0 "
+       "dostawał ją przesuniętą o dwa bajty. Obie strony były „zgodne ze "
+       "standardem”, bo standard milczał.",
+       "Odpowiedź ma status OK i długość zgodną z read_avg_layout."),
     _c("CHN-004", "READ_AVG nieznanego kanału jest odrzucany", Level.READONLY,
        ["common.yaml: status_codes"],
        "Kanał spoza listy węzła musi zostać odrzucony jawnym kodem, nie "
@@ -547,13 +568,19 @@ _STR = [
        "komendy i psuje go.",
        "W oknie po domknięciu transferu nie ma segmentów o tym samym "
        "identyfikatorze."),
-    _c("STR-008", "Segmenty pośrednie są wypełnione do siedmiu bajtów",
-       Level.READONLY, ["docs/telemetria.md"],
-       "Standard tego nie wymaga, ale segment pośredni krótszy niż siedem "
-       "bajtów wydłuża transfer bez powodu i zwykle jest objawem błędu "
-       "w dzieleniu ładunku.",
-       "Każdy segment poza ostatnim niesie 7 bajtów ładunku (kontrola "
-       "ostrzegawcza)."),
+    _c("STR-008", "Segmenty pośrednie są wypełnione zgodnie z rodzajem transferu",
+       Level.READONLY,
+       ["common.yaml: stream_header", "docs/telemetria.md",
+        "docs/adr/0003-uklady-ladunkow.md"],
+       "Transfer bez struktury rekordowej wypełnia segment do końca. Transfer "
+       "złożony z rekordów o stałym rozmiarze wolno — i zaleca się — kończyć na "
+       "granicy rekordu, żeby żaden rekord nie był dzielony między ramki: "
+       "przy rekordzie 3 B segment niesie dwa komplety, czyli 6 z 7 bajtów. "
+       "Kosztem jest jeden segment więcej na każde sześć bajtów, zyskiem — "
+       "odbiorca składający transfer bez pamiętania ogona z poprzedniej ramki. "
+       "Kontrola raportuje to jako informację, nie zastrzeżenie.",
+       "Segment pośredni niesie tyle bajtów, ile wynika z rozmiaru rekordu, "
+       "a przy transferze bez rekordów — pełne 7 bajtów."),
 ]
 
 # --------------------------------------------------------------------------- #
@@ -660,12 +687,18 @@ _EVT = [
        "wskazuje na czujnik, którego host nie umie nazwać.",
        "Źródło równa się 0x00 albo jest zarejestrowanym identyfikatorem "
        "czujnika."),
-    _c("EVT-004", "Długość ładunku zdarzenia uniwersalnego zgodna z opisem",
+    _c("EVT-004", "Długość ładunku zdarzenia zgodna z układem ze standardu",
        Level.PASSIVE,
-       ["common.yaml: universal_events", "docs/telemetria.md#zdarzenia"],
-       "Układy ładunków zdarzeń uniwersalnych są częścią kontraktu. Krótszy "
-       "ładunek zmusza hosta do interpretacji brakujących pól jako zer.",
-       "Ładunek ma długość przewidzianą dla danego kodu zdarzenia."),
+       ["common.yaml: event_payloads", "docs/telemetria.md#zdarzenia",
+        "docs/adr/0003-uklady-ladunkow.md"],
+       "Układy ładunków są częścią kontraktu, a krótszy ładunek zmusza hosta do "
+       "interpretacji brakujących pól jako zer. Do 2026-09-20 układy istniały "
+       "wyłącznie jako proza w polu „desc”: każdy odbiorca parsował je z tekstu "
+       "i każdy mógł policzyć inaczej. Tester policzył sześć pól HEARTBEAT jako "
+       "sześć bajtów, pomijając szerokość uptime_s, i zgłosił naruszenie na "
+       "węźle, który miał rację. Długość bierze się teraz z event_payloads.",
+       "Ładunek ma długość wynikającą z układu w common.yaml. Zdarzenie, "
+       "którego standard nie rozstrzyga, nie jest sprawdzane."),
     _c("EVT-005", "Zdarzenie HEARTBEAT jest nadawane", Level.PASSIVE,
        ["common.yaml: universal_events/HEARTBEAT",
         "common.yaml: universal_params/HEARTBEAT_PERIOD"],

@@ -65,6 +65,13 @@ FAULTS = {
     "event_retired":  ("nadawane zdarzenie o kodzie wycofanym", "EVT-001"),
     "event_len":      ("ladunek HEARTBEAT krotszy niz opisany", "EVT-004"),
     "no_heartbeat":   ("brak HEARTBEAT mimo zadeklarowanego okresu", "EVT-005"),
+    # --- usterki odpowiadajace zgloszeniom z badania MPSWP ------------------
+    "read_avg_tlm":   ("READ_AVG odsyla caly ladunek telemetrii zamiast "
+                       "ukladu read_avg_layout", "CHN-003"),
+    "read_avg_shift": ("READ_AVG zwraca wartosc pod zlym offsetem", "CHN-005"),
+    "not_ready_code": ("czujnik bez odczytu zwraca ERR_SENSOR_FAULT zamiast "
+                       "ERR_NOT_READY", "SEN-005"),
+    "record_split":   ("segmenty rozcinaja rekord na granicy ramki", "STR-008"),
 }
 
 
@@ -86,8 +93,13 @@ class ReferenceNode:
         s = std.common.sensors
         # Czujniki i kanaly wziete z rejestru globalnego — tak jak zrobilby to
         # prawdziwy wezel przez generator.
+        # PCF8574 jest OBECNY, ale rejestr opisuje go jako "nie mierzy, zrodlo
+        # przerwan" (puste 'provides'). READ_SENSOR musi na nim odpowiedziec
+        # ERR_NOT_READY, a nie strumieniem — droga dopisana do standardu po
+        # zgloszeniu Z3.
         self.sensors = [(int(s["STS31_CPU"]["id"]), 0),      # PRESENT
                         (int(s["MCU"]["id"]), 0),
+                        (int(s["PCF8574"]["id"]), 0),        # PRESENT, bez odczytow
                         (int(s["SHT45"]["id"]), 1)]          # ABSENT
         self.channels = [int(q["TEMP"]["id"]), int(q["MCU_TEMP"]["id"]),
                          int(q["VDDA"]["id"]), int(q["VBAT"]["id"])]
@@ -157,9 +169,22 @@ class ReferenceNode:
     def _respond(self, opcode: int, arg: int, status: int, data: bytes = b"") -> None:
         self._send(self.codec.build_response(self.node, opcode, arg, status, data))
 
-    def _stream(self, opcode: int, arg: int, payload: bytes) -> None:
+    def _stream(self, opcode: int, arg: int, payload: bytes,
+                record: str | None = None) -> None:
+        """Nadaje transfer segmentowany.
+
+        Transfer zlozony z rekordow konczy segment na granicy rekordu, zgodnie
+        z opisem przy stream_header w common.yaml — zaden rekord nie jest
+        dzielony miedzy ramki.
+        """
         self._transfers += 1
-        segs = self.codec.stream_segments(self.node, opcode, arg, payload)
+        seg_len = self.std.stream_max_payload
+        if record and self.fault != "record_split":
+            layout = self.std.record_layouts.get(record)
+            if layout:
+                seg_len = self.std.segment_fill(layout)
+        segs = self.codec.stream_segments(self.node, opcode, arg, payload,
+                                          seg_len=seg_len)
         if self.fault == "drop_segment" and len(segs) > 2 and self._transfers % 3 == 0:
             segs = segs[:1] + segs[2:]
         if self.fault == "unordered" and len(segs) > 2:
@@ -205,8 +230,10 @@ class ReferenceNode:
             return
         while not self._stop.wait(self.hb_period):
             up = int(time.time() - self._boot)
-            data = struct.pack("<HBBBB", up & 0xFFFF, 0, 0, 0, 2) + b"\x01"
-            data = data[:6]
+            # Uklad wedlug common.yaml/event_payloads.HEARTBEAT: 7 B. Wczesniejsza
+            # wersja tego wezla obcinala ladunek do 6 B, a tester tego nie widzial,
+            # bo sam liczyl pola zamiast bajtow — sedno zgloszenia Z2.
+            data = struct.pack("<HBBBBB", up & 0xFFFF, 0, 0, 0, 2, 0x01)
             if self.fault == "event_len":
                 data = data[:3]
             self._emit_event(0x07, data)
@@ -272,13 +299,16 @@ class ReferenceNode:
             pairs = list(self.sensors)
             if self.fault == "sensor_id":
                 pairs = pairs + [(0xEE, 0)]
-            return self._stream(op, arg, b"".join(bytes([i, s]) for i, s in pairs))
+            return self._stream(op, arg,
+                                b"".join(bytes([i, s]) for i, s in pairs),
+                                record="sensor_entry")
 
         if name == "LIST_CHANNELS":
             chans = list(self.channels)
             if self.fault == "channel_id":
                 chans = chans + [0xF9]
-            return self._stream(op, arg, b"".join(bytes([c, 1]) for c in chans))
+            return self._stream(op, arg, b"".join(bytes([c, 1]) for c in chans),
+                                record="channel_entry")
 
         if name == "LIST_PARAMS":
             out = bytearray()
@@ -288,7 +318,7 @@ class ReferenceNode:
                     t = "u8"
                 out += bytes([pid, {"u8": 0, "u16": 1, "u32": 2,
                                     "i16": 3, "i32": 4, "f32": 5}[t], flags])
-            return self._stream(op, arg, bytes(out))
+            return self._stream(op, arg, bytes(out), record="param_entry")
 
         if name == "READ_PARAM":
             entry = self.params.get(arg)
@@ -307,8 +337,18 @@ class ReferenceNode:
         if name == "READ_AVG":
             if arg not in self.channels:
                 return self._respond(op, arg, 0x02)
+            value = self._last_value[arg]
+            flags = 0x01 | (1 << 1)          # VALID, jedno zrodlo
+            if self.fault == "read_avg_tlm":
+                # Usterka historyczna obu wezlow: odsylany caly osmiobajtowy
+                # ladunek telemetrii, obcinany po drodze do 7 B.
+                return self._respond(op, arg, 0x00,
+                                     self.p.telemetry_pack(0, value, n_sensors=1)[:7])
+            if self.fault == "read_avg_shift":
+                return self._respond(op, arg, 0x00,
+                                     struct.pack("<iB", value, flags))
             return self._respond(op, arg, 0x00,
-                                 struct.pack("<i", self._last_value[arg]))
+                                 struct.pack("<Bi", flags, value))
 
         if name == "READ_SENSOR":
             return self._read_sensor(op, arg)
@@ -382,11 +422,15 @@ class ReferenceNode:
         if status == 1:
             return self._respond(op, arg, 0x04)
         qtys = list(self.sensor_qty.get(arg, []))
+        if not qtys:
+            # Obecny, lecz bez odczytow — ERR_NOT_READY zgodnie ze standardem.
+            return self._respond(op, arg,
+                                 0x05 if self.fault == "not_ready_code" else 0x08)
         if self.fault == "sensor_qty":
             qtys = qtys + [0xF5]
         out = b"".join(bytes([q]) + struct.pack("<i", 2000 + q) + b"\x00"
                        for q in qtys)
-        return self._stream(op, arg, out)
+        return self._stream(op, arg, out, record="sensor_reading")
 
     # ------------------------------------------------------------ ladunki --
     def _info(self) -> bytes:

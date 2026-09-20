@@ -63,6 +63,7 @@ nav:
       - Rejestr: adr/README.md
       - 0001 — CAPABILITIES a implementacja: adr/0001-capabilities-odpowiada-implementacji.md
       - 0002 — Wspólne źródła bootloadera: adr/0002-wspolne-zrodla-bootloadera.md
+      - 0003 — Układy ładunków jako dane: adr/0003-uklady-ladunkow.md
 
 markdown_extensions:
   - admonition

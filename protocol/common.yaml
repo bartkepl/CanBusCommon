@@ -77,14 +77,22 @@ universal_opcodes:
   - { name: GET_INFO,         value: 0x01, arg: none,    response: STREAM,
       desc: "Ramka identyfikacyjna (jak HART cmd 0). Uklad: info_layout. 28 B." }
   - { name: READ_AVG,         value: 0x02, arg: quantity, response: RESPONSE,
-      desc: "Odczyt biezacej wartosci kanalu (ARG = id wielkosci z rejestru)." }
+      layout: read_avg_layout,
+      desc: "Odczyt biezacej wartosci kanalu (ARG = id wielkosci z rejestru).
+             Uklad odpowiedzi: read_avg_layout (5 B po bajcie statusu)." }
   - { name: READ_SENSOR,      value: 0x03, arg: sensor,  response: STREAM,
-      desc: "Wszystkie wielkosci czujnika. Segmenty po 6 B: [qty u8, value i32 LE, reading_status u8]." }
+      record: sensor_reading,
+      desc: "Wszystkie wielkosci czujnika. Uklad rekordu:
+             record_layouts.sensor_reading. Czujnik OBECNY, ktory nie ma w tej
+             chwili zadnego odczytu, odpowiada ERR_NOT_READY zamiast strumienia
+             — dotyczy to takze czujnika, ktory z zalozenia nie raportuje
+             wielkosci (puste 'provides' w rejestrze), np. ekspandera wejsc." }
   - { name: READ_PARAM,       value: 0x04, arg: param,   response: RESPONSE,
       desc: "Odczyt parametru (ARG = id parametru)." }
   - { name: WRITE_PARAM,      value: 0x05, arg: param,   response: RESPONSE,
       desc: "Zapis parametru (ARG = id, dane = wartosc). Odrzucany gdy CAL_LOCK=1 dla parametrow kalibracyjnych." }
   - { name: LIST_SENSORS,     value: 0x06, arg: none,    response: STREAM,
+      record: sensor_entry,
       desc: "Pary (id_czujnika, status). Status: 0=obecny, 1=nieobecny, 2=awaria, 3=wylaczony." }
   - { name: SAVE_CONFIG,      value: 0x07, arg: none,    response: RESPONSE,
       desc: "Zapis konfiguracji do pamieci nieulotnej." }
@@ -121,12 +129,13 @@ universal_opcodes:
       desc: "Bitmapa CAPABILITIES (u32 LE) - ktore grupy funkcji wezel obsluguje.
              Pozwala hostowi generycznemu skonfigurowac sie bez wiedzy o typie." }
   - { name: LIST_PARAMS,      value: 0x13, arg: none,    response: STREAM,
-      desc: "Enumeracja parametrow. Segmenty po 3 B: [id u8, typ u8, flagi u8]
-             (flagi: bit0 access rw, bit1 storage nv, bit2 kalibracyjny).
+      record: param_entry,
+      desc: "Enumeracja parametrow. Uklad rekordu: record_layouts.param_entry.
              Bez nazw i opisow - te host bierze z rejestru po DEVICE_TYPE." }
   - { name: LIST_CHANNELS,    value: 0x14, arg: none,    response: STREAM,
-      desc: "Enumeracja nadawanych kanalow telemetrii. Segmenty po 2 B:
-             [quantity_id u8, flagi u8] (bit0 = aktywny)." }
+      record: channel_entry,
+      desc: "Enumeracja nadawanych kanalow telemetrii.
+             Uklad rekordu: record_layouts.channel_entry." }
   - { name: SET_TIME_SYNC,    value: 0x15, arg: none,    response: none,
       desc: "BROADCAST (NODE=0xFF) z hosta: wspolna os czasu dla calej magistrali.
              Dane: unix u32 LE + ms u16 LE. Wezel ustawia RTC bez odpowiedzi
@@ -230,10 +239,9 @@ event_sources:
 
 universal_events:
   - { name: BOOT,           value: 0x01,
-      desc: "Start wezla. Dane: [reset_cause u8, fw_ver u8, ost_usterka u8,
-             licznik_usterek u8, licznik_bootow u8, maska_POST u8].
-             reset_cause: bit0 LPWR, bit1 WWDG, bit2 IWDG, bit3 SOFT,
-             bit4 BOR/POR, bit5 PIN(NRST), bit6 OBL." }
+      desc: "Start wezla. Uklad ladunku: event_payloads.BOOT (6 B).
+             UWAGA: bajt 1 niesie WERSJE PROTOKOLU, nie wersje firmware —
+             wczesniejszy opis podawal tu blednie 'fw_ver'." }
   - { name: SENSOR_ALERT,   value: 0x03,
       desc: "Czujnik zglosil alarm progowy swoja linia ALERT. OBJ = id czujnika.
              Uogolnienie dawnego STS31_ALERT - ta sama wartosc, szersze znaczenie." }
@@ -241,27 +249,94 @@ universal_events:
   - { name: SENSOR_BACK,    value: 0x05, desc: "Czujnik wrocil do sprawnosci." }
   - { name: BUS_RECOVERED,  value: 0x06, desc: "Wyjscie z bus-off CAN lub odzysk I2C." }
   - { name: HEARTBEAT,      value: 0x07,
-      desc: "Cykliczna diagnostyka (okres: parametr HEARTBEAT_PERIOD). Dane:
-             [uptime_s u16, busoff u8, i2c_err u8, can_drop u8, czujniki u8,
-             flagi u8]. Flagi: bit0 LSE, bit1 VDD_LOW, bit2 STACK_LOW,
-             bit3 RESET_LOOP, bit4 SELFTEST." }
+      desc: "Cykliczna diagnostyka (okres: parametr HEARTBEAT_PERIOD).
+             Uklad ladunku: event_payloads.HEARTBEAT (7 B)." }
   - { name: SENSOR_IRQ,     value: 0x08,
-      desc: "Przerwanie z ekspandera wejsc. Dane: bitmapa aktywnych linii." }
+      desc: "Przerwanie z ekspandera wejsc.
+             Uklad ladunku: event_payloads.SENSOR_IRQ (1 B)." }
   - { name: CRITICAL_ALARM, value: 0x09,
-      desc: "Blad krytyczny - narastajace zbocze ERR.CRITICAL. Dane: [SYS u8, ERR u8]." }
+      desc: "Blad krytyczny - narastajace zbocze ERR.CRITICAL.
+             Uklad ladunku: event_payloads.CRITICAL_ALARM (2 B)." }
   - { name: SENSOR_RANGE,   value: 0x0C,
       capability: RANGE_LIMITS,
-      desc: "Zmiana statusu zakresu odczytu (zbocze). OBJ = id czujnika. Dane:
-             [qty u8, reading_status u8, value i32 LE]." }
+      desc: "Zmiana statusu zakresu odczytu (zbocze). OBJ = id czujnika.
+             Uklad ladunku: event_payloads.SENSOR_RANGE (6 B)." }
   - { name: ADDR_CONFLICT,  value: 0x0D,
       capability: ADDR_CONFLICT_DETECT,
-      desc: "Wykryto inny wezel o tym samym adresie. Zrodlo SYSTEM. Dane:
-             [node u8]. Wezel WSTRZYMUJE telemetrie, ale nadal odpowiada na
-             REQUEST, zeby dalo sie go przeadresowac. Adresu NIE zmienia sam." }
+      desc: "Wykryto inny wezel o tym samym adresie. Zrodlo SYSTEM.
+             Uklad ladunku: event_payloads.ADDR_CONFLICT (1 B). Wezel WSTRZYMUJE
+             telemetrie, ale nadal odpowiada na REQUEST, zeby dalo sie go
+             przeadresowac. Adresu NIE zmienia sam." }
   - { name: CONFIG_CHANGED, value: 0x0E,
-      desc: "Zapisano parametr. Dane: [param_id u8, zrodlo u8]
-             (zrodlo: 0=CAN, 1=menu lokalne, 2=automatyka). Pozwala drugiemu
-             hostowi zauwazyc zmiane dokonana nie przez niego." }
+      desc: "Zapisano parametr. Uklad ladunku: event_payloads.CONFIG_CHANGED
+             (2 B). Pozwala drugiemu hostowi zauwazyc zmiane dokonana nie przez
+             niego." }
+
+# =============================================================================
+#  UKLADY LADUNKOW ZDARZEN — ZAMROZONE
+# =============================================================================
+#  Do wersji 2026-09-20 uklady te istnialy WYLACZNIE jako proza w polu 'desc'
+#  kazdego zdarzenia. Kazdy odbiorca musial je parsowac z tekstu i kazdy mogl
+#  policzyc inaczej: tester zgodnosci policzyl szesc pol HEARTBEAT jako szesc
+#  bajtow, pomijajac szerokosc uptime_s, i zglosil naruszenie na wezle, ktory
+#  mial racje. Uklady sa tu podane jako dane maszynowe, tak jak status_layout,
+#  counters_layout i info_layout — generator i tester wyprowadzaja je stad,
+#  zamiast kazdy z osobna zgadywac z opisu.
+#
+#  Zdarzenie NIEOBECNE w tej mapie nie niesie ladunku opisanego przez standard.
+#  Nie znaczy to "dowolna dlugosc" — znaczy "standard nie rozstrzyga", wiec
+#  odbiorca nie ma podstaw do orzekania o niezgodnosci.
+#
+#  Wszystkie dlugosci potwierdzone w firmware obu wezlow 2026-09-20.
+# =============================================================================
+event_payloads:
+
+  BOOT:
+    - { name: RESET_CAUSE,   offset: 0, ctype: u8,
+        desc: "Bitmapa RCC_CSR: bit0 LPWR, bit1 WWDG, bit2 IWDG, bit3 SOFT,
+               bit4 BOR/POR, bit5 PIN(NRST), bit6 OBL" }
+    # UWAGA: do 2026-09-20 opis podawal tu 'fw_ver'. Oba wezly wysylaja
+    # w tym bajcie MPC_PROTO_VERSION i tak jest od poczatku — opis byl bledny,
+    # nie firmware. Nazwa doprowadzona do zgodnosci z magistrala, bo pole jest
+    # juz w sluzbie w module zalanym.
+    - { name: PROTO_VERSION, offset: 1, ctype: u8,
+        desc: "Wersja ukladu identyfikatora, ta sama co w GET_INFO offset 0" }
+    - { name: LAST_FAULT,    offset: 2, ctype: u8, desc: "Rodzaj ostatniej usterki CPU" }
+    - { name: FAULT_COUNT,   offset: 3, ctype: u8, desc: "Licznik resetow od usterek" }
+    - { name: BOOT_COUNT,    offset: 4, ctype: u8, desc: "Licznik startow, mlodszy bajt" }
+    - { name: POST_MASK,     offset: 5, ctype: u8, desc: "Maska usterek autotestu startowego (0 = OK)" }
+
+  HEARTBEAT:
+    - { name: UPTIME_S,  offset: 0, ctype: u16 }
+    - { name: BUSOFF,    offset: 2, ctype: u8 }
+    - { name: I2C_ERR,   offset: 3, ctype: u8 }
+    - { name: CAN_DROP,  offset: 4, ctype: u8 }
+    - { name: SENSORS,   offset: 5, ctype: u8, desc: "Liczba czujnikow dostarczajacych dane" }
+    - { name: FLAGS,     offset: 6, ctype: u8,
+        desc: "bit0 LSE, bit1 VDD_LOW, bit2 STACK_LOW, bit3 RESET_LOOP, bit4 SELFTEST" }
+
+  SENSOR_IRQ:
+    - { name: LINES, offset: 0, ctype: u8, desc: "Bitmapa aktywnych linii ekspandera" }
+
+  CRITICAL_ALARM:
+    - { name: SYS, offset: 0, ctype: u8 }
+    - { name: ERR, offset: 1, ctype: u8 }
+
+  SENSOR_RANGE:
+    - { name: QTY,            offset: 0, ctype: u8 }
+    - { name: READING_STATUS, offset: 1, ctype: u8 }
+    - { name: VALUE,          offset: 2, ctype: i32 }
+
+  ADDR_CONFLICT:
+    - { name: NODE, offset: 0, ctype: u8, desc: "Adres, pod ktorym wykryto drugi wezel" }
+
+  CONFIG_CHANGED:
+    - { name: PARAM_ID, offset: 0, ctype: u8 }
+    - { name: SOURCE,   offset: 1, ctype: u8, desc: "0 = CAN, 1 = menu lokalne, 2 = automatyka" }
+
+# Zdarzenia bez ladunku. Wymienione jawnie, zeby odroznic "standard mowi: brak
+# danych" od "standard nie rozstrzyga".
+events_without_payload: [SENSOR_ALERT, SENSOR_FAULT, SENSOR_BACK, BUS_RECOVERED]
 
 # -----------------------------------------------------------------------------
 # NUMERY ZDARZEN WYCOFANE — NIGDY nie uzywac ponownie.
@@ -314,11 +389,103 @@ telemetry_source_count:
   mask: 0x0F
 
 # =============================================================================
+#  ODPOWIEDZ JEDNORAMKOWA — OGRANICZENIE DLUGOSCI
+# =============================================================================
+#  Bajt zerowy ramki RESPONSE zajmuje kod statusu, wiec na dane zostaje 7 B.
+#  Zapisane jawnie, bo brak tego ograniczenia w specyfikacji doprowadzil do
+#  cichego obciecia: firmware przekazywalo 8 B ladunku telemetrii do funkcji
+#  wysylajacej, ktora skracala go do 7 — ostatnie pole przepadalo bez zadnego
+#  sygnalu. Uklad odpowiedzi dluzszy niz 7 B nalezy podzielic na STREAM.
+response_max_data: 7
+
+# =============================================================================
+#  ODPOWIEDZ READ_AVG — ZAMROZONY UKLAD
+# =============================================================================
+#  Do 2026-09-20 standard nie okreslal ukladu tej odpowiedzi wcale. Oba wezly
+#  odsylaly caly osmiobajtowy ladunek telemetrii, obcinany po drodze do 7 B,
+#  a host czytajacy wartosc od offsetu 0 dostawal ja przesunieta o dwa bajty.
+#  Rozbieznosc przetrwala, bo zaden host w ekosystemie tej wartosci nie
+#  dekodowal — czekala na pierwszego, ktory by odpowiedzi zaufal.
+#
+#  Uklad przyjety swiadomie jako PODZBIOR ladunku telemetrii (docs/adr/0003):
+#    * 'flags' zostaje  — to samo slownictwo co w telemetrii (VALID, liczba
+#      zrodel w fuzji, CLAMPED, RANGE_WARN, RANGE_ERR_DROPPED), wiec host
+#      uzywa jednego dekodera flag dla obu drog do tej samej wielkosci;
+#    * 'seq' ODPADA     — licznik sekwencji sluzy wykrywaniu zgubionych ramek
+#      ROZGLASZANYCH. W odpowiedzi na zadanie nie ma czego zgubic, a host
+#      sledzacy go widzialby luki rosnace miedzy odpytaniami i bralby je za blad;
+#    * 'qual' ODPADA    — pole opisane jako nieuzywane (0). Jego zachowanie
+#      wypelnialoby ramke dokladnie co do bajtu, nie zostawiajac zapasu.
+#
+#  5 B miesci sie w 7 B z zapasem, wiec ciche obciecie nie moze sie powtorzyc.
+read_avg_layout:
+  - { name: FLAGS, offset: 0, ctype: u8,
+      desc: "Te same znaczenia co telemetry_flags" }
+  - { name: VALUE, offset: 1, ctype: i32,
+      desc: "Wartosc skalowana wg quantity, jak w telemetrii" }
+
+# =============================================================================
+#  UKLADY REKORDOW W TRANSFERACH SEGMENTOWANYCH
+# =============================================================================
+#  Ta sama klasa luki co przy zdarzeniach: rozmiary rekordow zyly wylacznie
+#  w prozie opisow, a odbiorcy powtarzali je u siebie jako stale. Podane tutaj
+#  jako dane maszynowe — z nich wynika zarowno rozmiar rekordu, jak i to, ile
+#  rekordow miesci sie w segmencie.
+record_layouts:
+
+  sensor_entry:      # LIST_SENSORS
+    - { name: SENSOR, offset: 0, ctype: u8 }
+    - { name: STATUS, offset: 1, ctype: u8, desc: "sensor_status_codes" }
+
+  channel_entry:     # LIST_CHANNELS
+    - { name: QUANTITY, offset: 0, ctype: u8 }
+    - { name: FLAGS,    offset: 1, ctype: u8, desc: "bit0 = kanal aktywny" }
+
+  param_entry:       # LIST_PARAMS
+    - { name: ID,    offset: 0, ctype: u8 }
+    - { name: TYPE,  offset: 1, ctype: u8, desc: "param_type_codes" }
+    - { name: FLAGS, offset: 2, ctype: u8,
+        desc: "bit0 zapis dozwolony, bit1 pamiec nieulotna, bit2 kalibracyjny" }
+
+  sensor_reading:    # READ_SENSOR
+    - { name: QTY,            offset: 0, ctype: u8 }
+    - { name: VALUE,          offset: 1, ctype: i32 }
+    - { name: READING_STATUS, offset: 5, ctype: u8, desc: "reading_status_codes" }
+
+# =============================================================================
+#  KODOWANIE BAJTU TYPU PARAMETRU (pole TYPE w param_entry)
+# =============================================================================
+#  Jedzie na magistrali, a do 2026-09-20 istnialo wylacznie jako kolejnosc
+#  listy literalow w protocol/generate.py. Przestawienie ich tam zmienialoby
+#  znaczenie bajtu juz wyslanego przez modul zalany. Kolejnosc jest zamrozona.
+param_type_codes:
+  - { name: u8,  value: 0 }
+  - { name: u16, value: 1 }
+  - { name: u32, value: 2 }
+  - { name: i16, value: 3 }
+  - { name: i32, value: 4 }
+  - { name: f32, value: 5 }
+
+# =============================================================================
 #  STREAM — transfery segmentowane
 # =============================================================================
+#  Segment niesie najwyzej 7 B ladunku (bajt zerowy to naglowek segmentu).
+#
+#  WYPELNIENIE SEGMENTU POSREDNIEGO. Nadawca NIE musi wypelniac segmentu do
+#  siedmiu bajtow. Gdy transfer sklada sie z rekordow o stalym rozmiarze
+#  (record_layouts), wolno — i zaleca sie — konczyc segment na granicy rekordu,
+#  czyli nadawac po floor(7 / rozmiar_rekordu) rekordow w segmencie:
+#    rekord 2 B -> 3 rekordy, 6 B w segmencie
+#    rekord 3 B -> 2 rekordy, 6 B w segmencie
+#    rekord 6 B -> 1 rekord,  6 B w segmencie
+#  Koszt to jeden segment wiecej na kazde szesc bajtow; zysk — zaden rekord nie
+#  jest dzielony miedzy ramki, wiec odbiorca sklada transfer bez pamietania
+#  ogona z poprzedniego segmentu. Transfer bez struktury rekordowej
+#  (GET_INFO, GET_COUNTERS, GET_STATUS_EXT) wypelnia segmenty do 7 B.
 stream_header:
   last_bit: 7      # bit7 = ostatni segment
   index_mask: 0x7F # bity[6:0] = indeks segmentu (0-based)
+  max_payload: 7   # bajtow ladunku w segmencie
 
 # =============================================================================
 #  STATUS PODSYSTEMOW (GET_STATUS) — ZAMROZONY uklad 7 B
