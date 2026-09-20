@@ -10,7 +10,7 @@ firmware 3.2 build 10 (81 PASS, 3 FAIL, 2 WARN) oraz 3.3 build 11 na poziomie
 `MPSWP/releases/raport-app-v3.2-build10/`.
 
 !!! success "Stan: rozstrzygnięte po stronie warstwy wspólnej i testera"
-    Wszystkie cztery pozycje domknięte 2026-09-20 —
+    Wszystkie pozycje domknięte 2026-09-20 —
     [ADR 0003](adr/0003-uklady-ladunkow.md). `base_hash` warstwy wspólnej
     zmienia się z `10363e131dd3a0b0` na `6be300217e79206b`.
 
@@ -20,6 +20,7 @@ firmware 3.2 build 10 (81 PASS, 3 FAIL, 2 WARN) oraz 3.3 build 11 na poziomie
     | Z2 | `event_payloads` — układy siedmiu zdarzeń jako dane; `events_without_payload` dla czterech pozostałych |
     | Z3 | `ERR_NOT_READY` dopisane jako poprawna odpowiedź `READ_SENSOR`; `SEN-005` ją przyjmuje |
     | Z4 | Kończenie segmentu na granicy rekordu udokumentowane; `STR-008` raportuje to jako informację |
+    | Z5 | `TLM-005` znosi nieciągłość licznika następującą po zdarzeniu `BOOT` — usterka samego testera, bez zmian w standardzie |
 
     Pozostaje **regeneracja `protocol_gen` i poprawki firmware w obu
     repozytoriach węzłów** — poza zakresem tej zmiany.

@@ -643,8 +643,13 @@ _TLM = [
        "Licznik prowadzony osobno dla każdego kanału pozwala wykryć zgubione "
        "ramki. Przeskok albo cofnięcie oznacza, że licznik jest indeksowany "
        "identyfikatorem wielkości zamiast pozycją kanału — wtedy zapis wychodzi "
-       "poza tablicę.",
-       "Kolejne ramki kanału mają licznik rosnący o 1 modulo 256."),
+       "poza tablicę. Wyjątkiem jest **restart węzła**: zeruje on licznik na "
+       "każdym kanale naraz i jest zachowaniem poprawnym. Kontrola pomija "
+       "nieciągłości następujące po zdarzeniu `BOOT` — bez tego każde badanie "
+       "na poziomie „pełny”, gdzie tester sam wysyła `RESET`, kończyło się "
+       "własnym fałszywym zgłoszeniem.",
+       "Kolejne ramki kanału mają licznik rosnący o 1 modulo 256, poza "
+       "zerowaniem następującym po restarcie węzła."),
     _c("TLM-006", "Flagi zakresu wymagają capability RANGE_LIMITS", Level.PASSIVE,
        ["common.yaml: telemetry_flags", "common.yaml: capabilities/RANGE_LIMITS"],
        "Jak SEN-010, po stronie telemetrii.",

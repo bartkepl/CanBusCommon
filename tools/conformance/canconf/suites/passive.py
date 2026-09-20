@@ -146,7 +146,14 @@ def _telemetry(ctx: Context):
             f"0x{ch:02X}={dlc} B" for ch, (_n, dlc) in short.items()) or "8 B")
 
     # --- TLM-005: ciaglosc licznika sekwencji -------------------------------
-    breaks = []
+    # Restart wezla zeruje licznik na KAZDYM kanale — to zachowanie poprawne,
+    # a nie zgubiona ramka. Tester pracujacy na poziomie 'full' sam wysyla
+    # RESET, wiec bez tego wyjatku kazde takie badanie konczylo sie wlasnym
+    # falszywym zgloszeniem, kierujacym przy okazji diagnoze na nieistniejaca
+    # usterke indeksowania (zgloszenie Z5). Rozstrzyga zdarzenie BOOT w oknie
+    # miedzy dwiema ramkami kanalu.
+    boots = [e.t_ms for e in ctx.s.events_of(EVENT_BOOT)]
+    breaks, after_boot = [], []
     checked = 0
     for ch, items in sorted(by_ch.items()):
         if len(items) < 3:
@@ -154,24 +161,40 @@ def _telemetry(ctx: Context):
         checked += 1
         for a, b in zip(items, items[1:]):
             want = (a.seq + 1) & 0xFF
-            if b.seq != want:
-                breaks.append(f"0x{ch:02X}: {a.seq} -> {b.seq} "
-                              f"(oczekiwano {want}) w chwili {b.t_ms / 1000:.1f} s")
+            if b.seq == want:
+                continue
+            rebooted = any(a.t_ms < t <= b.t_ms for t in boots)
+            entry = (f"0x{ch:02X}: {a.seq} -> {b.seq} "
+                     f"(oczekiwano {want}) w chwili {b.t_ms / 1000:.1f} s")
+            (after_boot if rebooted else breaks).append(entry)
+
+    excused = ""
+    if after_boot:
+        excused = (f" Pominieto {len(after_boot)} nieciaglosci nastepujacych po "
+                   f"zdarzeniu BOOT — restart wezla zeruje licznik na kazdym "
+                   f"kanale i jest to zachowanie poprawne: "
+                   + "; ".join(after_boot[:4])
+                   + (f" (i {len(after_boot) - 4} dalszych)"
+                      if len(after_boot) > 4 else ""))
+
     if not checked:
         yield ctx.skip("TLM-005", "zaden kanal nie dostarczyl trzech ramek — "
                                   "za malo, by ocenic ciaglosc licznika")
     else:
         yield ctx.verdict(
             "TLM-005", not breaks,
-            ok_detail=f"licznik ciagly na {checked} kanalach",
+            ok_detail=f"licznik ciagly na {checked} kanalach." + excused,
             fail_detail="; ".join(breaks[:8])
                         + (f" (i {len(breaks) - 8} dalszych)" if len(breaks) > 8
                            else "")
-                        + ". Przeskok albo cofniecie wskazuje na licznik "
-                          "indeksowany identyfikatorem wielkosci zamiast "
-                          "pozycja kanalu — wtedy zapis wychodzi poza tablice",
-            expected="kolejne wartosci rosnace o 1 modulo 256",
-            observed=f"{len(breaks)} nieciaglosci")
+                        + ". Przeskok albo cofniecie NIEPOPRZEDZONE restartem "
+                          "wskazuje na licznik indeksowany identyfikatorem "
+                          "wielkosci zamiast pozycja kanalu — wtedy zapis "
+                          "wychodzi poza tablice." + excused,
+            expected="kolejne wartosci rosnace o 1 modulo 256, poza zerowaniem "
+                     "po restarcie wezla",
+            observed=f"{len(breaks)} nieciaglosci niewyjasnionych"
+                     + (f", {len(after_boot)} po restarcie" if after_boot else ""))
 
     # --- TLM-006: flagi zakresu a capability --------------------------------
     range_flagged = [t for items in by_ch.values() for t in items

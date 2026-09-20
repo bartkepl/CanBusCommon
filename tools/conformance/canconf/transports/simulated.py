@@ -393,6 +393,10 @@ class ReferenceNode:
         if name == "RESET":
             time.sleep(0.05)
             self._boot = time.time()
+            # Restart zeruje licznik sekwencji na KAZDYM kanale — tak robi
+            # prawdziwy firmware i tak ma byc. Kontrola TLM-005 znosi te
+            # nieciaglosc, bo poprzedza ja zdarzenie BOOT (zgloszenie Z5).
+            self._seq = {ch: 0 for ch in self.channels}
             self._emit_event(0x01, bytes([0x08, 0x31, 0, 0, 2, 0]))
 
     def _write_param(self, op: int, arg: int, data: bytes) -> None:
