@@ -58,6 +58,7 @@ nav:
       - Kontrakt bootloadera: bootloader.md
       - Aktualizacja modułu zalanego: UPDATE_SEALED.md
   - Integracja nowego węzła: integracja.md
+  - Zgłoszenia z badania zgodności: zgloszenia-zgodnosci.md
   - Decyzje architektoniczne:
       - Rejestr: adr/README.md
       - 0001 — CAPABILITIES a implementacja: adr/0001-capabilities-odpowiada-implementacji.md

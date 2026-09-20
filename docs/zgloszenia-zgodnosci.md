@@ -1,0 +1,171 @@
+# Zgłoszenia z badania zgodności — standard i tester
+
+Pozycje do rozstrzygnięcia **po stronie warstwy wspólnej i testera**,
+wyodrębnione z badania węzła MPSWP. Poprawki po stronie firmware węzłów są
+prowadzone osobno i wymienione na końcu wyłącznie jako zależność.
+
+**Źródło:** `canconf` 1.0.0, egzemplarz MPSWP #1, firmware 3.2 build 10,
+2026-09-20. Wynik: 81 PASS, 3 FAIL, 2 WARN. Raport:
+`MPSWP/releases/raport-app-v3.2-build10/`.
+
+Każde ustalenie zostało sprawdzone w kodzie firmware przed zakwalifikowaniem.
+W trzech z czterech przypadków **implementacja jest poprawna, a braki leżą
+w opisie standardu** — tester zgłasza naruszenie, bo standard nie rozstrzyga.
+
+---
+
+## Z1 — `common.yaml` nie określa układu odpowiedzi `READ_AVG`
+
+**Kontrola:** `CHN-005` (WARN) · **Rodzaj:** luka w standardzie
+**Blokuje:** poprawkę firmware w obu węzłach
+
+### Obserwacja
+
+| Kanał | `READ_AVG` | Telemetria |
+|---|---|---|
+| `0x01` TEMP | 165 089 024 | 2520 |
+| `0x02` HUM | 323 159 808 | 4892 |
+| `0x03` PRESS | −1 960 442 624 | 101 161 |
+
+Różnica to przesunięcie o dwa bajty: `0x09D80000` wobec `0x000009D8`.
+
+### Ustalenie
+
+Firmware odsyła **cały ośmiobajtowy ładunek telemetrii** (`seq`, `flags`,
+`value` pod offsetem 2, `qual`), a odbiorca czyta wartość od offsetu 0.
+
+```c
+case MPC_REQ_READ_AVG: {
+    uint8_t d[8];
+    fill_channel_telemetry(d, arg, 0);
+    send_response(op, arg, MPC_OK, d, 8);   /* send_response obcina do 7 B */
+```
+
+Dochodzi ciche obcięcie: `send_response()` ogranicza ładunek do 7 B, bo bajt
+zerowy zajmuje kod statusu. Przekazywane jest 8 B, wysyłane 7 — pole `qual`
+przepada bez sygnału.
+
+Opis w `common.yaml` podaje wyłącznie znaczenie argumentu:
+
+```yaml
+- { name: READ_AVG, value: 0x02, arg: quantity, response: RESPONSE,
+    desc: "Odczyt biezacej wartosci kanalu (ARG = id wielkosci z rejestru)." }
+```
+
+Rozbieżność przetrwała, ponieważ **żaden host w ekosystemie nie dekoduje tej
+wartości**: procedura odbiorcza sprawdza sam kod statusu, a rejestrator
+korzysta z telemetrii rozgłaszanej. Usterka czekała na pierwszego hosta, który
+by odpowiedzi zaufał.
+
+### Do rozstrzygnięcia
+
+| Wariant | Zawartość | Uwagi |
+|---|---|---|
+| A | `value i32` + `reading_status u8` | 5 B, mieści się bez obcięcia; traci liczbę źródeł |
+| B | ładunek telemetryczny bez `qual` | 6 B; zachowuje `seq` i `flags`, czyli liczbę źródeł w fuzji |
+
+Wariant B zachowuje ciągłość z obecnym zachowaniem firmware i pozwala hostowi
+odróżnić wartość z fuzji siedmiu czujników od pojedynczego odczytu. Wariant A
+jest oszczędniejszy i usuwa źródło obcięcia u podstaw.
+
+Po rozstrzygnięciu: dopisać układ jako **pole strukturalne**, nie prozę,
+i zgłosić decyzję do planów obu węzłów.
+
+---
+
+## Z2 — układy ładunków zdarzeń istnieją tylko jako proza
+
+**Kontrola:** `EVT-004` (FAIL) · **Rodzaj:** luka w standardzie + usterka testera
+
+### Obserwacja
+
+Tester oczekuje ładunku `HEARTBEAT` o długości 6 B, węzeł wysyła 7 B.
+
+### Ustalenie
+
+**Węzeł ma rację.** Opis w `common.yaml` wymienia `[uptime_s u16, busoff u8,
+i2c_err u8, can_drop u8, czujniki u8, flagi u8]`, co daje 2 + 5 × 1 = **7 B**.
+Firmware wysyła dokładnie tyle. Tester policzył sześć pól jako sześć bajtów,
+pomijając szerokość `uptime_s`.
+
+Przyczyna leży w standardzie, nie w narzędziu: **układy ładunków zdarzeń żyją
+w `common.yaml` jako proza w polu `desc`**, nie jako dane maszynowe. Każdy
+odbiorca musi je parsować z tekstu i każdy może policzyć inaczej.
+
+### Proponowane domknięcie
+
+Nadać zdarzeniom strukturalny opis ładunku, wzorem istniejących `info_layout`,
+`status_layout` i `counters_layout`, i wyprowadzić z niego zarówno generator,
+jak i tester. Dotyczy wszystkich zdarzeń uniwersalnych z ładunkiem: `BOOT`,
+`HEARTBEAT`, `SENSOR_IRQ`, `CRITICAL_ALARM`, `SENSOR_RANGE`, `ADDR_CONFLICT`,
+`CONFIG_CHANGED`.
+
+Ta sama klasa luki dotyczy kodowania bajtu typu parametru w `LIST_PARAMS` —
+odnotowana osobno w [`STATUS.md`](https://github.com/bartkepl/CanBusCommon/blob/main/STATUS.md).
+
+---
+
+## Z3 — `READ_SENSOR` czujnika obecnego, lecz bez danych
+
+**Kontrola:** `SEN-005` (FAIL) · **Rodzaj:** luka w standardzie + usterka testera
+
+### Obserwacja
+
+Czujniki `0x0A` (AS3935) i `0x0B` (PCF8574) odpowiadają
+`RESPONSE status=0x08` (`ERR_NOT_READY`) bez danych, zamiast strumieniem
+rekordów sześciobajtowych.
+
+### Ustalenie
+
+**Zachowanie firmware jest zasadne.** Detektor wyładowań nie ma odczytu do
+czasu wyładowania, a ekspander wejść-wyjść nie mierzy niczego z założenia —
+`registry/sensor_types.yaml` opisuje go wprost jako „nie mierzy, źródło
+przerwań". Kod `ERR_NOT_READY` znaczy dokładnie „dane jeszcze niedostępne".
+
+**Standard nie mówi, co `READ_SENSOR` ma zrobić dla czujnika obecnego, lecz
+bez danych** — i to jest luka. Tester przyjmuje, że odpowiedzią zawsze jest
+strumień.
+
+### Proponowane domknięcie
+
+Dopisać tę ścieżkę do opisu `READ_SENSOR` w `common.yaml` i uzupełnić kontrolę
+`SEN-005` tak, by przyjmowała `ERR_NOT_READY` jako wynik poprawny.
+
+Do rozważenia przy okazji: czy czujnik, który z założenia nie raportuje
+wielkości (`PCF8574`), powinien w ogóle podlegać `READ_SENSOR`, czy wystarczy
+mu obecność w `LIST_SENSORS`.
+
+---
+
+## Z4 — segmenty pośrednie krótsze niż siedem bajtów
+
+**Kontrola:** `STR-008` (WARN) · **Rodzaj:** zachowanie zamierzone, do udokumentowania
+
+### Ustalenie
+
+Segmenty `LIST_PARAMS` niosą po 6 B zamiast 7 B. Jest to rozwiązanie celowe:
+rekord parametru ma 3 B, więc segment mieści dwa komplety, a siedmiobajtowy
+rozcinałby rekord na granicy ramki. Podobnie `READ_SENSOR` z rekordami po 6 B.
+
+Koszt to jeden segment więcej na każde sześć bajtów; zysk — brak rekordów
+dzielonych między ramki, co upraszcza odbiorcę.
+
+### Proponowane domknięcie
+
+Udokumentować jako rozwiązanie zamierzone w opisie transferu segmentowanego,
+a w testerze złagodzić `STR-008` do informacji przy transferach, których
+rekord nie dzieli siedmiu bajtów bez reszty.
+
+---
+
+## Zależność po stronie węzłów
+
+Osobnym torem prowadzone są dwie poprawki firmware, wspólne dla MPSWP i MPCC:
+
+| Kontrola | Zakres |
+|---|---|
+| `CHN-004` | `READ_AVG` nieznanego kanału zwraca `OK` zamiast `ERR_BAD_PARAM` — usterka niezależna od standardu |
+| `CHN-005` | dostosowanie układu odpowiedzi i usunięcie obcięcia — **czeka na rozstrzygnięcie Z1** |
+
+Rozstrzygnięcie Z1 należy zgłosić do planów obu węzłów, ponieważ blokuje
+drugą z tych pozycji.
