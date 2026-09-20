@@ -311,6 +311,28 @@ przepisywanie jej ręcznie.
 - Katalog `__pycache__` nadal śledzony w MPCC (potwierdzone 2026-09-19,
   20 plików) — do wyłączenia w `.gitignore`; drobne, poza zakresem `TODO.md`.
 - Repozytorium prywatne do czasu zakończenia etapu 6.
+- **Luka w standardzie:** `common.yaml` nie określa układu odpowiedzi
+  `READ_AVG`. Firmware odsyła cały ładunek telemetryczny (wartość pod offsetem
+  2), a odbiorca czyta od offsetu 0 — rozbieżność wykryta badaniem `canconf`
+  na MPSWP 3.2 build 10 (kontrola `CHN-005`). Przetrwała, bo żaden host nie
+  dekoduje tej wartości: procedura odbiorcza sprawdza sam status, a rejestrator
+  korzysta z telemetrii rozgłaszanej. Do rozstrzygnięcia: sama wartość `i32`
+  ze statusem odczytu czy ładunek telemetryczny bez `qual`.
+- **Luka w standardzie:** układy ładunków zdarzeń (`universal_events`) istnieją
+  wyłącznie jako proza w polu `desc`, nie jako dane maszynowe. Tester policzył
+  `HEARTBEAT` na 6 B zamiast 7 B, pomijając szerokość `uptime_s` (u16) —
+  kontrola `EVT-004`, gdzie racja jest po stronie firmware. Domknięciem byłby
+  strukturalny opis ładunku, wzorem `info_layout` i `counters_layout`, z którego
+  wyprowadza się i generator, i tester. Ta sama klasa luki co kodowanie bajtu
+  typu parametru w `LIST_PARAMS`.
+- **Luka w standardzie:** opis `READ_SENSOR` nie mówi, jak ma odpowiedzieć
+  czujnik obecny, lecz bez danych. MPSWP zwraca `ERR_NOT_READY` dla AS3935
+  (brak wyładowania) i PCF8574 (ekspander, z założenia nie mierzy); tester
+  traktuje to jako naruszenie (`SEN-005`), choć kod statusu znaczy dokładnie
+  „dane jeszcze niedostępne".
+- Segmenty pośrednie krótsze niż 7 B (`STR-008`) są rozwiązaniem zamierzonym —
+  rekordy `LIST_PARAMS` po 3 B i `READ_SENSOR` po 6 B nie są dzielone między
+  ramki. Do udokumentowania, żeby kolejne badanie nie zgłaszało tego ponownie.
 - **Luka w standardzie:** kodowanie bajtu typu parametru w `LIST_PARAMS`
   (`u8`=0, `u16`=1, `u32`=2, `i16`=3, `i32`=4, `f32`=5) jedzie na magistralę,
   ale istnieje wyłącznie jako kolejność listy w `protocol/generate.py` — nie ma
