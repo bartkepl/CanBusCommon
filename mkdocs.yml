@@ -51,6 +51,9 @@ nav:
       - Generator kodu: generator.md
       - Walidacja: walidacja.md
       - Biblioteka hosta (Python): host-python.md
+  - Zgodność:
+      - Tester zgodności: conformance-tester.md
+      - Manual testów: conformance-tests.md
   - Bootloader:
       - Kontrakt bootloadera: bootloader.md
       - Aktualizacja modułu zalanego: UPDATE_SEALED.md

@@ -27,6 +27,12 @@ urządzeń jako podmoduł `common/`.
     Walidator sprawdza nie tylko pojedyncze urządzenie, lecz także spójność
     znaczeń pomiędzy wszystkimi węzłami.
 
+-   :material-clipboard-check: __Test zgodności węzła__
+
+    [Tester](conformance-tester.md) bada firmware metodą czarnej skrzynki — bez
+    znajomości typu urządzenia, więc obsługuje także węzły, które dopiero
+    powstaną.
+
 </div>
 
 ## Problem, który rozwiązuje
@@ -56,6 +62,7 @@ Repozytorium takie miejsce ustanawia.
 | [`tools/`](walidacja.md) | walidator ekosystemu, testy negatywne, kontrakt kodeka, archiwizacja obrazów |
 | [`bootloader/`](bootloader.md) | wspólne źródła bootloadera CAN/UART |
 | [`host/python/mpcan/`](host-python.md) | biblioteka hosta: ramka, transport, kodek, rozpoznawanie profilu |
+| [`tools/conformance/`](conformance-tester.md) | tester zgodności węzła: 114 kontroli, raport HTML/JSON/Markdown |
 
 ## Miejsce w systemie
 

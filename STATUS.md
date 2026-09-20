@@ -3,7 +3,7 @@
 Dokument roboczy: bieżący etap, przyjęte ustalenia, następne kroki.
 Aktualizowany na koniec każdej sesji roboczej.
 
-**Ostatnia aktualizacja: 2026-09-19**
+**Ostatnia aktualizacja: 2026-09-20**
 
 ## Etapy
 
@@ -205,6 +205,8 @@ upublicznienia — pozostaje w `TODO.md`, do wykonania per repozytorium.
 
 ## Polecenia weryfikacyjne
 
+Specyfikacja — czy opis jest spójny:
+
 ```bash
 python tools/validate_ecosystem.py            # zgodność całej magistrali
 python tools/test_validator.py                # test negatywny walidatora
@@ -212,6 +214,37 @@ python tools/test_host_codec.py               # kontrakt generator ↔ kodek
 python protocol/generate.py <device.yaml>     # generacja
 python protocol/generate.py --check <...>     # CI: aktualność plików
 ```
+
+Węzeł — czy firmware zachowuje się zgodnie z opisem:
+
+```bash
+cd tools/conformance
+python -m canconf run --port COM5 --node 0x01     # badanie węzła
+python -m canconf selftest                        # czy tester wykrywa niezgodność
+python -m canconf catalog --check ../../docs/conformance-tests.md
+```
+
+## Tester zgodności (2026-09-20)
+
+`tools/conformance/` — badanie węzła metodą czarnej skrzynki, bez znajomości
+jego typu. Zakres sprawdzenia wyprowadzany z `common.yaml` i rejestrów
+w czasie działania, więc obsługuje także węzły, które dopiero powstaną;
+raport stempluje `base_hash` warstwy wspólnej.
+
+| Element | Stan |
+|---|---|
+| 114 kontroli w 14 grupach, z identyfikatorami stałymi | gotowe |
+| Cztery poziomy ingerencji; operacje nieodwracalne za osobną zgodą | gotowe |
+| Tory: slcan (dowolny COM), odtwarzanie zapisu, węzeł wzorcowy | gotowe |
+| Raport HTML / JSON / Markdown + zapis ramek | gotowe |
+| CLI z widokiem na żywo i GUI (Tkinter) nad wspólnym jądrem | gotowe |
+| Test własny: 32 wstrzykiwane usterki | 32/32 wykryte **właściwą** kontrolą |
+| Dokumentacja: [`docs/conformance-tester.md`](docs/conformance-tester.md), [manual testów](docs/conformance-tests.md) | gotowe |
+
+Czasy odpowiedzi są **mierzone i raportowane, nie oceniane** — standard nie
+określa dla nich wymagań, a liczba wzięta z sufitu zaczęłaby żyć jako kryterium.
+Raporty JSON z kolejnych przebiegów są materiałem, z którego progi dałoby się
+kiedyś wyprowadzić.
 
 ## Uzgodnienie CAPABILITIES z implementacją
 
@@ -277,6 +310,18 @@ przepisywanie jej ręcznie.
 - Katalog `__pycache__` nadal śledzony w MPCC (potwierdzone 2026-09-19,
   20 plików) — do wyłączenia w `.gitignore`; drobne, poza zakresem `TODO.md`.
 - Repozytorium prywatne do czasu zakończenia etapu 6.
+- **Luka w standardzie:** kodowanie bajtu typu parametru w `LIST_PARAMS`
+  (`u8`=0, `u16`=1, `u32`=2, `i16`=3, `i32`=4, `f32`=5) jedzie na magistralę,
+  ale istnieje wyłącznie jako kolejność listy w `protocol/generate.py` — nie ma
+  go w `common.yaml`. Przestawienie tam literałów zmieniłoby znaczenie bajtu
+  wysłanego przez zalany moduł. Do przeniesienia do `common.yaml`.
+- **Luka w standardzie:** przypisanie bitów `CAPABILITIES` do komend jest tylko
+  w `docs/profile.md`; naturalnym domknięciem byłoby pole `capability:` przy
+  wpisach `universal_opcodes`.
+- Sprostowanie do rozważenia: `docs/komendy.md` podaje dla `GET_TIME`/`SET_TIME`
+  format „7 B BCD”, a `host/python/mpcan/codec.py` opisuje te pola jako binarne
+  („sterownik RTC konwertuje na BCD po swojej stronie”). Tester nie rozstrzyga
+  formatu — sprawdza wyłącznie długość 7 B.
 
 ## Etap 3 — CanSensorHub (wykonane)
 

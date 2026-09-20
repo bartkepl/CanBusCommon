@@ -10,12 +10,29 @@ lub z usterki wykrytej podczas migracji pierwszego węzła
 ([`docs/walidacja.md`](docs/walidacja.md#usterki-wykryte-podczas-migracji)).
 Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
 
+> **Większość tej listy sprawdza się automatycznie.**
+> [`tools/conformance/`](tools/conformance/) zawiera tester badający węzeł metodą
+> czarnej skrzynki — bez znajomości jego typu, więc obsługuje także węzły, które
+> dopiero powstaną. Wykonuje 114 kontroli wyprowadzonych z tych samych wymagań
+> i wystawia raport z werdyktem.
+>
+> ```bash
+> cd tools/conformance && python -m canconf run --port COM5 --node 0x01
+> ```
+>
+> Procedura badania i spis kontroli: [Manual testów](docs/conformance-tests.md).
+> Opis narzędzia: [Tester zgodności](docs/conformance-tester.md).
+>
+> Raport wymienia osobno pozycje, **których metoda czarnej skrzynki nie
+> rozstrzyga** — te pozostają do odhaczenia ręcznie i są niżej oznaczone
+> jako `[przegląd ręczny]`.
+
 ## Warstwa uniwersalna (obowiązkowa bez wyjątku)
 
 - [ ] Węzeł odpowiada na wszystkie komendy uniwersalne, które deklaruje przez
       `CAPABILITIES` — a `CAPABILITIES` zgłasza dokładnie to, co jest
       zaimplementowane, nie więcej.
-- [ ] `GET_INFO` zwraca 28 B, bufor jest **jawnie wyzerowany** przed
+- [ ] *[częściowo przegląd ręczny]* `GET_INFO` zwraca 28 B, bufor jest **jawnie wyzerowany** przed
       wypełnieniem (brak niezainicjowanych bajtów w ramce identyfikacyjnej).
 - [ ] `DEVICE_TYPE`, `PROFILE_VERSION` i `CAPABILITIES` w `GET_INFO` są zgodne
       z wpisem w `protocol/registry/device_types.yaml`.
@@ -34,17 +51,17 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
 
 ## Warstwa transportowa (segmentacja, kolejkowanie)
 
-- [ ] Nadawanie segmentu `STREAM` **czeka na miejsce w kolejce nadawczej**
+- [ ] *[przegląd ręczny]* Nadawanie segmentu `STREAM` **czeka na miejsce w kolejce nadawczej**
       zamiast porzucać ramkę przy pełnym buforze.
-- [ ] `TransmitFifoPriority` (albo odpowiednik sterownika CAN) jest włączone,
+- [ ] *[przegląd ręczny]* `TransmitFifoPriority` (albo odpowiednik sterownika CAN) jest włączone,
       tak by ramki o jednakowym identyfikatorze nadawały się w kolejności
       zgłoszenia, nie według numeru skrzynki.
-- [ ] Asembler transferów segmentowanych po stronie hosta jest odporny na
+- [ ] *[przegląd ręczny]* Asembler transferów segmentowanych po stronie hosta jest odporny na
       odbiór w kolejności innej niż nadana.
-- [ ] Asembler **nigdy** nie skleja transferu niekompletnego w krótszy,
+- [ ] *[przegląd ręczny]* Asembler **nigdy** nie skleja transferu niekompletnego w krótszy,
       pozornie poprawny bufor — brakujący segment kończy się sygnałem błędu,
       nie danymi.
-- [ ] Licznik sekwencji telemetrii jest indeksowany **pozycją kanału** na
+- [ ] *[częściowo przegląd ręczny]* Licznik sekwencji telemetrii jest indeksowany **pozycją kanału** na
       liście nadawanych kanałów, nie identyfikatorem wielkości.
 
 ## Numery i rejestry
@@ -70,7 +87,7 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
 
 ## Wersjonowanie
 
-- [ ] Numer wersji firmware (`FW_MAJOR`/`FW_MINOR`/`BUILD_REVISION`) jest
+- [ ] *[przegląd ręczny]* Numer wersji firmware (`FW_MAJOR`/`FW_MINOR`/`BUILD_REVISION`) jest
       podnoszony przed każdą budową przeznaczoną do wgrania — dwa różne obrazy
       nigdy nie zgłaszają tej samej wersji.
 - [ ] Obraz archiwizowany jest budowany narzędziem, które porównuje postać
@@ -79,6 +96,8 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
 
 ## Weryfikacja końcowa
 
+- [ ] `python -m canconf run --port COM5 --node <adres>` kończy się werdyktem
+      **ZGODNY**, a raport zostaje dołączony do dokumentacji egzemplarza.
 - [ ] `python protocol/generate.py --check protocol/device.yaml` — pliki
       generowane są aktualne względem opisu.
 - [ ] `python tools/test_host_codec.py` przechodzi w całości.

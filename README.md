@@ -115,17 +115,36 @@ w ogóle nie zna.
 
 ## Weryfikacja
 
+Specyfikacja — czy opis jest spójny:
+
 ```bash
 python tools/validate_ecosystem.py    # zgodność przestrzeni nazw i adresów
 python tools/test_validator.py        # czy walidator faktycznie odrzuca błędy
 python tools/test_host_codec.py       # kontrakt generator <-> kodek
 ```
 
-Test negatywny walidatora istnieje, bo **walidator, którego nikt nie widział
-odrzucającego błędną specyfikację, zawsze przepuszcza**. Wprowadza 14 naruszeń
-i sprawdza, że każde zostało wykryte *i z właściwego powodu* — wykrycie „przy
-okazji" innej reguły jest raportowane osobno, bo oznacza potencjalnie martwą
-regułę.
+Węzeł — czy firmware faktycznie zachowuje się tak, jak opisuje standard:
+
+```bash
+cd tools/conformance
+python -m canconf run --port COM5 --node 0x01   # badanie węzła
+python -m canconf gui                           # to samo w oknie
+python -m canconf selftest                      # czy tester wykrywa niezgodność
+```
+
+[Tester zgodności](docs/conformance-tester.md) bada węzeł **metodą czarnej
+skrzynki**: nie zna jego typu, a cały zakres sprawdzenia wyprowadza z warstwy
+uniwersalnej i rejestrów globalnych wczytywanych z YAML-a. Dzięki temu obsługuje
+każdy obecny węzeł magistrali i każdy, który dopiero powstanie — nowy typ
+urządzenia nie wymaga dopisania niczego do narzędzia. Procedura badania i spis
+114 kontroli: [Manual testów](docs/conformance-tests.md).
+
+Test negatywny walidatora istnieje, bo **narzędzie, którego nikt nie widział
+odrzucającego błędne wejście, zawsze przepuszcza**. Walidator dostaje 14 naruszeń
+i musi wykryć każde *z właściwego powodu* — wykrycie „przy okazji" innej reguły
+jest raportowane osobno, bo oznacza potencjalnie martwą regułę. Tester zgodności
+działa tak samo: `canconf selftest` wstrzykuje w węzeł wzorcowy 32 usterki
+i sprawdza, że każdą wykryła **ta kontrola**, która za nią odpowiada.
 
 ## Stan prac
 

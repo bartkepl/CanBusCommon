@@ -1,0 +1,6 @@
+# Wymagane: standard jest wczytywany z YAML-a w czasie dzialania.
+PyYAML>=6.0
+
+# Potrzebne do adaptera slcan i do zapisow w formatach binarnych (.blf, .asc).
+# Bez tego dzialaja: transport sim i odczyt zapisow tekstowych (candump -L).
+python-can>=4.2
