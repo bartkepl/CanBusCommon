@@ -4,8 +4,9 @@ Pozycje do rozstrzygnięcia **po stronie warstwy wspólnej i testera**,
 wyodrębnione z badania węzła MPSWP. Poprawki po stronie firmware węzłów są
 prowadzone osobno i wymienione na końcu wyłącznie jako zależność.
 
-**Źródło:** `canconf` 1.0.0, egzemplarz MPSWP #1, firmware 3.2 build 10,
-2026-09-20. Wynik: 81 PASS, 3 FAIL, 2 WARN. Raport:
+**Źródło:** `canconf` 1.0.0, egzemplarz MPSWP #1, badania 2026-09-20:
+firmware 3.2 build 10 (81 PASS, 3 FAIL, 2 WARN) oraz 3.3 build 11 na poziomie
+`full` (97 PASS, 1 FAIL, 2 WARN). Raport:
 `MPSWP/releases/raport-app-v3.2-build10/`.
 
 !!! success "Stan: rozstrzygnięte po stronie warstwy wspólnej i testera"
@@ -170,6 +171,47 @@ dzielonych między ramki, co upraszcza odbiorcę.
 Udokumentować jako rozwiązanie zamierzone w opisie transferu segmentowanego,
 a w testerze złagodzić `STR-008` do informacji przy transferach, których
 rekord nie dzieli siedmiu bajtów bez reszty.
+
+---
+
+## Z5 — `TLM-005` zgłasza reset zadany przez sam tester
+
+**Kontrola:** `TLM-005` (FAIL) · **Rodzaj:** usterka testera
+**Zgłoszone z:** badanie MPSWP 3.3 build 11, poziom ingerencji `full`
+
+### Obserwacja
+
+Sześć kanałów telemetrii jednocześnie przeskakuje `29 → 0` w chwili 15,3 s.
+Tester orzeka naruszenie i podaje przyczynę: „przeskok albo cofnięcie wskazuje
+na licznik indeksowany identyfikatorem wielkości zamiast pozycją kanału".
+
+### Ustalenie — rozpoznanie jest błędne
+
+Zapis ramek pokazuje, co wydarzyło się wcześniej:
+
+```
+12690.44 ms  TX  0x08010C00 [1] A5    RESET z bajtem zabezpieczajacym 0xA5
+12692.87 ms  RX  0x09010C00 [1] 00    RESPONSE OK
+13197.00 ms  RX  0x01010001 [6] 28 01 00 00 03 00    EVENT BOOT
+15267.04 ms  RX  0x10010100 [8] 00 0F E4 09 ...      telemetria, seq = 0
+```
+
+**Tester sam zresetował węzeł** — na poziomie `full` wykonuje operacje
+nieodwracalne. Węzeł wykonał reset, zgłosił `BOOT` z przyczyną `0x28`
+(bity `SOFT` i `PIN`) i wznowił telemetrię od `seq` = 0. Zachowanie jest
+poprawne; licznik sekwencji **ma** startować od zera po restarcie.
+
+Podana diagnoza jest ponadto niemożliwa: licznik indeksowany identyfikatorem
+wielkości dawałby zapis poza tablicą i nieregularne zachowanie poszczególnych
+kanałów, a nie **równoczesne** wyzerowanie wszystkich sześciu. Synchroniczność
+jest tu dowodem, że przyczyną był restart węzła, a nie indeksowanie.
+
+### Proponowane domknięcie
+
+`TLM-005` powinna znosić nieciągłość licznika następującą po zdarzeniu `BOOT`
+— albo po `RESET`, który tester sam wysłał. Bez tego każde badanie na poziomie
+`full` będzie kończyć się tym samym fałszywym zgłoszeniem, a przy okazji
+kierować diagnozę na nieistniejącą usterkę indeksowania.
 
 ---
 
