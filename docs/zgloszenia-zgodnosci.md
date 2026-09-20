@@ -216,6 +216,61 @@ kierować diagnozę na nieistniejącą usterkę indeksowania.
 
 ---
 
+## Z6 — wartości wyliczeniowe pól nadal jako proza
+
+**Rodzaj:** luka w standardzie · **Zgłoszone z:** implementacja `CONFIG_CHANGED` w obu węzłach
+
+### Obserwacja
+
+ADR 0003 uczynił **offsety i rozmiary** pól daną maszynową. Wartości pól
+wyliczeniowych pozostały jednak prozą:
+
+```yaml
+CONFIG_CHANGED:
+  - { name: PARAM_ID, offset: 0, ctype: u8 }
+  - { name: SOURCE,   offset: 1, ctype: u8, desc: "0 = CAN, 1 = menu lokalne, 2 = automatyka" }
+```
+
+Generator emituje `MPC_EVT_CONFIG_CHANGED_OFF_SOURCE`, ale **nie emituje nazw
+dla 0, 1 i 2**. Firmware obu węzłów musiał nazwać je u siebie
+(`MPC_CFGSRC_CAN`, `MPC_CFGSRC_LOCAL`, `MPC_CFGSRC_AUTO` w `wsc_app.h`) —
+czyli dokładnie powielenie, które ADR 0003 miał wyeliminować, tyle że o jeden
+poziom niżej.
+
+### Zakres
+
+Sprawdzone wystąpienia tej samej postaci:
+
+| Miejsce | Wartości opisane prozą |
+|---|---|
+| `event_payloads.CONFIG_CHANGED.SOURCE` | 0 / 1 / 2 |
+| `event_payloads.BOOT.RESET_CAUSE` | bitmapa siedmiu bitów w `desc` |
+| `event_payloads.HEARTBEAT.FLAGS` | bitmapa pięciu bitów w `desc` |
+| `event_payloads.SENSOR_IRQ.LINES` | bitmapa linii |
+
+Dla porównania `status_sys_flags`, `status_err_flags`, `telemetry_flags`
+i `capabilities` **są** danymi maszynowymi i generator emituje ich nazwy.
+Rozróżnienie przebiega więc nie wzdłuż rodzaju informacji, lecz wzdłuż tego,
+gdzie akurat została zapisana.
+
+### Proponowane domknięcie
+
+Rozszerzyć zasadę ADR 0003 z układu bajtów na **znaczenie ich zawartości**:
+pole wyliczeniowe albo bitmapowe w ładunku dostaje listę wartości jako dane,
+wzorem istniejących sekcji flag, a generator emituje dla nich nazwy.
+
+Do rozważenia, czy wprowadzać to jako ADR 0004, czy jako rozszerzenie 0003 —
+jest to ta sama zasada, tyle że niedociągnięta do końca przy pierwszym podejściu.
+
+### Stan tymczasowy w węzłach
+
+Do czasu domknięcia oba węzły trzymają te trzy nazwy lokalnie, z komentarzem
+wskazującym to zgłoszenie. Zmiana wartości w `common.yaml` bez równoczesnej
+zmiany w obu węzłach rozejdzie się po cichu — czego generator nie wychwyci,
+bo tych stałych nie zna.
+
+---
+
 ## Zależność po stronie węzłów
 
 Osobnym torem prowadzone są dwie poprawki firmware, wspólne dla MPSWP i MPCC:
