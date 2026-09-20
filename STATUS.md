@@ -213,6 +213,65 @@ python protocol/generate.py <device.yaml>     # generacja
 python protocol/generate.py --check <...>     # CI: aktualność plików
 ```
 
+## Uzgodnienie CAPABILITIES z implementacją
+
+Zagadnienie międzyrepozytoryjne, wykryte 2026-09-20 podczas rozpisywania etapu 4.
+Oba istniejące węzły deklarują w `CAPABILITIES` cztery zdolności, których
+firmware nie implementuje:
+
+| Zdolność | Element | MPCC | MPSWP | Podstawa w kodzie obu węzłów |
+|---|---|---|---|---|
+| `SELF_TEST` | komenda `0x21` | deklaruje | deklaruje | `wsc_selftest_post()`, `wsc_selftest_fail()` — są |
+| `STATUS_EXT` | komenda `0x20` | deklaruje | deklaruje | `wsc_safety_boot_count()`, `wsc_safety_last_fault()` — są |
+| `COUNTERS` → `CLEAR_COUNTERS` | komenda `0x22` | deklaruje | deklaruje | liczniki warstwy CAN — są |
+| `ADDR_CONFLICT_DETECT` | zdarzenie `0x0D` + logika startowa | deklaruje | deklaruje | brak — jedyna realnie nowa logika |
+
+MPSWP ma autotest POST i okresowy, lecz **nie komendę** `SELF_TEST`; bit
+zdolności odnosi się do komendy, nie do mechanizmu wewnętrznego. Rozróżnienie
+łatwo przeoczyć.
+
+**Dlaczego to usterka, a nie nieścisłość opisu.** Host generyczny konfiguruje się
+na podstawie bitmapy i wykrywa rozbieżność dopiero przy użyciu komendy,
+otrzymując `ERR_UNKNOWN_CMD`. Deklaracja ponad stan jest zatem gorsza od
+niezgłoszenia zdolności. Tester zgodności bada to kontrolami `CAP-010`
+i `CAP-011`; przy obecnym firmware **oba węzły ich nie przechodzą**.
+
+Odstępstwo nie powoduje dziś awarii, ponieważ żaden host nie rozgałęzia się
+jeszcze na bitmapie: w CanSensorHub metoda `Supports()` jest zdefiniowana, lecz
+nigdzie nie wywoływana, a rejestrator dekoduje ramkę identyfikacyjną bez
+podejmowania decyzji na jej podstawie. Jest to usterka utajona — ujawni ją
+pierwszy host, który zacznie bitmapie ufać, czyli dokładnie ten scenariusz, dla
+którego bitmapa powstała.
+
+**Zakres prac w trzech repozytoriach:**
+
+| Repozytorium | Zakres | Stan |
+|---|---|---|
+| MPCC | dopisać cztery obsługi — [`docs/PLAN_MIGRACJI_PROFIL2.md`](https://github.com/bartkepl/MPCC/blob/main/docs/PLAN_MIGRACJI_PROFIL2.md), pozycje B, D8, D9 | wariant przyjęty |
+| MPSWP | rozstrzygnięcie otwarte: dopisać obsługi albo zdjąć bity | **do decyzji** |
+| CanSensorHub | maska zdolności jest zapisaną na sztywno kopią (`MpswpCapabilities.Mask`), z której korzysta symulator — musi wejść **w tym samym commicie** co zmiana `device.yaml` | wynika z powyższych |
+
+CanSensorLoggerPi nie wymaga zmian.
+
+**Rozstrzygnięcie dla MPSWP.** Trzy z czterech obsług są opakowaniami na funkcje
+już obecne i działające w zalanym module, więc różnica kosztu między wariantami
+sprowadza się do czwartej pozycji i do apetytu na ryzyko: każdy nowy tor kodu
+w module bez dostępu do SWD jest trudniejszy do zdiagnozowania. Koszt wgrania
+jest natomiast identyczny w obu wariantach — jeden cykl przez bootloader CAN
+z procedurą odbiorczą.
+
+Zdjęcie bitu `ADDR_CONFLICT_DETECT` wymagałoby ponadto zmiany w specyfikacji
+wspólnej: `registry/node_addresses.yaml` określa wykrywanie konfliktu adresu jako
+**obowiązkowe** i podaje gotowy mechanizm. Wariant „zdjąć bity” oznacza zatem
+albo udokumentowane odstępstwo, albo złagodzenie tego wymagania w rejestrze.
+
+**Dług konstrukcyjny wskazany przy okazji.** Zbiór zdolności istnieje
+w czterech miejscach: `device.yaml` → `protocol_gen.h` → stała w C# → symulator.
+Powielenie tej samej klasy doprowadziło wcześniej do rozjechania
+`protocol_gen.py` w rejestratorze o całą generację protokołu. Domknięciem
+byłoby wyprowadzenie maski po stronie C# z tego samego źródła co reszta, a nie
+przepisywanie jej ręcznie.
+
 ## Zagadnienia otwarte
 
 - Katalog `__pycache__` nadal śledzony w MPCC (potwierdzone 2026-09-19,
