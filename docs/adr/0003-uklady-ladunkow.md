@@ -161,8 +161,15 @@ przy pierwszym przeglądzie.
 
 ## Konsekwencje
 
-**Dla warstwy wspólnej.** `base_hash` zmienia się z `10363e131dd3a0b0` na
-`6be300217e79206b`. Raporty zgodności sprzed tej zmiany opisują inny standard
+**Dla warstwy wspólnej.** `base_hash` zmienia się kolejno:
+
+| Krok | `base_hash` |
+|---|---|
+| przed decyzją | `10363e131dd3a0b0` |
+| układy bajtów (2026-09-20) | `6be300217e79206b` |
+| wartości pól (2026-09-23) | `b1ec71e207e367e3` |
+
+Raporty zgodności sprzed tej zmiany opisują inny standard
 i nie są porównywalne wprost z późniejszymi — po to `base_hash` jest w nich
 stemplowany.
 

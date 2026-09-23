@@ -12,7 +12,8 @@ firmware 3.2 build 10 (81 PASS, 3 FAIL, 2 WARN) oraz 3.3 build 11 na poziomie
 !!! success "Stan: rozstrzygnięte po stronie warstwy wspólnej i testera"
     Wszystkie pozycje domknięte 2026-09-20 —
     [ADR 0003](adr/0003-uklady-ladunkow.md). `base_hash` warstwy wspólnej
-    zmienia się z `10363e131dd3a0b0` na `6be300217e79206b`.
+    zmienia się z `10363e131dd3a0b0` na `b1ec71e207e367e3` (dwa kroki —
+    tabela w ADR).
 
     | Poz. | Rozstrzygnięcie |
     |---|---|
