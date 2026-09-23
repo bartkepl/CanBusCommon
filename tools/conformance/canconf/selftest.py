@@ -186,6 +186,30 @@ def _catalog_checks(ok, bad) -> int:
               f"({len(std_obj.event_payloads)} z ladunkiem, "
               f"{len(std_obj.events_without_payload)} bez)")
 
+    # Znaczenie zawartosci pola tez ma byc dana, nie proza (zgloszenie Z6).
+    # Wykrywamy nawroty: opis, ktory wylicza bity albo wartosci slownie,
+    # podczas gdy pole nie ma ich jako danych. Firmware musialby wtedy nazwac
+    # je u siebie — czyli to samo powielenie, o poziom nizej.
+    import re as _re
+    prose = []
+    for ev, fields in (std_obj.common.common.get("event_payloads") or {}).items():
+        for f in fields:
+            if isinstance(f.get("bits"), list) or f.get("values"):
+                continue
+            d = str(f.get("desc", ""))
+            if _re.search(r"bit\s*\d|\d\s*=\s*\w", d):
+                prose.append(f"{ev}.{f['name']}")
+    if prose:
+        failures += 1
+        print(f"  {bad()} pola z wartosciami opisanymi proza zamiast danymi: "
+              f"{prose}")
+    else:
+        enum_fields = sum(
+            1 for fields in (std_obj.common.common.get("event_payloads") or {}).values()
+            for f in fields if isinstance(f.get("bits"), list) or f.get("values"))
+        print(f"  {ok()} {enum_fields} pol wyliczeniowych/bitmapowych ma "
+              f"wartosci jako dane, zaden nie opisuje ich proza")
+
     # Kazda komenda o odpowiedzi rekordowej musi wskazywac istniejacy uklad.
     for opname, recname in std_obj.record_of_opcode.items():
         if recname not in std_obj.record_layouts:

@@ -247,9 +247,31 @@ def gen_h(dev: spec_mod.DeviceSpec) -> str:
     # wiec firmware powtarzalo je u siebie jako stale — a kazdy odbiorca mogl
     # policzyc inaczej. Emitowane, zeby wezel skladal ramke z tych samych
     # liczb, wedlug ktorych bada go tester.
+    # Nazwy wartosci pol wyliczeniowych i bitmapowych. Do 2026-09-23 offsety
+    # byly dana maszynowa, ale ZNACZENIE ich zawartosci nadal prozą — firmware
+    # obu wezlow musial nazwac u siebie 0/1/2 zrodla CONFIG_CHANGED, czyli
+    # dokladnie to powielenie, ktore ADR 0003 mial usunac, tyle ze o poziom
+    # nizej. Patrz zgloszenie Z6.
+    def field_values(prefix: str, fields: list[dict]) -> None:
+        for f in fields:
+            bits = f.get("bits")
+            if isinstance(bits, list):
+                for b in bits:
+                    cm = f"  /* {b['desc']} */" if b.get("desc") else ""
+                    a(f"#define {P}_{prefix}_{f['name']}_{b['name']} "
+                      f"(1u << {b['bit']}u){cm}")
+            elif isinstance(bits, str):
+                a(f"/* {prefix}_{f['name']}: bitmapa {bits} — znaczenie bitow "
+                  f"nalezy do device.yaml */")
+            for v in f.get("values") or []:
+                cm = f"  /* {v['desc']} */" if v.get("desc") else ""
+                a(f"#define {P}_{prefix}_{f['name']}_{v['name']} "
+                  f"{v['value']}u{cm}")
+
     a("/* ---- Uklady ladunkow zdarzen uniwersalnych ---- */")
     for ev_name, fields in (c.get("event_payloads") or {}).items():
         layout(f"EVT_{ev_name}", ev_name.lower(), fields)
+        field_values(f"EVT_{ev_name}", fields)
 
     if c.get("events_without_payload"):
         names = ", ".join(c["events_without_payload"])
@@ -536,7 +558,16 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
                         for f in fields)
             entries = ", ".join(
                 f"({f['name']!r}, {f['offset']}, {f['ctype']!r})" for f in fields)
-            a(f"    {key!r}: {{'len': {total}, 'fields': [{entries}]}},")
+            meanings = {}
+            for f in fields:
+                if isinstance(f.get("bits"), list):
+                    meanings[f["name"]] = {"bits": {b["name"]: b["bit"]
+                                                    for b in f["bits"]}}
+                elif f.get("values"):
+                    meanings[f["name"]] = {"values": {v["name"]: v["value"]
+                                                      for v in f["values"]}}
+            a(f"    {key!r}: {{'len': {total}, 'fields': [{entries}], "
+              f"'meanings': {meanings!r}}},")
         a("}")
         a("")
 

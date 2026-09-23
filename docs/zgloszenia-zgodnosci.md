@@ -21,6 +21,7 @@ firmware 3.2 build 10 (81 PASS, 3 FAIL, 2 WARN) oraz 3.3 build 11 na poziomie
     | Z3 | `ERR_NOT_READY` dopisane jako poprawna odpowiedź `READ_SENSOR`; `SEN-005` ją przyjmuje |
     | Z4 | Kończenie segmentu na granicy rekordu udokumentowane; `STR-008` raportuje to jako informację |
     | Z5 | `TLM-005` znosi nieciągłość licznika następującą po zdarzeniu `BOOT` — usterka samego testera, bez zmian w standardzie |
+    | Z6 | Wartości pól wyliczeniowych i bitmapowych jako dane (`values:` / `bits:`); generator emituje ich nazwy. Rozszerzenie ADR 0003, nie nowy ADR |
 
     Pozostaje **regeneracja `protocol_gen` i poprawki firmware w obu
     repozytoriach węzłów** — poza zakresem tej zmiany.

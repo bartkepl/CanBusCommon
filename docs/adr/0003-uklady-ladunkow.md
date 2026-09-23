@@ -122,6 +122,43 @@ to od początku. Nazwa została doprowadzona do zgodności z magistralą, nie
 odwrotnie: pole jest już w służbie w module zalanym, a opis był po prostu
 błędny.
 
+## Uzupełnienie z 2026-09-23: znaczenie zawartości, nie tylko układ
+
+Pierwsze podejście uczyniło daną maszynową **offsety i rozmiary** pól, ale
+**wartości** pól wyliczeniowych i bitmapowych zostawiło prozą w `desc`.
+Generator emitował `MPC_EVT_CONFIG_CHANGED_OFF_SOURCE`, lecz nie emitował nazw
+dla `0`, `1` i `2` — więc firmware obu węzłów musiał nazwać je u siebie
+(`MPC_CFGSRC_CAN`, `MPC_CFGSRC_LOCAL`, `MPC_CFGSRC_AUTO`). To dokładnie to
+powielenie, które ta decyzja miała usunąć, tyle że o jeden poziom niżej.
+
+Rozróżnienie przebiegało przy tym nie wzdłuż rodzaju informacji, lecz wzdłuż
+tego, gdzie akurat została zapisana: `status_sys_flags`, `telemetry_flags`
+i `capabilities` **były** danymi i generator emitował ich nazwy, a identyczne
+w naturze bitmapy wewnątrz ładunków zdarzeń — nie.
+
+**Zasada obowiązuje więc także zawartość pól.** Pole wyliczeniowe dostaje
+`values:`, pole bitmapowe `bits:`, wzorem istniejących sekcji flag. Generator
+emituje dla nich nazwy do `protocol_gen.{h,py}`.
+
+| Pole | Postać |
+|---|---|
+| `BOOT.RESET_CAUSE` | `bits:` — siedem bitów `RCC_CSR` |
+| `HEARTBEAT.FLAGS` | `bits:` — pięć flag diagnostycznych |
+| `CONFIG_CHANGED.SOURCE` | `values:` — `CAN` / `LOCAL` / `AUTO` |
+| `BOOT.POST_MASK` | `bits: device_specific` |
+| `SENSOR_IRQ.LINES` | `bits: device_specific` |
+
+Dwa ostatnie **świadomie nie dostają nazw w warstwie wspólnej**. Który bit
+maski POST odpowiada któremu testowi i która linia ekspandera co znaczy — zależy
+od peryferiów i okablowania konkretnego urządzenia. Nadanie im nazw tutaj
+byłoby wymyśleniem danych, których ta warstwa nie posiada; znacznik
+`device_specific` mówi to wprost, zamiast milczeć.
+
+Test własny testera pilnuje, żeby proza nie wróciła: zgłasza pole, którego opis
+wylicza bity albo wartości słownie, a które nie ma ich jako danych. Przy
+wprowadzaniu tej zmiany strażnik od razu wskazał `BOOT.POST_MASK`, pominięty
+przy pierwszym przeglądzie.
+
 ## Konsekwencje
 
 **Dla warstwy wspólnej.** `base_hash` zmienia się z `10363e131dd3a0b0` na

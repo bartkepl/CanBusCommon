@@ -292,9 +292,14 @@ universal_events:
 event_payloads:
 
   BOOT:
-    - { name: RESET_CAUSE,   offset: 0, ctype: u8,
-        desc: "Bitmapa RCC_CSR: bit0 LPWR, bit1 WWDG, bit2 IWDG, bit3 SOFT,
-               bit4 BOR/POR, bit5 PIN(NRST), bit6 OBL" }
+    - { name: RESET_CAUSE,   offset: 0, ctype: u8, desc: "Bitmapa RCC_CSR",
+        bits: [ { name: LPWR,    bit: 0 },
+                { name: WWDG,    bit: 1 },
+                { name: IWDG,    bit: 2 },
+                { name: SOFT,    bit: 3, desc: "Reset zamierzony, np. po wyjsciu z bootloadera" },
+                { name: BOR_POR, bit: 4 },
+                { name: PIN,     bit: 5, desc: "Wejscie NRST" },
+                { name: OBL,     bit: 6 } ] }
     # UWAGA: do 2026-09-20 opis podawal tu 'fw_ver'. Oba wezly wysylaja
     # w tym bajcie MPC_PROTO_VERSION i tak jest od poczatku — opis byl bledny,
     # nie firmware. Nazwa doprowadzona do zgodnosci z magistrala, bo pole jest
@@ -304,7 +309,10 @@ event_payloads:
     - { name: LAST_FAULT,    offset: 2, ctype: u8, desc: "Rodzaj ostatniej usterki CPU" }
     - { name: FAULT_COUNT,   offset: 3, ctype: u8, desc: "Licznik resetow od usterek" }
     - { name: BOOT_COUNT,    offset: 4, ctype: u8, desc: "Licznik startow, mlodszy bajt" }
-    - { name: POST_MASK,     offset: 5, ctype: u8, desc: "Maska usterek autotestu startowego (0 = OK)" }
+    - { name: POST_MASK,     offset: 5, ctype: u8, bits: device_specific,
+        desc: "Maska usterek autotestu startowego; zero oznacza komplet
+               zaliczony. Ktory bit odpowiada ktoremu tescie zalezy od
+               peryferiow wezla i nalezy do device.yaml" }
 
   HEARTBEAT:
     - { name: UPTIME_S,  offset: 0, ctype: u16 }
@@ -312,11 +320,18 @@ event_payloads:
     - { name: I2C_ERR,   offset: 3, ctype: u8 }
     - { name: CAN_DROP,  offset: 4, ctype: u8 }
     - { name: SENSORS,   offset: 5, ctype: u8, desc: "Liczba czujnikow dostarczajacych dane" }
-    - { name: FLAGS,     offset: 6, ctype: u8,
-        desc: "bit0 LSE, bit1 VDD_LOW, bit2 STACK_LOW, bit3 RESET_LOOP, bit4 SELFTEST" }
+    - { name: FLAGS,     offset: 6, ctype: u8, desc: "Flagi diagnostyczne",
+        bits: [ { name: LSE,        bit: 0 },
+                { name: VDD_LOW,    bit: 1 },
+                { name: STACK_LOW,  bit: 2 },
+                { name: RESET_LOOP, bit: 3 },
+                { name: SELFTEST,   bit: 4 } ] }
 
   SENSOR_IRQ:
-    - { name: LINES, offset: 0, ctype: u8, desc: "Bitmapa aktywnych linii ekspandera" }
+    - { name: LINES, offset: 0, ctype: u8, bits: device_specific,
+        desc: "Bitmapa aktywnych linii ekspandera. Znaczenie poszczegolnych
+               bitow zalezy od okablowania i nalezy do device.yaml — warstwa
+               wspolna go NIE nadaje" }
 
   CRITICAL_ALARM:
     - { name: SYS, offset: 0, ctype: u8 }
@@ -332,7 +347,10 @@ event_payloads:
 
   CONFIG_CHANGED:
     - { name: PARAM_ID, offset: 0, ctype: u8 }
-    - { name: SOURCE,   offset: 1, ctype: u8, desc: "0 = CAN, 1 = menu lokalne, 2 = automatyka" }
+    - { name: SOURCE,   offset: 1, ctype: u8, desc: "Skad przyszla zmiana",
+        values: [ { name: CAN,   value: 0 },
+                  { name: LOCAL, value: 1, desc: "Menu lokalne wezla" },
+                  { name: AUTO,  value: 2, desc: "Automatyka wezla" } ] }
 
 # Zdarzenia bez ladunku. Wymienione jawnie, zeby odroznic "standard mowi: brak
 # danych" od "standard nie rozstrzyga".
