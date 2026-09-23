@@ -37,14 +37,36 @@ urządzenia. Poza zakresem pozostają:
   Samego [kontraktu bootloadera](bootloader.md) nie weryfikuje — wymagałoby to
   skasowania pamięci węzła, a narzędzie flashujące i tak przechodzi przez
   własną ścieżkę;
-- **komendy specyficzne dla urządzenia** (`OBJ` ≥ 0x80). Tester nie wie, co
-  robią, więc ich nie wysyła. Sprawdza natomiast, że numery **wycofane**
-  i **nieprzydzielone** są odrzucane;
+- **komendy i zdarzenia specyficzne dla urządzenia** (`OBJ` ≥ 0x80, kody
+  zdarzeń z zakresu device-specific). Tester nie wie, co robią, więc komend nie
+  wysyła, a ładunków zdarzeń nie ocenia. Sprawdza natomiast, że numery
+  **wycofane** i **nieprzydzielone** są odrzucane, oraz że numery własne
+  mieszczą się w przydzielonym zakresie;
 - **poprawność metrologiczna** odczytów. Tester weryfikuje spójność i format,
   nie to, czy zmierzona temperatura jest prawdziwa.
 
 Osobno wymienione są wymagania z `CONFORMANCE.md`, których metoda czarnej
 skrzynki nie rozstrzyga — raport wypisuje je w każdym przebiegu.
+
+!!! note "Dlaczego warstwa specyficzna zostaje poza zakresem — rozstrzygnięcie"
+    Od 2026-09-23 układy ładunków zdarzeń własnych są w `device.yaml` daną
+    maszynową ([ADR 0005](adr/0005-ladunki-po-stronie-urzadzenia.md)), więc
+    kontrola stała się technicznie możliwa. **Nie zostaje wprowadzona.**
+
+    Tester bada zgodność ze **wspólnym drzewem** `CanBusCommon` — z tym, co
+    obowiązuje każdy węzeł magistrali. Warstwa specyficzna z definicji dotyczy
+    jednego urządzenia, więc jej sprawdzanie nie odpowiadałoby na pytanie, na
+    które tester odpowiada.
+
+    Rozstrzygnięcie wynika wprost z celu narzędzia: ma być możliwe zbadanie
+    węzła, **który dopiero powstanie**, bez zmiany testera i bez dostarczania mu
+    czegokolwiek poza samym węzłem. Wczytywanie `device.yaml` badanego
+    urządzenia odwróciłoby tę własność — tester musiałby najpierw zdobyć
+    specyfikację, a więc przestałby badać czarną skrzynkę.
+
+    Poprawność warstwy specyficznej pozostaje zatem w gestii repozytorium
+    urządzenia: pilnuje jej walidator ekosystemu, który czyta `device.yaml`
+    i sprawdza spójność układów, numerów i zakresów.
 
 ## Skąd tester wie, czego wymagać
 

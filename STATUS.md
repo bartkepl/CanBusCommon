@@ -525,10 +525,17 @@ w [ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md), w stanie
   W budowie CI samego CanSensorHub nie zadziała i nie da się tego naprawić bez
   udostępnienia prywatnych specyfikacji publicznemu przebiegowi.
 
-- **Tester nie bada zdarzeń device-specific.** Po `Z7` ich układy istnieją jako
-  dane, więc kontrola stała się możliwa. Wymaga rozstrzygnięcia, jak tester ma
-  sięgnąć po `device.yaml` badanego węzła, skoro metodą czarnej skrzynki nie
-  zna jego typu przed odczytem `GET_INFO`.
+- ~~**Tester nie bada zdarzeń device-specific.**~~ **Rozstrzygnięte
+  2026-09-23: pozostaje poza zakresem, celowo.** Tester bada zgodność ze
+  wspólnym drzewem `CanBusCommon` — z tym, co obowiązuje każdy węzeł
+  magistrali. Warstwa specyficzna dotyczy jednego urządzenia, więc jej badanie
+  nie odpowiadałoby na pytanie, na które tester odpowiada. Przesądza cel
+  narzędzia: zbadanie węzła, który dopiero powstanie, bez zmiany testera
+  i bez dostarczania mu czegokolwiek poza samym węzłem — wczytywanie
+  `device.yaml` odwróciłoby tę własność. Poprawności warstwy specyficznej
+  pilnuje walidator ekosystemu. Zapisane w
+  [`docs/conformance-tester.md`](docs/conformance-tester.md)
+  i [ADR 0005](docs/adr/0005-ladunki-po-stronie-urzadzenia.md).
 - Nieaktualny fragment w [`docs/zgloszenia-zgodnosci.md`](docs/zgloszenia-zgodnosci.md):
   sekcja „Zależność po stronie węzłów" opisuje `CHN-004` i `CHN-005` jako
   poprawki oczekujące, w tym drugą jako zablokowaną rozstrzygnięciem `Z1`.

@@ -93,8 +93,16 @@ sprzeczny z implementacją — poprawiono opis, nie ramkę.
 aliasami `MPC_EVT_BOOT_POST_MASK_*`. Nazwy lokalne zostały, bo używa ich kod
 autotestu w kilkunastu miejscach, ale ich wartości pochodzą z jednego źródła.
 
-**Tester zgodności nadal nie bada zdarzeń device-specific.** Opis istnieje już
-jako dana, więc kontrola stała się możliwa; jej wprowadzenie wymaga jednak
-rozstrzygnięcia, jak tester ma wczytywać `device.yaml` badanego węzła, skoro
-metodą czarnej skrzynki nie zna jego typu przed odczytem `GET_INFO`.
-Pozostawione jako zagadnienie otwarte.
+**Tester zgodności nie bada zdarzeń device-specific i badać nie będzie.**
+Opis istnieje już jako dana, więc kontrola stała się technicznie możliwa —
+rozstrzygnięto jednak, że pozostaje poza zakresem. Tester bada zgodność ze
+wspólnym drzewem `CanBusCommon`, czyli z tym, co obowiązuje każdy węzeł
+magistrali; warstwa specyficzna z definicji dotyczy jednego urządzenia.
+
+Przesądza cel narzędzia: ma być możliwe zbadanie węzła, **który dopiero
+powstanie**, bez zmiany testera i bez dostarczania mu czegokolwiek poza samym
+węzłem. Wczytywanie `device.yaml` badanego urządzenia odwróciłoby tę własność.
+
+Poprawności warstwy specyficznej pilnuje zatem walidator ekosystemu, który
+czyta `device.yaml` i sprawdza spójność układów, numerów i zakresów — czyli
+dokładnie kontrole wprowadzone tą decyzją.
