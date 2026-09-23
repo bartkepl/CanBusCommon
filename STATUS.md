@@ -17,7 +17,7 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 |---|---|---|
 | 0 | Domknięcie stanu wyjściowego, tagi `pre-profile2`, archiwum obrazów firmware | gotowe |
 | 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
-| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.4 build 12, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — **zaległości: grupa H (stabilność 24 h, odłożona) oraz obraz 3.5 build 13 po regeneracji Z6** |
+| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.4 build 12, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — **zaległości: grupa H (stabilność 24 h, odłożona) oraz obraz 3.4 build 13 po regeneracji Z6** |
 | 3 | Hosty: CanSensorHub, CanSensorLoggerPi | gotowe |
 | 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 3, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — **zaległość: obraz 0.2 build 4 po regeneracji Z6** |
 | 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — brak gotowego sprzętu/PCB |
@@ -298,11 +298,14 @@ zmiana dotyczy opisu, nie ramek.
 
 | Węzeł | Przed | Po | Stan obrazu |
 |---|---|---|---|
-| MPSWP | 3.4 build 12 | **3.5 build 13** | do zbudowania i wgrania |
+| MPSWP | 3.4 build 12 | **3.4 build 13** | do zbudowania i wgrania |
 | MPCC | 0.2 build 3 | **0.2 build 4** | do zbudowania i wgrania |
 
-Numer budowy podniesiono, ponieważ zmieniły się źródła firmware: znikły lokalne
-`MPC_CFGSRC_*`, a ich miejsce zajęły stałe generowane. Dopóki nowe obrazy nie
+Podniesiono **wyłącznie numer budowy**, nie wersję firmware. Konwencja
+`device.yaml` wiąże `fw_version_minor` ze zmianą zgodną w zachowaniu węzła,
+a tu zachowanie jest identyczne co do bajtu — zmieniły się nazwy stałych
+w źródłach, nie to, co węzeł nadaje. Numer budowy rośnie, bo źródła są inne:
+znikły lokalne `MPC_CFGSRC_*`, a ich miejsce zajęły stałe generowane. Dopóki nowe obrazy nie
 zostaną wgrane, **repozytoria wyprzedzają sprzęt** — węzły pracują na build 12
 i build 3, a ich raporty zgodności noszą stempel `6be300217e79206b`. Kolejny
 przebieg testera będzie stemplowany `b1ec71e207e367e3` i nie będzie wprost
