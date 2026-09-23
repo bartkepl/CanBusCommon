@@ -430,7 +430,10 @@ w [ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md), w stanie
   [ADR 0003](docs/adr/0003-uklady-ladunkow.md)), a wynikające z nich poprawki
   firmware weszły w MPSWP 3.3 build 11 i w MPCC 0.2 build 2. `READ_AVG` nie
   blokuje już niczego.
-- **Usterka testera — `TIM-005` mierzy okres zdarzeń w poprzek resetu.**
+- ~~**Usterka testera — `TIM-005` mierzy okres zdarzeń w poprzek resetu.**~~
+  **Poprawione 2026-09-23** — `TIM-004` i `TIM-005` pomijają odstępy obejmujące
+  zdarzenie `BOOT` i wykazują liczbę pominiętych; gdy nie zostaje żaden odstęp,
+  kontrola zgłasza to zamiast podawać medianę bez pokrycia. Pierwotny opis:
   Kontrola liczy odstęp między kolejnymi zdarzeniami `HEARTBEAT` bez względu na
   to, czy leży między nimi `BOOT`. Przebieg na poziomie `full` sam zadaje
   `RESET`, więc jeden z odstępów zawsze obejmuje restart, po którym licznik

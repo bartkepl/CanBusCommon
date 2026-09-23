@@ -464,45 +464,62 @@ def _timing(ctx: Context):
             observed=f"mediana {m.median:.2f} ms, p95 {m.p95:.2f} ms, "
                      f"max {m.max:.2f} ms")
 
+    # Restart wezla przerywa odmierzanie okresu: licznik startuje od zera, wiec
+    # odstep obejmujacy BOOT nie jest okresem nadawania, tylko suma resztki
+    # sprzed restartu i czasu rozruchu. Na poziomie 'full' tester sam zadaje
+    # RESET, wiec taki odstep pojawia sie ZAWSZE — a przy dwoch zdarzeniach
+    # w oknie obserwacji bylby cala mediana. Blad gruby, nie odchylka.
+    boots = [e.t_ms for e in ctx.s.events_of(EVENT_BOOT)]
+
     # --- TIM-004: okres telemetrii -------------------------------------------
     by_ch = ctx.s.telemetry_by_channel()
     declared = _param_value(ctx, 0x02)
-    lines = []
+    lines, dropped_total = [], 0
     for ch, items in sorted(by_ch.items()):
-        if len(items) < 3:
+        gaps, dropped = _periods([t.t_ms for t in items], boots)
+        dropped_total += dropped
+        if len(gaps) < 2:
             continue
-        gaps = [b.t_ms - a.t_ms for a, b in zip(items, items[1:])]
         m = Measurement(f"kanal 0x{ch:02X}", "ms", gaps)
         q = std.quantity(ch)
         lines.append(f"0x{ch:02X} {q['name'] if q else '?'}: mediana "
                      f"{m.median:.0f} ms, min {m.min:.0f}, max {m.max:.0f} "
-                     f"({m.n + 1} ramek)")
+                     f"({m.n} odstepow)")
+    skipped = (f" Pominieto {dropped_total} odstepow obejmujacych restart wezla."
+               if dropped_total else "")
     if not lines:
-        yield ctx.skip("TIM-004", "zaden kanal nie dostarczyl trzech ramek")
+        yield ctx.skip("TIM-004", "zaden kanal nie dostarczyl dwoch odstepow "
+                                  "nieprzerwanych restartem." + skipped)
     else:
         note = (f"parametr TELEMETRY_PERIOD = {declared} ms"
                 if declared is not None else
                 "parametru TELEMETRY_PERIOD nie odczytano")
         yield ctx.info("TIM-004", "; ".join(lines) + f". {note}. Standard nie "
                        f"okresla tolerancji okresu, wiec wynik jest dana, nie "
-                       f"kryterium", observed="; ".join(lines))
+                       f"kryterium." + skipped,
+                       observed="; ".join(lines))
 
     # --- TIM-005: okres HEARTBEAT --------------------------------------------
     hb = ctx.s.events_of(EVENT_HEARTBEAT)
     hb_declared = _param_value(ctx, 0x0A)
-    if len(hb) < 2:
-        yield ctx.skip("TIM-005", f"odebrano {len(hb)} zdarzen HEARTBEAT — za "
-                                  f"malo, by zmierzyc okres (wydluz okno "
-                                  f"obserwacji opcja --observe)")
+    gaps, dropped = _periods([e.t_ms for e in hb], boots)
+    hb_skipped = (f" Pominieto {dropped} odstepow obejmujacych restart wezla."
+                  if dropped else "")
+    if not gaps:
+        yield ctx.skip(
+            "TIM-005",
+            f"odebrano {len(hb)} zdarzen HEARTBEAT, z czego zaden odstep nie "
+            f"nadaje sie do pomiaru okresu." + hb_skipped
+            + " Wydluz okno obserwacji opcja --observe albo zbadaj wezel na "
+              "poziomie, ktory nie zadaje resetu.")
     else:
-        gaps = [b.t_ms - a.t_ms for a, b in zip(hb, hb[1:])]
         m = Measurement("HEARTBEAT", "ms", gaps)
         note = (f"parametr HEARTBEAT_PERIOD = {hb_declared} ms"
                 if hb_declared is not None else
                 "parametru HEARTBEAT_PERIOD nie odczytano")
-        yield ctx.info("TIM-005", f"{m.n + 1} zdarzen: mediana {m.median:.0f} ms, "
-                       f"min {m.min:.0f}, max {m.max:.0f}. {note}",
-                       observed=f"mediana {m.median:.0f} ms")
+        yield ctx.info("TIM-005", f"{m.n} odstepow: mediana {m.median:.0f} ms, "
+                       f"min {m.min:.0f}, max {m.max:.0f}. {note}." + hb_skipped,
+                       observed=f"mediana {m.median:.0f} ms z {m.n} odstepow")
 
     # --- TIM-006: przekroczenia limitu oczekiwania --------------------------
     yield ctx.info(
@@ -511,6 +528,24 @@ def _timing(ctx: Context):
         f"zadaniach, limit {ctx.opt.timeout_s * 1000:.0f} ms. Limit jest "
         f"ustawieniem testera, nie wymaganiem standardu",
         observed=f"{ctx.s.timeouts} / {ctx.s.requests_sent}")
+
+
+def _periods(times: list, boots: list) -> tuple:
+    """Odstepy miedzy kolejnymi chwilami, z pominieciem obejmujacych restart.
+
+    Zwraca (odstepy, liczba pominietych). Odstep, w ktorym miescilo sie
+    zdarzenie BOOT, nie jest okresem nadawania: po restarcie odmierzanie
+    zaczyna sie od zera, wiec zmierzona wartosc jest suma resztki sprzed
+    restartu i czasu rozruchu wezla. Wliczenie jej do mediany daje blad gruby,
+    a nie odchylke — zwlaszcza gdy probek jest kilka.
+    """
+    kept, dropped = [], 0
+    for a, b in zip(times, times[1:]):
+        if any(a < t <= b for t in boots):
+            dropped += 1
+        else:
+            kept.append(b - a)
+    return kept, dropped
 
 
 def _param_value(ctx: Context, pid: int):

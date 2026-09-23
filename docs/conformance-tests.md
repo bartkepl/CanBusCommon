@@ -1045,7 +1045,7 @@ Odstęp dużo większy od czasu ramki na magistrali wskazuje na kolejkowanie w p
 
 **Poziom:** pasywny &nbsp;&nbsp; **Kryterium:** Pomiar bez kryterium zgodności.
 
-Zmierzony okres zestawiony z wartością parametru TELEMETRY_PERIOD. Standard nie podaje tolerancji, więc wynik jest raportowany, a nie oceniany.
+Zmierzony okres zestawiony z wartością parametru TELEMETRY_PERIOD. Standard nie podaje tolerancji, więc wynik jest raportowany, a nie oceniany. Odstępy obejmujące zdarzenie `BOOT` są pomijane: po restarcie odmierzanie zaczyna się od zera, więc taki odstęp jest sumą resztki sprzed restartu i czasu rozruchu, a nie okresem nadawania.
 
 Źródło wymagania: `common.yaml: universal_params/TELEMETRY_PERIOD`
 
@@ -1053,7 +1053,7 @@ Zmierzony okres zestawiony z wartością parametru TELEMETRY_PERIOD. Standard ni
 
 **Poziom:** pasywny &nbsp;&nbsp; **Kryterium:** Pomiar bez kryterium zgodności.
 
-Jak wyżej, dla zdarzenia diagnostycznego.
+Jak wyżej, dla zdarzenia diagnostycznego. Pominięcie odstępów obejmujących restart ma tu największe znaczenie: przy okresie 10 s w oknie 30 s mieszczą się dwa, może trzy zdarzenia, a przebieg na poziomie „pełny” sam zadaje `RESET` — jeden skażony odstęp byłby całą medianą. Gdy po odrzuceniu nie zostaje żaden odstęp, kontrola mówi to wprost, zamiast podawać liczbę bez pokrycia.
 
 Źródło wymagania: `common.yaml: universal_params/HEARTBEAT_PERIOD`
 
