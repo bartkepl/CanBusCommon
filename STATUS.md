@@ -3,7 +3,7 @@
 Dokument roboczy: bieżący etap, przyjęte ustalenia, następne kroki.
 Aktualizowany na koniec każdej sesji roboczej.
 
-**Ostatnia aktualizacja: 2026-09-23**
+**Ostatnia aktualizacja: 2026-09-23** (druga sesja tego dnia)
 
 ## Etapy
 
@@ -19,7 +19,7 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 | 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
 | 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.1 build 9, 36/36 kontroli; badanie zgodności 3.3 build 11: 97 PASS) — **zaległość: grupa H, stabilność 24 h, odłożona** |
 | 3 | Hosty: CanSensorHub, CanSensorLoggerPi | gotowe |
-| 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 2, badanie zgodności: 98 PASS, 1 FAIL) — **zaległość: obraz 0.2 build 3 z poprawką `SEN-005`, do zbudowania i zbadania** |
+| 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 3, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — bez zaległości |
 | 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — brak gotowego sprzętu/PCB |
 | 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg [`TODO.md`](../TODO.md) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
 
@@ -103,7 +103,7 @@ Zakres wykonany:
 | Weryfikacja | Wynik |
 |---|---|
 | Zgodność ekosystemu | 55 kontroli |
-| Badanie zgodności węzła (`canconf`, poziom `full`) | 98 PASS, 1 FAIL, 1 WARN, 6 SKIP, 8 INFO |
+| Badanie zgodności węzła (`canconf`, poziom `full`) | 0.2 build 2: 98 PASS, 1 FAIL · 0.2 build 3: **99 PASS, 0 FAIL**, 1 WARN |
 | Moduł MPCC w CanSensorHub | kompilacja bez ostrzeżeń, testy 111/111 |
 
 Archiwum obrazów: `MPCC/releases/` — `app-v0.2-build2` i `bootloader-v1.1`,
@@ -119,7 +119,11 @@ po strumieniu stałym krokiem wynikającym z układu rekordu, więc
 pętli (odczyt przepadał bez sygnału), a na 15 B sklejał dwa rekordy
 z sąsiednich, z przesuniętymi wartościami. Dotyczyło GUI i rejestratora
 w `app/milpsucan`. Poprawione w firmware i w module MPCC CanSensorHub;
-podniesienie do 0.2 build 3. Opis: [`MPCC/docs/poprawki-zgodnosci.md`](https://github.com/bartkepl/MPCC/blob/main/docs/poprawki-zgodnosci.md).
+podniesienie do 0.2 build 3, zbudowane i wgrane 2026-09-23. Powtórne badanie
+potwierdziło poprawkę: `SEN-005` przechodzi, a **werdykt zmienił się dokładnie
+u tej jednej kontroli** — pozostałe 113 dały ten sam wynik, co jest właściwą
+cechą poprawki o zamierzonym zakresie. Opis:
+[`MPCC/docs/poprawki-zgodnosci.md`](https://github.com/bartkepl/MPCC/blob/main/docs/poprawki-zgodnosci.md).
 
 Pozostałe zgłoszenia raportu nie są usterkami węzła. Warta odnotowania
 zbieżność: mediana odpowiedzi jednoramkowej 50,54 ms wobec 50,57 ms na MPSWP
@@ -234,13 +238,21 @@ niepotwierdzony, a węzeł pracuje nadal na build 11.
 Zaległość odłożona świadomie: grupa H (praca ciągła 24 h, liczniki po dobie,
 test odłączenia magistrali) — do wykonania później, nie w ramach etapu 6.
 
-**Etap 4 — MPCC — zamknięty**, poza jedną pozycją. Firmware 0.2 build 2 wgrany
-przez SWD i zbadany testerem zgodności (98 PASS, 1 FAIL, 1 WARN); bootloader
-przebudowany na wspólne źródła i wgrany. Zaległość: obraz **0.2 build 3**
-z poprawką `SEN-005` — zmiana w firmware i hostach jest wykonana, pozostaje
-budowa w STM32CubeIDE, wgranie przez SWD, archiwizacja i powtórne badanie.
-Oczekiwany wynik: 99 PASS, bez pozycji FAIL. Podmoduł `common/` bez zmian, więc
-`base_hash` pozostaje `6be300217e79206b` i oba raporty są wprost porównywalne.
+**Etap 4 — MPCC — zamknięty, bez zaległości.** Firmware **0.2 build 3** wgrany
+przez SWD i zbadany testerem zgodności: 99 PASS, 0 FAIL, 1 WARN. Bootloader
+przebudowany na wspólne źródła i wgrany. Oba obrazy zarchiwizowane wraz
+z manifestami.
+
+Jedyne pozostałe zastrzeżenie, `CHN-005`, jest do obserwacji: `READ_AVG` różni
+się od ostatniej telemetrii o 0,1–0,3 °C, co odpowiada upływowi czasu między
+pomiarami.
+
+**Do zmierzenia osobno:** okres `HEARTBEAT` na MPCC wypada 18 406 ms przy
+nastawie 10 000 ms, wobec 13 138 ms w poprzednim obrazie i 11 061 ms na MPSWP.
+Odchyłka nie mieści się w tym, co tłumaczy jitter planisty, a jej wzrost nie ma
+związku z zakresem poprawki. Podstawa jest wątła — każdy przebieg objął dwa
+zdarzenia — więc rozstrzygnięcie wymaga pomiaru na dłuższym oknie, bez
+równoczesnego obciążenia węzła badaniem.
 
 **Etap 5 — CanGnssNode, CanGeigerProbe — pominięty.** Powód: brak gotowego
 sprzętu/PCB dla obu węzłów w chwili podjęcia decyzji (2026-09-19). Rejestry
@@ -320,6 +332,7 @@ urządzeń, bez wiedzy o typie wpisanej w niego samego:
 | MPSWP `0x01` | 3.2 build 10 | 2026-09-20 | 81 PASS, 3 FAIL, 2 WARN |
 | MPSWP `0x01` | 3.3 build 11 | 2026-09-20 | 97 PASS, 1 FAIL, 2 WARN |
 | MPCC `0x10` | 0.2 build 2 | 2026-09-22 | 98 PASS, 1 FAIL, 1 WARN |
+| MPCC `0x10` | 0.2 build 3 | 2026-09-23 | 99 PASS, 0 FAIL, 1 WARN |
 
 Z siedmiu zgłoszeń pierwszego przebiegu **trzy okazały się usterkami testera lub
 lukami w standardzie**, nie węzła — proporcja wysoka, lecz zgodna z tym, czego
