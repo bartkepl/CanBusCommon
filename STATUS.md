@@ -496,28 +496,39 @@ w [ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md), w stanie
   `b1ec71e207e367e3`. Oba węzły zregenerowane tego samego dnia; lokalne
   `MPC_CFGSRC_*` usunięte.
 
-- **Wartości pól w `device.yaml` pozostają prozą — strona węzła `Z6` nie jest
-  domknięta.** Warstwa wspólna oznacza `BOOT.POST_MASK` i `SENSOR_IRQ.LINES`
-  jako `bits: device_specific`, czyli odsyła ich znaczenie do `device.yaml`.
-  Odesłanie nie ma dziś adresu:
+- ~~**Wartości pól w `device.yaml` pozostają prozą — strona węzła `Z6` nie jest
+  domknięta.**~~ **Domknięte 2026-09-23** jako `Z7`
+  ([ADR 0005](docs/adr/0005-ladunki-po-stronie-urzadzenia.md)). `device.yaml`
+  opisuje układy swoich ładunków tym samym kształtem co warstwa wspólna;
+  walidator egzekwuje obecność i spójność, a każda z ośmiu nowych kontroli ma
+  przypadek w teście negatywnym. Bity autotestu w obu węzłach są teraz aliasami
+  stałych generowanych. Przegląd ujawnił przy okazji, że opis `LIGHTNING`
+  w MPSWP podawał ładunek pięciobajtowy, podczas gdy firmware wysyła cztery
+  bajty — poprawiono opis, nie ramkę.
 
-  | Zagadnienie | Stan |
-  |---|---|
-  | Schemat `device.yaml` na bity pola wspólnego | brak |
-  | Ładunki `device_events` w `device.yaml` | proza w `desc`, bez `offset`/`ctype` |
-  | Kontrola walidatora egzekwująca `device_specific` | brak |
-  | Bity POST w węzłach | `WSC_ST_{RAM,FLASH,CPU,CLOCK}` w `wsc_selftest.h`, oddzielnie w każdym węźle |
+- ~~**[ADR 0004] w stanie „propozycja — do akceptacji":** powielenie maski
+  zdolności po stronie C#.~~ **Rozstrzygnięte 2026-09-23** — przyjęty wariant C:
+  kopia zostaje, lecz jej rozejście się wykrywa walidator ekosystemu (sekcja
+  „Kopie w hoście C#"). Sprawdzane są numery bitów wyliczenia `DeviceCapability`
+  wobec warstwy wspólnej oraz zbiór zdolności każdej maski wobec `device.yaml`
+  jej węzła; obie kontrole potwierdzone wstrzyknięciem rozbieżności.
 
-  Jest to ta sama klasa co `Z6`, o poziom niżej: `WSC_ST_*` są dziś ręczną kopią
-  utrzymywaną w dwóch miejscach, identyczną w obu, lecz niczym niepowiązaną.
-  Domknięcie wymaga decyzji projektowej — jak `device.yaml` opisuje układ
-  własnych ładunków i bity pól odesłanych przez warstwę wspólną — więc nie jest
-  porządkiem, tylko rozszerzeniem schematu. Do rozpisania jako osobne
-  zgłoszenie.
-- **[ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md) w stanie
-  „propozycja — do akceptacji":** powielenie maski zdolności po stronie C#.
-  Migracja MPCC dodała piątą kopię zbioru zdolności i drugą utrzymywaną
-  ręcznie.
+  Wariantu „generować C#" nie da się zastosować z powodu topologii, nie
+  nakładu: maska pochodzi z `device.yaml` **każdego węzła**, więc publiczny
+  CanSensorHub musiałby wpiąć prywatne repozytoria urządzeń. Upublicznienie
+  `CanBusCommon` przeniosłoby do części publicznej samo wyliczenie
+  `DeviceCapability` — i wtedy warto je generować — lecz nie maski per-węzeł,
+  bo tych w warstwie wspólnej nie ma i być nie może.
+
+- **Granica kontroli z ADR 0004.** Działa w drzewie roboczym ze wszystkimi
+  repozytoriami rodziny, czyli tam, gdzie zmienia się `device.yaml`.
+  W budowie CI samego CanSensorHub nie zadziała i nie da się tego naprawić bez
+  udostępnienia prywatnych specyfikacji publicznemu przebiegowi.
+
+- **Tester nie bada zdarzeń device-specific.** Po `Z7` ich układy istnieją jako
+  dane, więc kontrola stała się możliwa. Wymaga rozstrzygnięcia, jak tester ma
+  sięgnąć po `device.yaml` badanego węzła, skoro metodą czarnej skrzynki nie
+  zna jego typu przed odczytem `GET_INFO`.
 - Nieaktualny fragment w [`docs/zgloszenia-zgodnosci.md`](docs/zgloszenia-zgodnosci.md):
   sekcja „Zależność po stronie węzłów" opisuje `CHN-004` i `CHN-005` jako
   poprawki oczekujące, w tym drugą jako zablokowaną rozstrzygnięciem `Z1`.

@@ -1,6 +1,6 @@
-# 0004. Powielenie maski zdolności po stronie C# — dług przyjęty świadomie
+# 0004. Powielenie maski zdolności po stronie C#
 
-**Stan:** propozycja — do akceptacji · **Data:** 2026-09-20
+**Stan:** przyjęty · **Data:** 2026-09-20, rozstrzygnięty 2026-09-23
 **Dotyczy:** CanBusCommon, CanSensorHub
 
 ## Kontekst
@@ -62,30 +62,71 @@ z maskami w C#. Kopia zostaje, ale jej rozejście się przestaje być ciche.
 
 ## Decyzja
 
-**Na teraz przyjęty jest wariant D, świadomie i na czas określony.**
+**Przyjęty jest wariant C.** Kopia zostaje, ale jej rozejście się przestaje
+być ciche: kontrolę pełni walidator ekosystemu (`tools/validate_ecosystem.py`,
+sekcja „Kopie w hoście C#").
 
-Uzasadnienie: punkt E planu migracji miał doprowadzić MPCC do stanu
-zdatnego do badania zgodności. Wariant A jest właściwym rozwiązaniem, lecz
-otwiera zaplecze generatora, zmianę struktury repozytorium .NET i zmianę
-procesu budowy — zakres nieproporcjonalny do kroku, w którym się pojawił, i
-obarczony ryzykiem dla ścieżki wgrywania firmware, która jest w tej chwili
-krytyczna.
+Sprawdzane są dwie rzeczy:
 
-**Rekomendacja do akceptacji: wariant C jako krok najbliższy, wariant A jako
-docelowy.**
+| Kontrola | Zakres |
+|---|---|
+| Wyliczenie `DeviceCapability` | numery bitów wobec sekcji `capabilities` warstwy wspólnej |
+| `Mp{swp,cc}Capabilities.Mask` | zbiór zdolności wobec `capabilities` w `device.yaml` danego węzła |
 
-Wariant C kosztuje jeden test i usuwa najgroźniejszą własność długu — ciszę.
-Rozejście się maski przestaje czekać na to, aż ktoś zauważy różnicę w zachowaniu
-symulatora. Test wymaga jedynie parsera YAML w projekcie testowym, nie
-w aplikacji, więc nie dotyka dystrybucji.
+Obie potwierdzone wstrzyknięciem rozbieżności: przesunięcie bitu `GNSS` i
+usunięcie `DISPLAY` z maski MPCC zostały zgłoszone jako `FAIL`.
 
-## Konsekwencje przyjęcia wariantu D
+### Dlaczego nie wariant A
+
+Pierwotna wersja tego dokumentu podawała jako powód nieproporcjonalny zakres
+w chwili, w której dług się pojawił. Powód jest jednak twardszy i wynika
+z topologii repozytoriów, nie z harmonogramu.
+
+Maska pochodzi z sekcji `capabilities` pliku `device.yaml` **każdego węzła
+osobno**, a nie z warstwy wspólnej. Żeby generator mógł ją wyemitować dla C#,
+CanSensorHub musiałby mieć dostęp do `MPSWP/protocol/device.yaml`
+i `MPCC/protocol/device.yaml` — czyli wpiąć repozytoria obu węzłów. To
+odwraca zależność: host zaczyna zależeć od urządzeń, które ma obsługiwać,
+w tym od tych, które dopiero powstaną.
+
+Dochodzi do tego jawność. CanSensorHub jest **publiczny**, a repozytoria węzłów
+prywatne. Wpięcie ich sprawiłoby, że publiczna budowa wymaga dostępu do
+prywatnych specyfikacji. Upublicznienie samego `CanBusCommon` tego nie
+rozwiązuje — przeniosłoby do części publicznej wyliczenie `DeviceCapability`,
+lecz nie maski per-węzeł, bo tych w warstwie wspólnej nie ma i być nie może.
+
+**Wariant A pozostaje właściwy dla wyliczenia**, gdy `CanBusCommon` stanie się
+publiczny: wtedy CanSensorHub może wpiąć samą warstwę wspólną i generować
+`DeviceCapability` u źródła. Maska per-węzeł zostanie kopią pilnowaną przez
+walidator niezależnie od tej zmiany.
+
+### Zakres kontroli i jej granica
+
+Kontrola działa w drzewie roboczym zawierającym wszystkie repozytoria rodziny
+— czyli dokładnie tam, gdzie zmienia się `device.yaml`. W budowie CI samego
+CanSensorHub nie zadziała i **nie jest to możliwe do naprawienia** bez
+udostępnienia prywatnych specyfikacji publicznemu przebiegowi. Granica jest
+odnotowana świadomie: pilnowany jest moment powstania rozbieżności, nie moment
+jej publikacji.
+
+## Stan przejściowy: wariant D
+
+Do 2026-09-23 obowiązywał wariant D — kopia bez kontroli — przyjęty świadomie
+na czas domykania punktu E planu migracji MPCC. Zakres wariantu A był wtedy
+nieproporcjonalny do kroku, w którym dług się ujawnił, i obarczony ryzykiem dla
+ścieżki wgrywania firmware, wówczas krytycznej.
+
+Wariant C kosztuje jedną kontrolę i usuwa najgroźniejszą własność długu —
+ciszę. Rozejście się maski przestaje czekać na to, aż ktoś zauważy różnicę
+w zachowaniu symulatora.
+
+## Konsekwencje
 
 Przy każdej zmianie sekcji `capabilities` w `device.yaml` któregokolwiek węzła
-należy **ręcznie** zaktualizować odpowiadającą stałą w CanSensorHub, w tym
-samym zakresie zmian. Pominięcie nie zostanie wykryte ani przez kompilator, ani
-przez walidator ekosystemu, ani przez tester zgodności — ten ostatni bada węzeł
-rzeczywisty, nie symulowany.
+należy zaktualizować odpowiadającą stałą w CanSensorHub, w tym samym zakresie
+zmian. Pominięcie **zostanie wykryte** przez walidator ekosystemu przy
+najbliższym uruchomieniu; nie wykryje go ani kompilator, ani tester zgodności
+— ten ostatni bada węzeł rzeczywisty, nie symulowany.
 
 Obie stałe są opatrzone komentarzem wskazującym ten dokument.
 

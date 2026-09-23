@@ -269,13 +269,29 @@ def gen_h(dev: spec_mod.DeviceSpec) -> str:
                   f"{v['value']}u{cm}")
 
     a("/* ---- Uklady ladunkow zdarzen uniwersalnych ---- */")
+    # Pola oznaczone w common.yaml jako 'bits: device_specific' dostaja bity
+    # dopiero tutaj, z device.yaml — warstwa wspolna nie moze ich nadac, bo
+    # zaleza od peryferiow wezla. Patrz DeviceSpec.resolved_event_payloads.
+    resolved = dev.resolved_event_payloads()
     for ev_name, fields in (c.get("event_payloads") or {}).items():
+        fields = resolved.get(ev_name, fields)
         layout(f"EVT_{ev_name}", ev_name.lower(), fields)
         field_values(f"EVT_{ev_name}", fields)
 
     if c.get("events_without_payload"):
         names = ", ".join(c["events_without_payload"])
         a(f"/* Zdarzenia bez ladunku: {names} */")
+        a("")
+
+    if dev.device_event_payloads:
+        a("/* ---- Uklady ladunkow zdarzen wlasnych urzadzenia ---- */")
+        for ev_name, fields in dev.device_event_payloads.items():
+            layout(f"EVT_{ev_name}", ev_name.lower(), fields)
+            field_values(f"EVT_{ev_name}", fields)
+
+    if dev.device_events_without_payload:
+        names = ", ".join(dev.device_events_without_payload)
+        a(f"/* Zdarzenia wlasne bez ladunku: {names} */")
         a("")
 
     a("/* ---- Odpowiedz jednoramkowa: ladunek po bajcie statusu ---- */")
@@ -571,8 +587,9 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
         a("}")
         a("")
 
-    emit_map("EVENT_PAYLOADS", c.get("event_payloads") or {})
-    a(f"EVENTS_WITHOUT_PAYLOAD = {list(c.get('events_without_payload') or [])!r}")
+    emit_map("EVENT_PAYLOADS", dev.resolved_event_payloads())
+    a(f"EVENTS_WITHOUT_PAYLOAD = "
+      f"{list(c.get('events_without_payload') or []) + list(dev.device_events_without_payload)!r}")
     a("")
     emit_map("RECORD_LAYOUTS", c.get("record_layouts") or {})
     a("RECORD_OF_OPCODE = {")

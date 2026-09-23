@@ -10,7 +10,7 @@ firmware 3.2 build 10 (81 PASS, 3 FAIL, 2 WARN) oraz 3.3 build 11 na poziomie
 `MPSWP/releases/raport-app-v3.2-build10/`.
 
 !!! success "Stan: rozstrzygnięte po stronie warstwy wspólnej i testera"
-    `Z1`–`Z5` domknięte 2026-09-20, `Z6` — 2026-09-23; oba kroki objęte
+    `Z1`–`Z5` domknięte 2026-09-20, `Z6` i `Z7` — 2026-09-23; kroki objęte
     [ADR 0003](adr/0003-uklady-ladunkow.md). `base_hash` warstwy wspólnej
     zmienia się z `10363e131dd3a0b0` na `b1ec71e207e367e3` (dwa kroki —
     tabela w ADR).
@@ -23,6 +23,7 @@ firmware 3.2 build 10 (81 PASS, 3 FAIL, 2 WARN) oraz 3.3 build 11 na poziomie
     | Z4 | Kończenie segmentu na granicy rekordu udokumentowane; `STR-008` raportuje to jako informację |
     | Z5 | `TLM-005` znosi nieciągłość licznika następującą po zdarzeniu `BOOT` — usterka samego testera, bez zmian w standardzie |
     | Z6 | Wartości pól wyliczeniowych i bitmapowych jako dane (`values:` / `bits:`); generator emituje ich nazwy. Rozszerzenie ADR 0003, nie nowy ADR |
+    | Z7 | Strona urządzenia: `device_event_payloads`, `device_events_without_payload` i `universal_event_field_bits` w `device.yaml` — [ADR 0005](adr/0005-ladunki-po-stronie-urzadzenia.md) |
 
     Regeneracja `protocol_gen` w obu węzłach **wykonana 2026-09-23**; wraz
     z nią zniknęły lokalne kopie nazw. Pozostaje budowa i wgranie obrazów.
@@ -273,6 +274,44 @@ stałych nie znał. Po regeneracji korzystają z
 usunięte. Regeneracja wniosła 17 nowych stałych do nagłówka każdego węzła
 i **nie zmieniła ani jednej wartości istniejącej** poza samym `base_hash` —
 układ bajtów na magistrali pozostaje ten sam.
+
+---
+
+## Z7 — ładunki zdarzeń własnych i bity pól odesłanych
+
+**Rodzaj:** luka w standardzie · **Zgłoszone z:** domknięcie `Z6`
+**Stan:** rozstrzygnięte 2026-09-23 — [ADR 0005](adr/0005-ladunki-po-stronie-urzadzenia.md)
+
+### Obserwacja
+
+`Z6` uczyniło daną maszynową znaczenie pól warstwy wspólnej i zatrzymało się na
+jej granicy. Po stronie urządzenia zostały trzy rzeczy:
+
+- ładunki `device_events` opisane prozą w polu `desc`, bez `offset` i `ctype`;
+- pola oznaczone `bits: device_specific` odsyłane do `device.yaml`, w którym
+  nie było ich czym zapisać — odesłanie bez adresu;
+- bity autotestu startowego jako `WSC_ST_*` w `wsc_selftest.h`, osobno
+  w każdym węźle, identyczne w obu i niczym niepowiązane.
+
+### Co pokazał przegląd
+
+Opis zdarzenia `LIGHTNING` w `MPSWP/protocol/device.yaml` podawał energię jako
+`u32`, czyli ładunek pięciobajtowy. Firmware wysyła **cztery bajty** — energia
+AS3935 jest 24-bitowa. Rozbieżność przetrwała od powstania zdarzenia, ponieważ
+walidator nie miał czego sprawdzić, a tester zgodności nie bada zdarzeń
+device-specific.
+
+Wyszła też różnica między węzłami w polu `SENSOR_IRQ.LINES`: MPSWP wysyła bajt
+**zanegowany** (1 = zgłoszone), MPCC — **surowy** bajt portu ekspandera.
+Różnica jest dopuszczalna, bo pole jest device-specific, lecz przed tą zmianą
+nie była nigdzie zapisana. Teraz stoi w `device.yaml` obu węzłów.
+
+### Rozstrzygnięcie
+
+`device.yaml` opisuje układy swoich ładunków tym samym kształtem, którego
+warstwa wspólna używa dla własnych. Walidator egzekwuje obecność i spójność;
+każda kontrola ma przypadek w teście negatywnym. Szczegóły i warianty odrzucone:
+[ADR 0005](adr/0005-ladunki-po-stronie-urzadzenia.md).
 
 ---
 

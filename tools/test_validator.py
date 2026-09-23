@@ -76,6 +76,37 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("Nadpisanie zmienia zamrozony typ parametru",
      "    default: 16", "    default: 16\n    type: u16",
      "zaweza"),
+
+    # --- uklady ladunkow zdarzen (od 2026-09-23) --------------------------
+    ("Pole odeslane przez warstwe wspolna bez bitow w device.yaml",
+     "  BOOT.POST_MASK:", "  BOOT.POST_MASK_LITEROWKA:",
+     "odeslane przez warstwe wspolna"),
+    ("Bity opisane dla pola, ktorego warstwa wspolna nie odsyla",
+     "  BOOT.POST_MASK:",
+     "  HEARTBEAT.FLAGS:\n    - { name: X, bit: 0 }\n  BOOT.POST_MASK:",
+     "wylacznie pola odeslane"),
+    ("Bit poza szerokoscia pola",
+     "{ name: CLOCK, bit: 3,", "{ name: CLOCK, bit: 9,",
+     "poza polem"),
+    ("Powtorzony numer bitu",
+     "{ name: CPU,   bit: 2,", "{ name: CPU,   bit: 1,",
+     "powtorzone bity"),
+    ("Zdarzenie wlasne bez opisanego ladunku",
+     "  BUTTON:", "  BUTTON_LITEROWKA:",
+     "ma opisany ladunek"),
+    ("Dziura w offsetach ladunku",
+     "{ name: SOURCE,    offset: 2,", "{ name: SOURCE,    offset: 3,",
+     "ciagle od zera"),
+    ("Ladunek zdarzenia dluzszy niz ramka CAN",
+     "{ name: SOURCE,    offset: 2, ctype: u8,",
+     "{ name: SOURCE,    offset: 2, ctype: u8, len: 9,",
+     "ramce CAN"),
+    # YAML 1.1 czyta gole ON/OFF/YES/NO jako wartosci logiczne. Pulapka
+    # zadzialala naprawde przy pierwszym podejsciu do tej sekcji: generator
+    # wyemitowal MPC_EVT_OUTPUT_CHANGED_STATE_True.
+    ("Nazwa wartosci odczytana przez YAML jako logiczna",
+     '{ name: "OFF", value: 0 }', "{ name: OFF, value: 0 }",
+     "sa lancuchami"),
 ]
 
 

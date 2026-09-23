@@ -20,6 +20,7 @@ Kod wyjscia: 0 = wszystko zgodne, 1 = wykryto naruszenia.
 from __future__ import annotations
 
 import pathlib
+import re
 import sys
 
 # Konsola Windows domyslnie nie jest UTF-8; bez tego polskie znaki w raporcie
@@ -276,6 +277,86 @@ def validate_device(dev: spec_mod.DeviceSpec, rep: Report) -> None:
     rep.check(not clash, "Zdarzenia device-specific nie koliduja z uniwersalnymi",
               f"kolizje: {_hx(clash)}")
 
+    # --- uklady ladunkow zdarzen --------------------------------------------
+    # Warstwa wspolna oznacza czesc pol jako 'bits: device_specific' — nie moze
+    # nadac im bitow, bo zaleza od peryferiow wezla. Odeslanie bez adresu
+    # znaczyloby tyle, co proza sprzed ADR 0003, wiec obecnosc tych bitow
+    # w device.yaml jest wymagana, nie zalecana.
+    filled = dev.universal_event_field_bits
+    odeslane = [f"{ev}.{f['name']}"
+                for ev, fields in (c.get("event_payloads") or {}).items()
+                for f in fields if f.get("bits") == "device_specific"]
+    brak = [k for k in odeslane if not filled.get(k)]
+    rep.check(not brak,
+              f"Pola odeslane przez warstwe wspolna maja bity w device.yaml "
+              f"({len(odeslane)} pol)",
+              f"bez definicji w 'universal_event_field_bits': {', '.join(brak)}")
+
+    nadmiar = [k for k in filled if k not in odeslane]
+    rep.check(not nadmiar,
+              "'universal_event_field_bits' opisuje wylacznie pola odeslane",
+              f"warstwa wspolna nie odsyla: {', '.join(nadmiar)}")
+
+    # Kazde zdarzenie wlasne ma uklad ladunku albo jest jawnie wymienione jako
+    # bezdanowe. Milczenie jest tu nieodroznialne od przeoczenia.
+    own = {e["name"] for e in dev.device_events}
+    described = set(dev.device_event_payloads) | set(dev.device_events_without_payload)
+    rep.check(not (own - described),
+              f"Kazde zdarzenie wlasne ma opisany ladunek ({len(own)} zdarzen)",
+              f"bez opisu: {', '.join(sorted(own - described))}")
+    rep.check(not (described - own),
+              "Opisy ladunkow dotycza istniejacych zdarzen wlasnych",
+              f"opisane, lecz niezadeklarowane: {', '.join(sorted(described - own))}")
+    rep.check(not (set(dev.device_event_payloads) & set(dev.device_events_without_payload)),
+              "Zdarzenie wlasne nie jest zarazem bezdanowe i z ladunkiem")
+
+    # Spojnosc ukladow: offsety ciagle od zera, dlugosc miesci sie w ramce CAN,
+    # bity i wartosci bez powtorzen i w zakresie typu pola. Kontrole sa zbiorcze
+    # — szczegol trafia do komunikatu, zeby raport nie rosl o wiersz na pole.
+    bad_off, too_long, bad_bits, bad_names, bad_type = [], [], [], [], []
+    for ev, fields in sorted(dev.resolved_event_payloads().items()):
+        pos = 0
+        for f in fields:
+            if f["offset"] != pos:
+                bad_off.append(f"{ev}.{f['name']}: offset {f['offset']}, oczekiwano {pos}")
+            pos += spec_mod.CTYPE_SIZE[f["ctype"]] * f.get("len", 1)
+
+            width = 8 * spec_mod.CTYPE_SIZE[f["ctype"]] * f.get("len", 1)
+            bits = f.get("bits") if isinstance(f.get("bits"), list) else []
+            nums = [b["bit"] for b in bits]
+            if _dups(nums):
+                bad_bits.append(f"{ev}.{f['name']}: powtorzone bity {_dups(nums)}")
+            poza = [n for n in nums if not 0 <= n < width]
+            if poza:
+                bad_bits.append(f"{ev}.{f['name']}: bity {poza} poza polem {width}-bitowym")
+
+            vals = f.get("values") or []
+            names = [b["name"] for b in bits] + [v["name"] for v in vals]
+            if _dups(names):
+                bad_names.append(f"{ev}.{f['name']}: powtorzone nazwy {_dups(names)}")
+            if _dups([v["value"] for v in vals]):
+                bad_names.append(f"{ev}.{f['name']}: powtorzone wartosci")
+            # YAML 1.1 czyta gole ON/OFF/YES/NO jako wartosci logiczne, przez co
+            # nazwa trafia do generatora jako True/False i wychodzi z niego jako
+            # MPC_..._True. Cicho, bo sam plik wyglada poprawnie.
+            nie_lancuch = [n for n in names if not isinstance(n, str)]
+            if nie_lancuch:
+                bad_type.append(f"{ev}.{f['name']}: {nie_lancuch}")
+        if pos > 8:
+            too_long.append(f"{ev}: {pos} B")
+
+    n_pol = sum(len(f) for f in dev.resolved_event_payloads().values())
+    rep.check(not bad_off, f"Offsety ladunkow zdarzen ciagle od zera ({n_pol} pol)",
+              "; ".join(bad_off))
+    rep.check(not too_long, "Ladunki zdarzen miesza sie w ramce CAN",
+              f"zdarzenia nie sa segmentowane, limit 8 B: {'; '.join(too_long)}")
+    rep.check(not bad_bits, "Bity pol unikalne i w zakresie typu",
+              "; ".join(bad_bits))
+    rep.check(not bad_names, "Nazwy i wartosci pol wyliczeniowych unikalne",
+              "; ".join(bad_names))
+    rep.check(not bad_type, "Nazwy wartosci sa lancuchami",
+              f"YAML odczytal jako inny typ — uj w cudzyslow: {'; '.join(bad_type)}")
+
     # --- parametry ----------------------------------------------------------
     dp_first, dp_last = base.range_for("param_ids", "device_specific")
     dp = {p["id"]: p["name"] for p in dev.device_params}
@@ -351,6 +432,82 @@ def validate_device(dev: spec_mod.DeviceSpec, rep: Report) -> None:
 # --------------------------------------------------------------------------- #
 #  Miedzy urzadzeniami
 # --------------------------------------------------------------------------- #
+def _norm_cap(s: str) -> str:
+    """Nazwa zdolnosci bez roznic zapisu: PARAMS_NV i ParamsNv to jedno."""
+    return s.replace("_", "").upper()
+
+
+def validate_csharp_host(devices: list[spec_mod.DeviceSpec], rep: Report) -> None:
+    """Kontrola recznie utrzymywanych kopii w hoscie C# (ADR 0004).
+
+    CanSensorHub jako jedyny odbiorca protokolu nie korzysta z generatora —
+    warstwa protokolu jest tam przepisana w C#. Zbior zdolnosci istnieje wiec
+    u niego jako literal, z ktorego korzysta symulator przy budowaniu sztucznej
+    ramki identyfikacyjnej. Rozejscie sie z device.yaml sprawia, ze wezel
+    symulowany opisuje sie inaczej niz rzeczywisty, czyli narzedzie sluzace do
+    pracy bez sprzetu przestaje odwzorowywac sprzet.
+
+    Usuniecia kopii nie da sie dzis zastosowac: maska pochodzi z device.yaml
+    kazdego wezla, a te leza w repozytoriach, ktorych publiczny CanSensorHub
+    nie wpina. Kontrola zastepuje zatem usuniecie kopii jej pilnowaniem —
+    uzasadnienie w ADR 0004.
+
+    Pomijana, gdy CanSensorHub nie jest rozwiniety obok. Miejscem uruchomienia
+    jest drzewo robocze z wszystkimi repozytoriami rodziny, czyli dokladnie to,
+    w ktorym zmienia sie device.yaml.
+    """
+    src = pathlib.Path(__file__).resolve().parents[2] / "CanSensorHub" / "src"
+    if not src.is_dir():
+        return
+
+    rep.section("Kopie w hoscie C# (CanSensorHub, ADR 0004)")
+
+    # 1. Wyliczenie DeviceCapability wobec sekcji 'capabilities' warstwy wspolnej.
+    core = src / "CanSensorHub.Core" / "Protocol" / "DeviceIdentity.cs"
+    if not core.is_file():
+        rep.warn(False, "DeviceIdentity.cs odnaleziony", f"nie ma pliku {core}")
+    else:
+        txt = core.read_text(encoding="utf-8", errors="replace")
+        blok = re.search(r"enum\s+DeviceCapability\s*:\s*uint\s*\{(.*?)\n\}", txt, re.S)
+        cs_bits = {}
+        if blok:
+            for name, shift in re.findall(r"(\w+)\s*=\s*1u\s*<<\s*(\d+)", blok.group(1)):
+                cs_bits[_norm_cap(name)] = int(shift)
+        yaml_bits = {c["name"]: c["bit"]
+                     for c in (devices[0].base.common.get("capabilities") or [])}
+        rozjazd = sorted(f"{n}: YAML bit {b}, C# bit {cs_bits.get(_norm_cap(n))}"
+                         for n, b in yaml_bits.items()
+                         if cs_bits.get(_norm_cap(n)) != b)
+        rep.check(not rozjazd,
+                  f"Wyliczenie DeviceCapability zgodne z warstwa wspolna "
+                  f"({len(yaml_bits)} zdolnosci)",
+                  "; ".join(rozjazd))
+
+    # 2. Maski per-wezel wobec 'capabilities' w device.yaml danego wezla.
+    for dev in devices:
+        modul = dev.name.capitalize()
+        plik = (src / f"CanSensorHub.Modules.{modul}" / "Protocol"
+                / f"{modul}Protocol.cs")
+        if not plik.is_file():
+            rep.warn(False, f"Maska zdolnosci modulu {modul} odnaleziona",
+                     f"nie ma pliku {plik}")
+            continue
+        txt = plik.read_text(encoding="utf-8", errors="replace")
+        blok = re.search(r"class\s+\w*Capabilities\s*\{(.*?)\n\}", txt, re.S)
+        if not blok:
+            rep.warn(False, f"Maska zdolnosci modulu {modul} rozpoznana",
+                     "nie znaleziono klasy *Capabilities")
+            continue
+        cs = {_norm_cap(n) for n in re.findall(r"DeviceCapability\.(\w+)",
+                                               blok.group(1))}
+        yaml = {_norm_cap(c) for c in dev.device.get("capabilities", [])}
+        rep.check(cs == yaml,
+                  f"Maska {modul}Capabilities zgodna z device.yaml "
+                  f"({len(yaml)} zdolnosci)",
+                  f"tylko w C#: {sorted(cs - yaml)}; "
+                  f"tylko w device.yaml: {sorted(yaml - cs)}")
+
+
 def validate_cross(devices: list[spec_mod.DeviceSpec], rep: Report) -> None:
     if len(devices) < 2:
         return
@@ -429,6 +586,7 @@ def main() -> int:
     for dev in devices:
         validate_device(dev, rep)
     validate_cross(devices, rep)
+    validate_csharp_host(devices, rep)
 
     print("\n" + "=" * 72)
     if rep.errors:

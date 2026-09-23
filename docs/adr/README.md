@@ -13,6 +13,7 @@ nie da się już zmienić.
 | [0001](0001-capabilities-odpowiada-implementacji.md) | `CAPABILITIES` zgłasza dokładnie to, co zaimplementowane — obsługi dopisywane w obu węzłach | przyjęta |
 | [0002](0002-wspolne-zrodla-bootloadera.md) | Wspólne źródła bootloadera: MPCC wpięty, MPSWP_BL pozostaje zamrożony | przyjęta |
 | [0003](0003-uklady-ladunkow.md) | Układy ładunków jako dane w `common.yaml`, nie proza w opisach; układ odpowiedzi `READ_AVG` | przyjęta |
-| [0004](0004-powielenie-maski-zdolnosci.md) | Powielenie maski zdolności po stronie C# — dług przyjęty świadomie | **propozycja, do akceptacji** |
+| [0004](0004-powielenie-maski-zdolnosci.md) | Powielenie maski zdolności po stronie C# | przyjęty |
+| [0005](0005-ladunki-po-stronie-urzadzenia.md) | Układy ładunków po stronie urządzenia | przyjęty |
 
 Decyzje dotyczące pojedynczego urządzenia zapisuje się w jego repozytorium.

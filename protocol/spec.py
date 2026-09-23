@@ -174,6 +174,45 @@ class DeviceSpec:
         return self.raw.get("device_params") or []
 
     @property
+    def device_event_payloads(self) -> dict:
+        """Uklady ladunkow zdarzen wlasnych urzadzenia — ksztalt jak w warstwie wspolnej."""
+        return self.raw.get("device_event_payloads") or {}
+
+    @property
+    def device_events_without_payload(self) -> list[str]:
+        """Zdarzenia wlasne bez danych. Wymienione jawnie, zeby odroznic
+        'urzadzenie mowi: brak danych' od 'urzadzenie nie rozstrzyga'."""
+        return self.raw.get("device_events_without_payload") or []
+
+    @property
+    def universal_event_field_bits(self) -> dict:
+        """Bity pol, ktorych znaczenie warstwa wspolna odsyla do urzadzenia.
+
+        Klucz ma postac 'ZDARZENIE.POLE' i odpowiada polu oznaczonemu
+        w common.yaml jako 'bits: device_specific'. Warstwa wspolna nie moze
+        tych bitow nadac, bo zaleza od peryferiow wezla — ale odeslanie bez
+        adresu znaczyloby tyle, co ich brak.
+        """
+        return self.raw.get("universal_event_field_bits") or {}
+
+    def resolved_event_payloads(self) -> dict:
+        """Ladunki zdarzen widziane przez ten wezel: uniwersalne z wypelnionymi
+        bitami device-specific, plus wlasne."""
+        out = {}
+        filled = self.universal_event_field_bits
+        for ev, fields in (self.base.common.get("event_payloads") or {}).items():
+            merged = []
+            for f in fields:
+                if f.get("bits") == "device_specific":
+                    f = dict(f)
+                    bits = filled.get(f"{ev}.{f['name']}")
+                    f["bits"] = list(bits) if bits else "device_specific"
+                merged.append(f)
+            out[ev] = merged
+        out.update(self.device_event_payloads)
+        return out
+
+    @property
     def all_opcodes(self) -> list[dict]:
         """Uniwersalne + powszechnej praktyki obslugiwane + device-specific."""
         base = list(self.base.common["universal_opcodes"])
