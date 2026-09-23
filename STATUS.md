@@ -17,7 +17,7 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 |---|---|---|
 | 0 | Domknięcie stanu wyjściowego, tagi `pre-profile2`, archiwum obrazów firmware | gotowe |
 | 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
-| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.1 build 9, 36/36 kontroli; badanie zgodności 3.3 build 11: 97 PASS) — **zaległość: grupa H, stabilność 24 h, odłożona** |
+| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.4 build 12, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — **zaległość: grupa H, stabilność 24 h, odłożona** |
 | 3 | Hosty: CanSensorHub, CanSensorLoggerPi | gotowe |
 | 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 3, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — bez zaległości |
 | 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — brak gotowego sprzętu/PCB |
@@ -231,9 +231,13 @@ zweryfikowany na sprzęcie (36/36 kontroli grup C–G, procedura
 [`MPSWP/docs/TEST_PROFILE2.md`](https://github.com/bartkepl/MPSWP/blob/main/docs/TEST_PROFILE2.md)).
 Kolejne obrazy: 3.2 build 10 (domknięcie zakresu `CAPABILITIES`), 3.3 build 11
 (poprawki `CHN-004`/`CHN-005`, układy ładunków z ADR 0003) i **3.4 build 12**
-(zdarzenie `CONFIG_CHANGED` po zapisie parametru). Ostatni jest
-zarchiwizowany, lecz **niewgrany** — manifest niesie status weryfikacji
-niepotwierdzony, a węzeł pracuje nadal na build 11.
+(zdarzenie `CONFIG_CHANGED` po zapisie parametru). Ostatni wgrany i zbadany
+2026-09-23: **99 PASS, 0 FAIL, 1 WARN**.
+
+Między build 11 a 12 zmieniły się dwa werdykty, lecz tylko jeden za sprawą
+firmware: `WR-007` (WARN → PASS) to zasługa obrazu, a `TLM-005` (FAIL → PASS)
+— zasługa poprawki testera z 2026-09-22. Rozróżnienie odnotowane wprost, żeby
+przyszły przegląd nie przypisał firmware zasługi, której nie ma.
 
 Zaległość odłożona świadomie: grupa H (praca ciągła 24 h, liczniki po dobie,
 test odłączenia magistrali) — do wykonania później, nie w ramach etapu 6.
@@ -247,12 +251,9 @@ Jedyne pozostałe zastrzeżenie, `CHN-005`, jest do obserwacji: `READ_AVG` róż
 się od ostatniej telemetrii o 0,1–0,3 °C, co odpowiada upływowi czasu między
 pomiarami.
 
-**Do zmierzenia osobno:** okres `HEARTBEAT` na MPCC wypada 18 406 ms przy
-nastawie 10 000 ms, wobec 13 138 ms w poprzednim obrazie i 11 061 ms na MPSWP.
-Odchyłka nie mieści się w tym, co tłumaczy jitter planisty, a jej wzrost nie ma
-związku z zakresem poprawki. Podstawa jest wątła — każdy przebieg objął dwa
-zdarzenia — więc rozstrzygnięcie wymaga pomiaru na dłuższym oknie, bez
-równoczesnego obciążenia węzła badaniem.
+Raportowany okres `HEARTBEAT` (18 406 ms przy nastawie 10 000 ms) **nie jest
+odchyłką węzła** — to usterka kontroli `TIM-005`, opisana w zagadnieniach
+otwartych niżej.
 
 **Etap 5 — CanGnssNode, CanGeigerProbe — pominięty.** Powód: brak gotowego
 sprzętu/PCB dla obu węzłów w chwili podjęcia decyzji (2026-09-19). Rejestry
@@ -331,6 +332,7 @@ urządzeń, bez wiedzy o typie wpisanej w niego samego:
 |---|---|---|---|
 | MPSWP `0x01` | 3.2 build 10 | 2026-09-20 | 81 PASS, 3 FAIL, 2 WARN |
 | MPSWP `0x01` | 3.3 build 11 | 2026-09-20 | 97 PASS, 1 FAIL, 2 WARN |
+| MPSWP `0x01` | 3.4 build 12 | 2026-09-23 | 99 PASS, 0 FAIL, 1 WARN |
 | MPCC `0x10` | 0.2 build 2 | 2026-09-22 | 98 PASS, 1 FAIL, 1 WARN |
 | MPCC `0x10` | 0.2 build 3 | 2026-09-23 | 99 PASS, 0 FAIL, 1 WARN |
 
@@ -343,6 +345,10 @@ Poprawka testera z 2026-09-22: `TLM-005` znosi zerowanie licznika sekwencji
 następujące po zdarzeniu `BOOT`, czyli po restarcie zadanym przez sam tester.
 Dotąd przebieg na poziomie `full` kończył się werdyktem NIEZGODNY z powodu
 działania, które tester sam wywołał.
+
+**Oba węzły magistrali są dziś bez pozycji FAIL**: MPSWP 3.4 build 12 i MPCC
+0.2 build 3 kończą badanie werdyktem ZGODNY Z ZASTRZEŻENIAMI, z jednym i tym
+samym zastrzeżeniem `CHN-005`.
 
 ## Uzgodnienie CAPABILITIES z implementacją
 
@@ -424,6 +430,28 @@ w [ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md), w stanie
   [ADR 0003](docs/adr/0003-uklady-ladunkow.md)), a wynikające z nich poprawki
   firmware weszły w MPSWP 3.3 build 11 i w MPCC 0.2 build 2. `READ_AVG` nie
   blokuje już niczego.
+- **Usterka testera — `TIM-005` mierzy okres zdarzeń w poprzek resetu.**
+  Kontrola liczy odstęp między kolejnymi zdarzeniami `HEARTBEAT` bez względu na
+  to, czy leży między nimi `BOOT`. Przebieg na poziomie `full` sam zadaje
+  `RESET`, więc jeden z odstępów zawsze obejmuje restart, po którym licznik
+  okresu startuje od zera — a przy dwóch zdarzeniach w oknie obserwacji ten
+  jeden odstęp jest całą medianą.
+
+  | Przebieg | Raport | Okres faktyczny od `BOOT` |
+  |---|---|---|
+  | MPSWP 3.3 build 11 | 11 061 ms | 9,82 s |
+  | MPSWP 3.4 build 12 | 17 970 ms | 9,83 s |
+  | MPCC 0.2 build 2 | 13 138 ms | 9,80 s |
+  | MPCC 0.2 build 3 | 18 406 ms | 9,80 s |
+
+  Nastawa `HEARTBEAT_PERIOD` wynosi we wszystkich przypadkach 10 000 ms, więc
+  **oba węzły są poprawne**. Jest to ta sama klasa defektu, co naprawiona
+  w `TLM-005` 2026-09-22: tester zgłasza skutek działania, które sam wywołał.
+  Poprawka objęła licznik sekwencji telemetrii i nie sięgnęła pomiaru okresu
+  zdarzeń — `TIM-005` nie zna `BOOT` jako granicy, przez którą nie wolno liczyć
+  odstępu. Naturalnym domknięciem jest ta sama zasada w obu miejscach: żadna
+  kontrola nie liczy wielkości ciągłej w poprzek restartu.
+
 - **Luka w standardzie — `Z6`:** wartości pól wyliczeniowych i bitmapowych
   w ładunkach zdarzeń istnieją wyłącznie jako proza w polu `desc`
   (`CONFIG_CHANGED.SOURCE`, `BOOT.RESET_CAUSE`, `HEARTBEAT.FLAGS`,
