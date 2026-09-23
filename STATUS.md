@@ -3,21 +3,23 @@
 Dokument roboczy: bieżący etap, przyjęte ustalenia, następne kroki.
 Aktualizowany na koniec każdej sesji roboczej.
 
-**Ostatnia aktualizacja: 2026-09-20**
+**Ostatnia aktualizacja: 2026-09-23**
 
 ## Etapy
 
 Kolejność zmieniona 2026-09-19: etap 4 wstrzymany, etap 5 pominięty na razie
-(brak sprzętu), etap 6 wysunięty na bieżący. Uzasadnienie przy każdym etapie
-niżej.
+(brak sprzętu), etap 6 wysunięty na bieżący. Etap 4 wznowiony i domknięty
+2026-09-22 — przerwa okazała się krótsza, niż zakładano, ponieważ specyfikacja
+`MPCC/protocol/device.yaml` była gotowa od etapu 1 i wznowienie nie wymagało
+ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 
 | Etap | Zakres | Stan |
 |---|---|---|
 | 0 | Domknięcie stanu wyjściowego, tagi `pre-profile2`, archiwum obrazów firmware | gotowe |
 | 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
-| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.1 build 9, 36/36 kontroli) — **zaległość: grupa H, stabilność 24 h, odłożona** |
+| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.1 build 9, 36/36 kontroli; badanie zgodności 3.3 build 11: 97 PASS) — **zaległość: grupa H, stabilność 24 h, odłożona** |
 | 3 | Hosty: CanSensorHub, CanSensorLoggerPi | gotowe |
-| 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | **wstrzymane** — częściowo wykonane (zamiana symboli `WSC_`→`MPC_`, rejestracja czujnika AFE, poprawka indeksowania `s_seq`), reszta odłożona |
+| 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 2, badanie zgodności: 98 PASS, 1 FAIL) — **zaległość: obraz 0.2 build 3 z poprawką `SEN-005`, do zbudowania i zbadania** |
 | 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — brak gotowego sprzętu/PCB |
 | 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg [`TODO.md`](../TODO.md) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
 
@@ -79,6 +81,51 @@ wersję CubeIDE — zgłasza błąd przy sekcji `.ARM.extab`. Kompilacja lokalna
 zatem wyłącznie kontroli poprawności źródeł; artefaktów z niej nie należy
 traktować jako obrazu produkcyjnego.
 
+**Etap 4 — MPCC na profilu 2.** Drugi węzeł magistrali, przeniesiony na tę samą
+bazę. Plan i stan pozycji: [`MPCC/docs/PLAN_MIGRACJI_PROFIL2.md`](https://github.com/bartkepl/MPCC/blob/main/docs/PLAN_MIGRACJI_PROFIL2.md).
+Zakres wykonany:
+
+- porządki w repozytorium: usunięty `docs/BOOTLOADER_CAN_UART_PLAN.md`
+  sprzeczny z `firmware/MPCC_BL/PROTOCOL.md` w parametrach bezpieczeństwa
+  aktualizacji, 678 śledzonych artefaktów budowy, brakujący `.gitignore`;
+- handlery profilu 2 w komplecie: `GET_INFO` 28 B z jawnie zerowanym buforem,
+  `LOAD_DEFAULTS` z bajtem zabezpieczającym, egzekwowanie `CAL_LOCK`, komendy
+  uniwersalne 0x12–0x16 oraz powszechnej praktyki 0x20–0x22;
+- wykrywanie konfliktu adresu: `PING` na własny adres przed pierwszą
+  telemetrią, okno 250 ms, zdarzenie `ADDR_CONFLICT`, wstrzymanie telemetrii;
+- warstwa CAN: `wsc_can_send_wait()`, rozdzielone liczniki,
+  `TransmitFifoPriority` włączone w `main.c` **oraz** w `.ioc`;
+- bootloader przebudowany na wspólne źródła (usuwa usterkę okna „knock"),
+  wersja wire 1.1, wgrany przez SWD;
+- hosty: moduł `Modules.Mpcc` w CanSensorHub na profilu 2, `app/milpsucan`
+  na bibliotece `mpcan`.
+
+| Weryfikacja | Wynik |
+|---|---|
+| Zgodność ekosystemu | 55 kontroli |
+| Badanie zgodności węzła (`canconf`, poziom `full`) | 98 PASS, 1 FAIL, 1 WARN, 6 SKIP, 8 INFO |
+| Moduł MPCC w CanSensorHub | kompilacja bez ostrzeżeń, testy 111/111 |
+
+Archiwum obrazów: `MPCC/releases/` — `app-v0.2-build2` i `bootloader-v1.1`,
+wraz z manifestami i zasadami archiwizacji. MPCC ma dostęp przez SWD, więc
+utrata obrazu nie odcina drogi przywrócenia; archiwizuje się go dlatego, że
+jest **jedynym opisem tego, co pracowało w węźle podczas danego badania**.
+
+**Jedyna pozycja FAIL — `SEN-005` — okazała się usterką sięgającą poza werdykt
+testera.** Węzeł wysyłał rekordy `READ_SENSOR` po 5 B zamiast 6 B opisanych
+w `record_layouts.sensor_reading`, bez bajtu `READING_STATUS`. Odbiorca iteruje
+po strumieniu stałym krokiem wynikającym z układu rekordu, więc
+`mpcan.decode_sensor_stream` na ładunku 5 B nie wykonywał ani jednego obrotu
+pętli (odczyt przepadał bez sygnału), a na 15 B sklejał dwa rekordy
+z sąsiednich, z przesuniętymi wartościami. Dotyczyło GUI i rejestratora
+w `app/milpsucan`. Poprawione w firmware i w module MPCC CanSensorHub;
+podniesienie do 0.2 build 3. Opis: [`MPCC/docs/poprawki-zgodnosci.md`](https://github.com/bartkepl/MPCC/blob/main/docs/poprawki-zgodnosci.md).
+
+Pozostałe zgłoszenia raportu nie są usterkami węzła. Warta odnotowania
+zbieżność: mediana odpowiedzi jednoramkowej 50,54 ms wobec 50,57 ms na MPSWP
+i identyczny okres telemetrii 2001 ms — warstwa protokołu zachowuje się w obu
+węzłach tak samo, mimo że tor pomiarowy ADC w MPCC pozostaje nieuruchomiony.
+
 ## Ograniczenia zmian w węzłach
 
 Zakres swobody różni się między węzłami i wyznacza kolejność prac.
@@ -120,8 +167,14 @@ migracji wskazuje na zmianę protokołu. Migracja MPCC łączyłaby zmianę prot
 z uruchamianiem nieprzetestowanego toru pomiarowego, co utrudnia rozdzielenie
 przyczyn błędu.
 
-Prace nad bootloaderem prowadzone są równolegle na MPCC: dostęp przez SWD, a
-jego bootloader i tak wymaga przebudowy ze względu na usterkę okna „knock".
+Prace nad bootloaderem prowadzone były równolegle na MPCC: dostęp przez SWD, a
+jego bootloader i tak wymagał przebudowy ze względu na usterkę okna „knock".
+
+Rozstrzygnięcie potwierdziło się. Migracja MPCC, wykonana po zamknięciu
+etapu 2, przebiegła na gotowym i sprawdzonym zestawie rozwiązań: jedyna pozycja
+FAIL jej badania (`SEN-005`) dotyczy układu rekordu, a nie warstwy protokołu,
+i żadna anomalia nie wymagała rozstrzygania między przyczyną protokołową
+a sprzętową.
 
 ## Ustalenia projektowe
 
@@ -156,8 +209,10 @@ niemożność zmiany firmware.
 opcode'y aplikacyjne i zaliczała je jako „knock", przez co część startów
 kończyła się pozostaniem w trybie programowania zamiast uruchomieniem
 aplikacji. Wersja MPSWP zawiera poprawkę, która nie została przeniesiona.
-Wspólne źródło bazuje na wersji poprawionej. MPCC wymaga przebudowy i wgrania
-bootloadera przez SWD.
+Wspólne źródło bazuje na wersji poprawionej. MPCC został przebudowany na wspólne
+źródła i wgrany przez SWD 2026-09-20 — bootloader wersji wire 1.1, archiwum
+`MPCC/releases/bootloader-v1.1/`. Usterka nie występuje już w żadnym węźle
+magistrali.
 
 ## Zakres zmian w MPCC względem stanu wyjściowego
 
@@ -170,17 +225,22 @@ symboli `WSC_` → `MPC_`.
 **Etap 2 — zamknięty**, poza grupą H. Firmware 3.1 build 9 wgrany i
 zweryfikowany na sprzęcie (36/36 kontroli grup C–G, procedura
 [`MPSWP/docs/TEST_PROFILE2.md`](https://github.com/bartkepl/MPSWP/blob/main/docs/TEST_PROFILE2.md)).
+Kolejne obrazy: 3.2 build 10 (domknięcie zakresu `CAPABILITIES`), 3.3 build 11
+(poprawki `CHN-004`/`CHN-005`, układy ładunków z ADR 0003) i **3.4 build 12**
+(zdarzenie `CONFIG_CHANGED` po zapisie parametru). Ostatni jest
+zarchiwizowany, lecz **niewgrany** — manifest niesie status weryfikacji
+niepotwierdzony, a węzeł pracuje nadal na build 11.
+
 Zaległość odłożona świadomie: grupa H (praca ciągła 24 h, liczniki po dobie,
 test odłączenia magistrali) — do wykonania później, nie w ramach etapu 6.
 
-**Etap 4 — MPCC — wstrzymany.** Wykonano zamianę symboli i rejestracji
-(commit `firmware/MPCC`), nie wykonano: handlerów profilu 2 (`GET_INFO` 28 B,
-`GET_CAPABILITIES`, `LIST_PARAMS`, `LIST_CHANNELS`, `SET_TIME_SYNC`,
-`GET_COUNTERS`), warstwy CAN (`wsc_can_send_wait`, `TransmitFifoPriority`),
-przebudowy bootloadera na wspólne źródła (usuwa usterkę okna „knock") i wgrania
-przez SWD. Specyfikacja `MPCC/protocol/device.yaml` jest gotowa od etapu 1;
-wznowienie nie wymaga ponownej analizy, tylko kontynuacji. Powód wstrzymania:
-zmiana priorytetu na etap 6.
+**Etap 4 — MPCC — zamknięty**, poza jedną pozycją. Firmware 0.2 build 2 wgrany
+przez SWD i zbadany testerem zgodności (98 PASS, 1 FAIL, 1 WARN); bootloader
+przebudowany na wspólne źródła i wgrany. Zaległość: obraz **0.2 build 3**
+z poprawką `SEN-005` — zmiana w firmware i hostach jest wykonana, pozostaje
+budowa w STM32CubeIDE, wgranie przez SWD, archiwizacja i powtórne badanie.
+Oczekiwany wynik: 99 PASS, bez pozycji FAIL. Podmoduł `common/` bez zmian, więc
+`base_hash` pozostaje `6be300217e79206b` i oba raporty są wprost porównywalne.
 
 **Etap 5 — CanGnssNode, CanGeigerProbe — pominięty.** Powód: brak gotowego
 sprzętu/PCB dla obu węzłów w chwili podjęcia decyzji (2026-09-19). Rejestry
@@ -196,6 +256,12 @@ projektów. Zakres i lista pozycji: [`TODO.md`](../TODO.md) w korzeniu
 następuje repozytorium po repozytorium, na sygnał — ten dokument nie powiela
 listy, żeby nie powstały dwa niezależnie aktualizowane źródła tego samego
 stanu.
+
+Zamknięte repozytoria: **CanBusCommon** (2026-09-19), **MPSWP** (2026-09-23)
+i **MPCC** (2026-09-23; część pozycji odpadła wraz z usunięciem
+`docs/BOOTLOADER_CAN_UART_PLAN.md` w grupie A planu migracji). Otwarte
+pozostają: CanGeigerProbe, CanGnssNode, CanSensorHub, CanSensorLoggerPi,
+ControlPanelV3s/CanSensorHub-Firmware, ControlPanelV3S i PiCanHat.
 
 Poza pozycjami z `TODO.md`: karty referencyjne `PROTOCOL_CORE.md`,
 `ADDRESS_PLAN.md` i `CONFORMANCE.md` (zapowiedziane w tym dokumencie) oraz
@@ -246,6 +312,25 @@ określa dla nich wymagań, a liczba wzięta z sufitu zaczęłaby żyć jako kry
 Raporty JSON z kolejnych przebiegów są materiałem, z którego progi dałoby się
 kiedyś wyprowadzić.
 
+**Przebiegi na żywym sprzęcie.** Tester został użyty na dwóch różnych typach
+urządzeń, bez wiedzy o typie wpisanej w niego samego:
+
+| Węzeł | Obraz | Data | Wynik |
+|---|---|---|---|
+| MPSWP `0x01` | 3.2 build 10 | 2026-09-20 | 81 PASS, 3 FAIL, 2 WARN |
+| MPSWP `0x01` | 3.3 build 11 | 2026-09-20 | 97 PASS, 1 FAIL, 2 WARN |
+| MPCC `0x10` | 0.2 build 2 | 2026-09-22 | 98 PASS, 1 FAIL, 1 WARN |
+
+Z siedmiu zgłoszeń pierwszego przebiegu **trzy okazały się usterkami testera lub
+lukami w standardzie**, nie węzła — proporcja wysoka, lecz zgodna z tym, czego
+należy oczekiwać przy pierwszym uruchomieniu narzędzia na rzeczywistym sprzęcie.
+Rozstrzygnięcia: [`docs/zgloszenia-zgodnosci.md`](docs/zgloszenia-zgodnosci.md).
+
+Poprawka testera z 2026-09-22: `TLM-005` znosi zerowanie licznika sekwencji
+następujące po zdarzeniu `BOOT`, czyli po restarcie zadanym przez sam tester.
+Dotąd przebieg na poziomie `full` kończył się werdyktem NIEZGODNY z powodu
+działania, które tester sam wywołał.
+
 ## Uzgodnienie CAPABILITIES z implementacją
 
 Zagadnienie międzyrepozytoryjne, wykryte 2026-09-20 podczas rozpisywania etapu 4.
@@ -269,22 +354,27 @@ otrzymując `ERR_UNKNOWN_CMD`. Deklaracja ponad stan jest zatem gorsza od
 niezgłoszenia zdolności. Tester zgodności bada to kontrolami `CAP-010`
 i `CAP-011`; przy obecnym firmware **oba węzły ich nie przechodzą**.
 
-Odstępstwo nie powoduje dziś awarii, ponieważ żaden host nie rozgałęzia się
-jeszcze na bitmapie: w CanSensorHub metoda `Supports()` jest zdefiniowana, lecz
-nigdzie nie wywoływana, a rejestrator dekoduje ramkę identyfikacyjną bez
-podejmowania decyzji na jej podstawie. Jest to usterka utajona — ujawni ją
-pierwszy host, który zacznie bitmapie ufać, czyli dokładnie ten scenariusz, dla
-którego bitmapa powstała.
+Odstępstwo nie powodowało awarii, ponieważ żaden host nie rozgałęział się na
+bitmapie: w CanSensorHub metoda `Supports()` była zdefiniowana, lecz nigdzie nie
+wywoływana, a rejestrator dekodował ramkę identyfikacyjną bez podejmowania
+decyzji na jej podstawie. Była to usterka utajona — ujawniłby ją pierwszy host,
+który zacząłby bitmapie ufać, czyli dokładnie ten scenariusz, dla którego
+bitmapa powstała.
 
-**Zakres prac w trzech repozytoriach:**
+**Zakres prac w trzech repozytoriach — wykonany:**
 
 | Repozytorium | Zakres | Stan |
 |---|---|---|
-| MPCC | dopisać cztery obsługi — [`docs/PLAN_MIGRACJI_PROFIL2.md`](https://github.com/bartkepl/MPCC/blob/main/docs/PLAN_MIGRACJI_PROFIL2.md), pozycje B, D8, D9 | wariant przyjęty |
-| MPSWP | dopisać te same cztery obsługi — ten sam kod, dwa węzły | wariant przyjęty 2026-09-20 |
-| CanSensorHub | maska zdolności jest zapisaną na sztywno kopią (`MpswpCapabilities.Mask`), z której korzysta symulator — musi wejść **w tym samym commicie** co zmiana `device.yaml` | wynika z powyższych |
+| MPCC | cztery obsługi — [`docs/PLAN_MIGRACJI_PROFIL2.md`](https://github.com/bartkepl/MPCC/blob/main/docs/PLAN_MIGRACJI_PROFIL2.md), pozycje B, D8, D9 | **wykonane** w fw 0.2 build 2 |
+| MPSWP | te same cztery obsługi — ten sam kod, dwa węzły | **wykonane** w fw 3.2 build 10 |
+| CanSensorHub | maska zdolności jest zapisaną na sztywno kopią (`MpswpCapabilities.Mask`, od migracji MPCC także `MpccCapabilities.Mask`) | **wykonane** wraz ze zmianą `device.yaml` |
 
-CanSensorLoggerPi nie wymaga zmian.
+CanSensorLoggerPi nie wymagał zmian.
+
+**Potwierdzone badaniem.** Kontrole `CAP-010` i `CAP-011` przechodzą na obu
+węzłach: grupa CAP daje 5 PASS w raporcie MPSWP 3.3 build 11 i w raporcie
+MPCC 0.2 build 2. Wcześniejsze zdanie tego dokumentu, że „przy obecnym firmware
+oba węzły ich nie przechodzą", opisywało stan sprzed tych obrazów.
 
 **Rozstrzygnięcie: dopisać obsługi w obu węzłach.** Uzasadnienie i odrzucony
 wariant: [ADR 0001](docs/adr/0001-capabilities-odpowiada-implementacji.md).
@@ -304,18 +394,39 @@ w czterech miejscach: `device.yaml` → `protocol_gen.h` → stała w C# → sym
 Powielenie tej samej klasy doprowadziło wcześniej do rozjechania
 `protocol_gen.py` w rejestratorze o całą generację protokołu. Domknięciem
 byłoby wyprowadzenie maski po stronie C# z tego samego źródła co reszta, a nie
-przepisywanie jej ręcznie.
+przepisywanie jej ręcznie. Migracja MPCC dodała **piątą kopię**
+(`MpccCapabilities.Mask`) i drugą utrzymywaną ręcznie; dług rozpisany
+w [ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md), w stanie
+**propozycja — do akceptacji**.
 
 ## Zagadnienia otwarte
 
-- Katalog `__pycache__` nadal śledzony w MPCC (potwierdzone 2026-09-19,
-  20 plików) — do wyłączenia w `.gitignore`; drobne, poza zakresem `TODO.md`.
 - Repozytorium prywatne do czasu zakończenia etapu 6.
-- **Zgłoszenia z badania zgodności MPSWP 3.2 build 10** — cztery pozycje po
-  stronie standardu i testera (układ odpowiedzi `READ_AVG`, strukturalne
-  opisy ładunków zdarzeń, ścieżka `READ_SENSOR` bez danych, długość
-  segmentów pośrednich): [`docs/zgloszenia-zgodnosci.md`](docs/zgloszenia-zgodnosci.md).
-  Pozycja `READ_AVG` blokuje poprawkę firmware w obu węzłach.
+- ~~Katalog `__pycache__` nadal śledzony w MPCC (20 plików).~~
+  **Domknięte** — repozytorium MPCC nie śledzi już żadnego takiego pliku.
+- ~~**Zgłoszenia z badania zgodności MPSWP 3.2 build 10** — pięć pozycji po
+  stronie standardu i testera; `READ_AVG` blokuje poprawkę firmware w obu
+  węzłach.~~ **Domknięte** — `Z1`–`Z5` rozstrzygnięte
+  ([`docs/zgloszenia-zgodnosci.md`](docs/zgloszenia-zgodnosci.md),
+  [ADR 0003](docs/adr/0003-uklady-ladunkow.md)), a wynikające z nich poprawki
+  firmware weszły w MPSWP 3.3 build 11 i w MPCC 0.2 build 2. `READ_AVG` nie
+  blokuje już niczego.
+- **Luka w standardzie — `Z6`:** wartości pól wyliczeniowych i bitmapowych
+  w ładunkach zdarzeń istnieją wyłącznie jako proza w polu `desc`
+  (`CONFIG_CHANGED.SOURCE`, `BOOT.RESET_CAUSE`, `HEARTBEAT.FLAGS`,
+  `SENSOR_IRQ.LINES`). ADR 0003 uczynił daną maszynową offsety i rozmiary, lecz
+  nie znaczenie zawartości. Skutek jest **obecny dziś w obu węzłach**: oba
+  trzymają `MPC_CFGSRC_*` lokalnie w `wsc_app.h`, więc zmiana wartości
+  w `common.yaml` rozejdzie się po cichu — generator tych stałych nie zna,
+  a walidator ich nie sprawdzi.
+- **[ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md) w stanie
+  „propozycja — do akceptacji":** powielenie maski zdolności po stronie C#.
+  Migracja MPCC dodała piątą kopię zbioru zdolności i drugą utrzymywaną
+  ręcznie.
+- Nieaktualny fragment w [`docs/zgloszenia-zgodnosci.md`](docs/zgloszenia-zgodnosci.md):
+  sekcja „Zależność po stronie węzłów" opisuje `CHN-004` i `CHN-005` jako
+  poprawki oczekujące, w tym drugą jako zablokowaną rozstrzygnięciem `Z1`.
+  Obie weszły do obu węzłów — sekcja wymaga przepisania albo usunięcia.
 - ~~**Luka w standardzie:** kodowanie bajtu typu parametru w `LIST_PARAMS`
   istnieje wyłącznie jako kolejność listy w `protocol/generate.py`.~~
   **Domknięte 2026-09-20** — przeniesione do `common.yaml` jako
