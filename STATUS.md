@@ -17,9 +17,9 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 |---|---|---|
 | 0 | Domknięcie stanu wyjściowego, tagi `pre-profile2`, archiwum obrazów firmware | gotowe |
 | 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
-| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.4 build 12, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — **zaległości: grupa H (stabilność 24 h, odłożona) oraz obraz 3.4 build 13 po regeneracji Z6** |
+| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.4 build 13, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — **zaległość: grupa H, stabilność 24 h, odłożona** |
 | 3 | Hosty: CanSensorHub, CanSensorLoggerPi | gotowe |
-| 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 3, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — **zaległość: obraz 0.2 build 4 po regeneracji Z6** |
+| 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 4, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — bez zaległości |
 | 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — brak gotowego sprzętu/PCB |
 | 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg [`TODO.md`](../TODO.md) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
 
@@ -298,8 +298,18 @@ zmiana dotyczy opisu, nie ramek.
 
 | Węzeł | Przed | Po | Stan obrazu |
 |---|---|---|---|
-| MPSWP | 3.4 build 12 | **3.4 build 13** | do zbudowania i wgrania |
-| MPCC | 0.2 build 3 | **0.2 build 4** | do zbudowania i wgrania |
+| MPSWP | 3.4 build 12 | **3.4 build 13** | wgrany i zbadany 2026-09-23 |
+| MPCC | 0.2 build 3 | **0.2 build 4** | wgrany i zbadany 2026-09-23 |
+
+Oba obrazy objęły zarazem `Z6` i `Z7`, żeby nie powstał obraz pośredni
+z połową domknięcia. Wynik badania jest na obu węzłach identyczny: **99 PASS,
+0 FAIL, 1 WARN, 7 SKIP, 7 INFO**, przy stemplu `b1ec71e207e367e3`.
+
+Względem poprzednich obrazów zmienił się werdykt jednej kontroli — `TIM-005`
+z INFO na SKIP. Nie jest to regres: jedyny zebrany odstęp między zdarzeniami
+`HEARTBEAT` obejmował `RESET` zadany przez sam tester, więc poprawka z 2026-09-23
+odrzuca go zamiast wliczać do mediany. Wcześniejsze przebiegi podawały w tym
+miejscu 11–18 s przy nastawie 10 s, czyli liczbę bez pokrycia.
 
 Podniesiono **wyłącznie numer budowy**, nie wersję firmware. Konwencja
 `device.yaml` wiąże `fw_version_minor` ze zmianą zgodną w zachowaniu węzła,
@@ -367,6 +377,8 @@ urządzeń, bez wiedzy o typie wpisanej w niego samego:
 | MPSWP `0x01` | 3.4 build 12 | 2026-09-23 | 99 PASS, 0 FAIL, 1 WARN |
 | MPCC `0x10` | 0.2 build 2 | 2026-09-22 | 98 PASS, 1 FAIL, 1 WARN |
 | MPCC `0x10` | 0.2 build 3 | 2026-09-23 | 99 PASS, 0 FAIL, 1 WARN |
+| MPSWP `0x01` | 3.4 build 13 | 2026-09-23 | 99 PASS, 0 FAIL, 1 WARN, 7 SKIP |
+| MPCC `0x10` | 0.2 build 4 | 2026-09-23 | 99 PASS, 0 FAIL, 1 WARN, 7 SKIP |
 
 Z siedmiu zgłoszeń pierwszego przebiegu **trzy okazały się usterkami testera lub
 lukami w standardzie**, nie węzła — proporcja wysoka, lecz zgodna z tym, czego
