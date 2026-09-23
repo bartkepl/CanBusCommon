@@ -10,7 +10,7 @@ firmware 3.2 build 10 (81 PASS, 3 FAIL, 2 WARN) oraz 3.3 build 11 na poziomie
 `MPSWP/releases/raport-app-v3.2-build10/`.
 
 !!! success "Stan: rozstrzygnięte po stronie warstwy wspólnej i testera"
-    Wszystkie pozycje domknięte 2026-09-20 —
+    `Z1`–`Z5` domknięte 2026-09-20, `Z6` — 2026-09-23; oba kroki objęte
     [ADR 0003](adr/0003-uklady-ladunkow.md). `base_hash` warstwy wspólnej
     zmienia się z `10363e131dd3a0b0` na `b1ec71e207e367e3` (dwa kroki —
     tabela w ADR).
@@ -24,8 +24,8 @@ firmware 3.2 build 10 (81 PASS, 3 FAIL, 2 WARN) oraz 3.3 build 11 na poziomie
     | Z5 | `TLM-005` znosi nieciągłość licznika następującą po zdarzeniu `BOOT` — usterka samego testera, bez zmian w standardzie |
     | Z6 | Wartości pól wyliczeniowych i bitmapowych jako dane (`values:` / `bits:`); generator emituje ich nazwy. Rozszerzenie ADR 0003, nie nowy ADR |
 
-    Pozostaje **regeneracja `protocol_gen` i poprawki firmware w obu
-    repozytoriach węzłów** — poza zakresem tej zmiany.
+    Regeneracja `protocol_gen` w obu węzłach **wykonana 2026-09-23**; wraz
+    z nią zniknęły lokalne kopie nazw. Pozostaje budowa i wgranie obrazów.
 
 Każde ustalenie zostało sprawdzone w kodzie firmware przed zakwalifikowaniem.
 W trzech z czterech przypadków **implementacja jest poprawna, a braki leżą
@@ -264,23 +264,28 @@ wzorem istniejących sekcji flag, a generator emituje dla nich nazwy.
 Do rozważenia, czy wprowadzać to jako ADR 0004, czy jako rozszerzenie 0003 —
 jest to ta sama zasada, tyle że niedociągnięta do końca przy pierwszym podejściu.
 
-### Stan tymczasowy w węzłach
+### Stan w węzłach — domknięty 2026-09-23
 
-Do czasu domknięcia oba węzły trzymają te trzy nazwy lokalnie, z komentarzem
-wskazującym to zgłoszenie. Zmiana wartości w `common.yaml` bez równoczesnej
-zmiany w obu węzłach rozejdzie się po cichu — czego generator nie wychwyci,
-bo tych stałych nie zna.
+Oba węzły trzymały te trzy nazwy lokalnie (`MPC_CFGSRC_*` w `wsc_app.h`), więc
+zmiana wartości w `common.yaml` rozeszłaby się po cichu — generator tych
+stałych nie znał. Po regeneracji korzystają z
+`MPC_EVT_CONFIG_CHANGED_SOURCE_{CAN,LOCAL,AUTO}`, a lokalne definicje zostały
+usunięte. Regeneracja wniosła 17 nowych stałych do nagłówka każdego węzła
+i **nie zmieniła ani jednej wartości istniejącej** poza samym `base_hash` —
+układ bajtów na magistrali pozostaje ten sam.
 
 ---
 
-## Zależność po stronie węzłów
+## Zależność po stronie węzłów — wykonana
 
-Osobnym torem prowadzone są dwie poprawki firmware, wspólne dla MPSWP i MPCC:
+Poprawki firmware wynikające z tych zgłoszeń, wspólne dla MPSWP i MPCC:
 
-| Kontrola | Zakres |
-|---|---|
-| `CHN-004` | `READ_AVG` nieznanego kanału zwraca `OK` zamiast `ERR_BAD_PARAM` — usterka niezależna od standardu |
-| `CHN-005` | dostosowanie układu odpowiedzi i usunięcie obcięcia — **czeka na rozstrzygnięcie Z1** |
+| Kontrola | Zakres | Stan |
+|---|---|---|
+| `CHN-004` | `READ_AVG` nieznanego kanału zwracał `OK` zamiast `ERR_BAD_PARAM` — usterka niezależna od standardu | MPSWP 3.3 build 11, MPCC 0.2 build 2 |
+| `CHN-005` | układ odpowiedzi wg `read_avg_layout`, usunięcie cichego obcięcia — wymagało rozstrzygnięcia `Z1` | MPSWP 3.3 build 11, MPCC 0.2 build 2 |
+| `WR-007` | brak zdarzenia `CONFIG_CHANGED` po zapisie parametru | MPSWP 3.4 build 12, MPCC 0.2 build 2 |
+| `SEN-005` | rekord `READ_SENSOR` krótszy o bajt `READING_STATUS` — dotyczyło wyłącznie MPCC | MPCC 0.2 build 3 |
 
-Rozstrzygnięcie Z1 należy zgłosić do planów obu węzłów, ponieważ blokuje
-drugą z tych pozycji.
+Wszystkie potwierdzone badaniem na sprzęcie: MPSWP 3.4 build 12 i MPCC 0.2
+build 3 kończą przebieg bez pozycji FAIL.

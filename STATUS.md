@@ -3,7 +3,7 @@
 Dokument roboczy: bieżący etap, przyjęte ustalenia, następne kroki.
 Aktualizowany na koniec każdej sesji roboczej.
 
-**Ostatnia aktualizacja: 2026-09-23** (druga sesja tego dnia)
+**Ostatnia aktualizacja: 2026-09-23** (trzecia sesja tego dnia)
 
 ## Etapy
 
@@ -17,9 +17,9 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 |---|---|---|
 | 0 | Domknięcie stanu wyjściowego, tagi `pre-profile2`, archiwum obrazów firmware | gotowe |
 | 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
-| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.4 build 12, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — **zaległość: grupa H, stabilność 24 h, odłożona** |
+| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.4 build 12, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — **zaległości: grupa H (stabilność 24 h, odłożona) oraz obraz 3.5 build 13 po regeneracji Z6** |
 | 3 | Hosty: CanSensorHub, CanSensorLoggerPi | gotowe |
-| 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 3, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — bez zaległości |
+| 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 3, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — **zaległość: obraz 0.2 build 4 po regeneracji Z6** |
 | 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — brak gotowego sprzętu/PCB |
 | 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg [`TODO.md`](../TODO.md) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
 
@@ -282,6 +282,35 @@ Poza pozycjami z `TODO.md`: karty referencyjne `PROTOCOL_CORE.md`,
 niego (CanSensorHub, CanGeigerProbe, ControlPanelV3S) — jako warunek wstępny
 upublicznienia — pozostaje w `TODO.md`, do wykonania per repozytorium.
 
+## Regeneracja po Z6 (2026-09-23)
+
+Domknięcie `Z6` zmieniło `base_hash` z `6be300217e79206b` na
+`b1ec71e207e367e3`, więc oba węzły wymagały regeneracji. Wykonana tego samego
+dnia, wraz z podniesieniem wskaźnika podmodułu `common/` na `33bed49`.
+
+**Rdzeń protokołu pozostaje nietknięty.** Porównanie plików generowanych przed
+regeneracją i po niej daje w obu węzłach ten sam wynik: jedyną **zmienioną**
+wartością jest sam `base_hash`. Wszystkie długości, offsety i listy pól są
+identyczne co do bajtu; nagłówek każdego węzła urósł o 17 nowych stałych
+(`MPC_EVT_BOOT_RESET_CAUSE_*`, `MPC_EVT_HEARTBEAT_FLAGS_*`,
+`MPC_EVT_CONFIG_CHANGED_SOURCE_*`). Na magistrali nie zmienia się nic —
+zmiana dotyczy opisu, nie ramek.
+
+| Węzeł | Przed | Po | Stan obrazu |
+|---|---|---|---|
+| MPSWP | 3.4 build 12 | **3.5 build 13** | do zbudowania i wgrania |
+| MPCC | 0.2 build 3 | **0.2 build 4** | do zbudowania i wgrania |
+
+Numer budowy podniesiono, ponieważ zmieniły się źródła firmware: znikły lokalne
+`MPC_CFGSRC_*`, a ich miejsce zajęły stałe generowane. Dopóki nowe obrazy nie
+zostaną wgrane, **repozytoria wyprzedzają sprzęt** — węzły pracują na build 12
+i build 3, a ich raporty zgodności noszą stempel `6be300217e79206b`. Kolejny
+przebieg testera będzie stemplowany `b1ec71e207e367e3` i nie będzie wprost
+porównywalny z czterema dotychczasowymi.
+
+Weryfikacja regeneracji: kontrola składni wszystkich jednostek obu firmware bez
+błędów i ostrzeżeń, walidator ekosystemu 82/82, testy aplikacji PC MPSWP 25/25.
+
 ## Polecenia weryfikacyjne
 
 Specyfikacja — czy opis jest spójny:
@@ -455,14 +484,33 @@ w [ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md), w stanie
   odstępu. Naturalnym domknięciem jest ta sama zasada w obu miejscach: żadna
   kontrola nie liczy wielkości ciągłej w poprzek restartu.
 
-- **Luka w standardzie — `Z6`:** wartości pól wyliczeniowych i bitmapowych
-  w ładunkach zdarzeń istnieją wyłącznie jako proza w polu `desc`
-  (`CONFIG_CHANGED.SOURCE`, `BOOT.RESET_CAUSE`, `HEARTBEAT.FLAGS`,
-  `SENSOR_IRQ.LINES`). ADR 0003 uczynił daną maszynową offsety i rozmiary, lecz
-  nie znaczenie zawartości. Skutek jest **obecny dziś w obu węzłach**: oba
-  trzymają `MPC_CFGSRC_*` lokalnie w `wsc_app.h`, więc zmiana wartości
-  w `common.yaml` rozejdzie się po cichu — generator tych stałych nie zna,
-  a walidator ich nie sprawdzi.
+- ~~**Luka w standardzie — `Z6`:** wartości pól wyliczeniowych i bitmapowych
+  w ładunkach zdarzeń istnieją wyłącznie jako proza w polu `desc`.~~
+  **Domknięte 2026-09-23** — `bits:` i `values:` jako dane w `common.yaml`,
+  generator emituje dla nich nazwy, a strażnik w teście własnym nie dopuszcza
+  nawrotu do prozy (od razu wskazał `BOOT.POST_MASK`, pominięty przy pierwszym
+  przeglądzie zgłoszenia). `base_hash` `6be300217e79206b` →
+  `b1ec71e207e367e3`. Oba węzły zregenerowane tego samego dnia; lokalne
+  `MPC_CFGSRC_*` usunięte.
+
+- **Wartości pól w `device.yaml` pozostają prozą — strona węzła `Z6` nie jest
+  domknięta.** Warstwa wspólna oznacza `BOOT.POST_MASK` i `SENSOR_IRQ.LINES`
+  jako `bits: device_specific`, czyli odsyła ich znaczenie do `device.yaml`.
+  Odesłanie nie ma dziś adresu:
+
+  | Zagadnienie | Stan |
+  |---|---|
+  | Schemat `device.yaml` na bity pola wspólnego | brak |
+  | Ładunki `device_events` w `device.yaml` | proza w `desc`, bez `offset`/`ctype` |
+  | Kontrola walidatora egzekwująca `device_specific` | brak |
+  | Bity POST w węzłach | `WSC_ST_{RAM,FLASH,CPU,CLOCK}` w `wsc_selftest.h`, oddzielnie w każdym węźle |
+
+  Jest to ta sama klasa co `Z6`, o poziom niżej: `WSC_ST_*` są dziś ręczną kopią
+  utrzymywaną w dwóch miejscach, identyczną w obu, lecz niczym niepowiązaną.
+  Domknięcie wymaga decyzji projektowej — jak `device.yaml` opisuje układ
+  własnych ładunków i bity pól odesłanych przez warstwę wspólną — więc nie jest
+  porządkiem, tylko rozszerzeniem schematu. Do rozpisania jako osobne
+  zgłoszenie.
 - **[ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md) w stanie
   „propozycja — do akceptacji":** powielenie maski zdolności po stronie C#.
   Migracja MPCC dodała piątą kopię zbioru zdolności i drugą utrzymywaną
