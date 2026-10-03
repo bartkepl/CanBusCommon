@@ -233,8 +233,8 @@ Kolejne obrazy: 3.2 build 10 (domknięcie zakresu `CAPABILITIES`), 3.3 build 11
 (poprawki `CHN-004`/`CHN-005`, układy ładunków z ADR 0003) i 3.4 build 12
 (zdarzenie `CONFIG_CHANGED` po zapisie parametru), zbadany 2026-09-23:
 99 PASS, 0 FAIL, 1 WARN. Po nim 3.4 build 13 (regeneracja po `Z6` i `Z7`)
-i **3.4 build 14** (pełna rozdzielczość przeliczeń wewnętrznego ADC) — sekcja
-[Prace po etapie 4](#prace-po-etapie-4).
+3.4 build 14 (pełna rozdzielczość przeliczeń wewnętrznego ADC) i **3.4 build 15**
+(licznik `TX_DROPPED`) — sekcja [Prace po etapie 4](#prace-po-etapie-4).
 
 Między build 11 a 12 zmieniły się dwa werdykty, lecz tylko jeden za sprawą
 firmware: `WR-007` (WARN → PASS) to zasługa obrazu, a `TLM-005` (FAIL → PASS)
@@ -380,10 +380,13 @@ więc segmenty ginęły po stronie odbiornika (adapter slcan, USB), a `RX_DROPPE
 Od wersji z jednym zapytaniem w locie na magistrali (ADR 0003 rejestratora)
 docierają wszystkie odpowiedzi, a liczniki strat nie rosną.
 
-**Usterka MPSWP 3.4 build 14:** odpowiedź `GET_COUNTERS` podaje w polu
-`TX_DROPPED` sumę strat nadawczych i odbiorczych (`wsc_can_dropped()` zamiast
-`wsc_can_tx_dropped()` w `wsc_app.c`). MPCC wypełnia pole poprawnie. Do
-poprawienia w kolejnym obrazie MPSWP.
+**Usterka MPSWP 3.4 build 14, poprawiona w 3.4 build 15:** odpowiedź
+`GET_COUNTERS` podawała w polu `TX_DROPPED` sumę strat nadawczych
+i odbiorczych (`wsc_can_dropped()` zamiast `wsc_can_tx_dropped()`
+w `wsc_app.c`); MPCC wypełnia pole poprawnie. Uzasadnienie:
+[ADR 0001 MPSWP](https://github.com/bartkepl/MPSWP/blob/main/docs/adr/0001-licznik-tx-dropped.md).
+Build 15 wgrany i sprawdzony 2026-10-03 (`GET_INFO`, liczniki); bez badania
+`canconf`, bo zmiana nie dotyczy warstwy wspólnej.
 
 ## Polecenia weryfikacyjne
 
@@ -454,10 +457,12 @@ następujące po zdarzeniu `BOOT`, czyli po restarcie zadanym przez sam tester.
 Dotąd przebieg na poziomie `full` kończył się werdyktem NIEZGODNY z powodu
 działania, które tester sam wywołał.
 
-**Oba węzły magistrali są bez pozycji FAIL**: obrazy pracujące w węzłach —
+**Oba węzły magistrali są bez pozycji FAIL**: ostatnio zbadane obrazy —
 MPSWP 3.4 build 14 i MPCC 0.3 build 6 — kończą badanie werdyktem ZGODNY
-Z ZASTRZEŻENIAMI, z jednym i tym samym zastrzeżeniem `CHN-005`. Ostatnie
-przebiegi na poziomie `full` dotyczą MPSWP 3.4 build 13 i MPCC 0.2 build 4.
+Z ZASTRZEŻENIAMI, z jednym i tym samym zastrzeżeniem `CHN-005`. MPSWP pracuje
+na 3.4 build 15, który zmienia wyłącznie wartość licznika `TX_DROPPED`.
+Ostatnie przebiegi na poziomie `full` dotyczą MPSWP 3.4 build 13 i MPCC 0.2
+build 4.
 
 ## Uzgodnienie CAPABILITIES z implementacją
 
