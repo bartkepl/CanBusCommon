@@ -369,11 +369,21 @@ wykrywanie przez `GET_INFO` (rozgłoszeniowo, cyklicznie i na żądanie z panelu
 rejestr znanych węzłów `data/nodes.json`, plik dzienny na węzeł i widok panelu
 dedykowany typowi urządzenia. Niekompletny transfer `STREAM` jest odrzucany
 i odnotowywany zdarzeniem `STREAM_INCOMPLETE`. Decyzje: ADR 0001–0002
-repozytorium. Wdrożony na Raspberry Pi 2026-10-03: rejestrator sam wykrył na
-magistrali MPCC (`0x10`) i zapisuje jego telemetrię bez strat. Odpowiedzi
-wieloramkowe `READ_SENSOR` tracą segmenty, gdy żądania cyklu odpytywania
-wychodzą jedną serią — rejestrator odrzuca je zdarzeniem `STREAM_INCOMPLETE`;
-przyczyna pozostaje do ustalenia.
+repozytorium. Wdrożony na Raspberry Pi 2026-10-03; rejestrator sam wykrył oba
+węzły magistrali (MPSWP `0x01`, MPCC `0x10`).
+
+Pierwsza wersja wysyłała wszystkie zapytania cyklu odpytywania naraz, a ich
+odpowiedzi wieloramkowe gubiły segmenty: docierało 4–48 % odpowiedzi
+`READ_SENSOR`. Liczniki `GET_COUNTERS` obu węzłów pokazują `TX_DROPPED` = 0,
+więc segmenty ginęły po stronie odbiornika (adapter slcan, USB), a `RX_DROPPED`
+(55 w MPCC, 220 w MPSWP) — że serie zapytań przepełniały bufor odbiorczy węzłów.
+Od wersji z jednym zapytaniem w locie na magistrali (ADR 0003 rejestratora)
+docierają wszystkie odpowiedzi, a liczniki strat nie rosną.
+
+**Usterka MPSWP 3.4 build 14:** odpowiedź `GET_COUNTERS` podaje w polu
+`TX_DROPPED` sumę strat nadawczych i odbiorczych (`wsc_can_dropped()` zamiast
+`wsc_can_tx_dropped()` w `wsc_app.c`). MPCC wypełnia pole poprawnie. Do
+poprawienia w kolejnym obrazie MPSWP.
 
 ## Polecenia weryfikacyjne
 
