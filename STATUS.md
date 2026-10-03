@@ -3,7 +3,7 @@
 Dokument roboczy: bieżący etap, przyjęte ustalenia, następne kroki.
 Aktualizowany na koniec każdej sesji roboczej.
 
-**Ostatnia aktualizacja: 2026-09-23** (trzecia sesja tego dnia)
+**Ostatnia aktualizacja: 2026-10-03**
 
 ## Etapy
 
@@ -19,8 +19,8 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 | 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
 | 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.4 build 13, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — **zaległość: grupa H, stabilność 24 h, odłożona** |
 | 3 | Hosty: CanSensorHub, CanSensorLoggerPi | gotowe |
-| 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 4, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — bez zaległości |
-| 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — brak gotowego sprzętu/PCB |
+| 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 4, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — bez zaległości; dalsze prace w warstwie specyficznej: [Prace po etapie 4](#prace-po-etapie-4) |
+| 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — projekty PCB gotowe do zamówienia (2026-09-26), węzły czekają na płytki |
 | 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg [`TODO.md`](../TODO.md) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
 
 ## Zrealizowane
@@ -230,9 +230,11 @@ symboli `WSC_` → `MPC_`.
 zweryfikowany na sprzęcie (36/36 kontroli grup C–G, procedura
 [`MPSWP/docs/TEST_PROFILE2.md`](https://github.com/bartkepl/MPSWP/blob/main/docs/TEST_PROFILE2.md)).
 Kolejne obrazy: 3.2 build 10 (domknięcie zakresu `CAPABILITIES`), 3.3 build 11
-(poprawki `CHN-004`/`CHN-005`, układy ładunków z ADR 0003) i **3.4 build 12**
-(zdarzenie `CONFIG_CHANGED` po zapisie parametru). Ostatni wgrany i zbadany
-2026-09-23: **99 PASS, 0 FAIL, 1 WARN**.
+(poprawki `CHN-004`/`CHN-005`, układy ładunków z ADR 0003) i 3.4 build 12
+(zdarzenie `CONFIG_CHANGED` po zapisie parametru), zbadany 2026-09-23:
+99 PASS, 0 FAIL, 1 WARN. Po nim 3.4 build 13 (regeneracja po `Z6` i `Z7`)
+i **3.4 build 14** (pełna rozdzielczość przeliczeń wewnętrznego ADC) — sekcja
+[Prace po etapie 4](#prace-po-etapie-4).
 
 Między build 11 a 12 zmieniły się dwa werdykty, lecz tylko jeden za sprawą
 firmware: `WR-007` (WARN → PASS) to zasługa obrazu, a `TLM-005` (FAIL → PASS)
@@ -242,24 +244,27 @@ przyszły przegląd nie przypisał firmware zasługi, której nie ma.
 Zaległość odłożona świadomie: grupa H (praca ciągła 24 h, liczniki po dobie,
 test odłączenia magistrali) — do wykonania później, nie w ramach etapu 6.
 
-**Etap 4 — MPCC — zamknięty, bez zaległości.** Firmware **0.2 build 3** wgrany
-przez SWD i zbadany testerem zgodności: 99 PASS, 0 FAIL, 1 WARN. Bootloader
-przebudowany na wspólne źródła i wgrany. Oba obrazy zarchiwizowane wraz
-z manifestami.
+**Etap 4 — MPCC — zamknięty, bez zaległości.** Firmware 0.2 build 3 wgrany
+przez SWD i zbadany testerem zgodności: 99 PASS, 0 FAIL, 1 WARN; po regeneracji
+0.2 build 4 z tym samym wynikiem. Bootloader przebudowany na wspólne źródła
+i wgrany. Obrazy zarchiwizowane wraz z manifestami. Obrazy 0.3 należą do
+warstwy specyficznej — sekcja [Prace po etapie 4](#prace-po-etapie-4).
 
 Jedyne pozostałe zastrzeżenie, `CHN-005`, jest do obserwacji: `READ_AVG` różni
 się od ostatniej telemetrii o 0,1–0,3 °C, co odpowiada upływowi czasu między
 pomiarami.
 
 Raportowany okres `HEARTBEAT` (18 406 ms przy nastawie 10 000 ms) **nie jest
-odchyłką węzła** — to usterka kontroli `TIM-005`, opisana w zagadnieniach
-otwartych niżej.
+odchyłką węzła** — to usterka kontroli `TIM-005`, poprawiona 2026-09-23
+(zagadnienia otwarte niżej).
 
 **Etap 5 — CanGnssNode, CanGeigerProbe — pominięty.** Powód: brak gotowego
 sprzętu/PCB dla obu węzłów w chwili podjęcia decyzji (2026-09-19). Rejestry
 (`device_types.yaml`, `node_addresses.yaml`) mają już przydzielone zakresy
 adresów (0x20–0x2F, 0x30–0x3F) i typy urządzeń (0x0003, 0x0004) — przydział
-numerów nie czeka na sprzęt i nie wymaga rewizji przy wznowieniu.
+numerów nie czeka na sprzęt i nie wymaga rewizji przy wznowieniu. Projekty PCB
+obu węzłów są od 2026-09-26 gotowe do zamówienia; etap pozostaje wstrzymany do
+dostawy i montażu płytek.
 
 **Etap 6 — bieżący.** Przegląd dokumentacji i spójności całej rodziny
 projektów. Zakres i lista pozycji: [`TODO.md`](../TODO.md) w korzeniu
@@ -270,17 +275,18 @@ następuje repozytorium po repozytorium, na sygnał — ten dokument nie powiela
 listy, żeby nie powstały dwa niezależnie aktualizowane źródła tego samego
 stanu.
 
-Zamknięte repozytoria: **CanBusCommon** (2026-09-19), **MPSWP** (2026-09-23)
-i **MPCC** (2026-09-23; część pozycji odpadła wraz z usunięciem
-`docs/BOOTLOADER_CAN_UART_PLAN.md` w grupie A planu migracji). Otwarte
-pozostają: CanGeigerProbe, CanGnssNode, CanSensorHub, CanSensorLoggerPi,
-ControlPanelV3s/CanSensorHub-Firmware, ControlPanelV3S i PiCanHat.
+Zamknięte repozytoria: **CanBusCommon** (2026-09-19), **MPSWP** (2026-09-23),
+**MPCC** (2026-09-23; część pozycji odpadła wraz z usunięciem
+`docs/BOOTLOADER_CAN_UART_PLAN.md` w grupie A planu migracji) oraz
+**CanGnssNode** i **PiCanHat** (pozycje wykonane przy innych pracach,
+potwierdzone 2026-10-03). Otwarte pozostają: CanGeigerProbe, CanSensorHub,
+CanSensorLoggerPi, ControlPanelV3s/CanSensorHub-Firmware i ControlPanelV3S.
 
 Poza pozycjami z `TODO.md`: karty referencyjne `PROTOCOL_CORE.md`,
 `ADDRESS_PLAN.md` i `CONFORMANCE.md` (zapowiedziane w tym dokumencie) oraz
-`LICENSE` (MIT) — dodane 2026-09-19. `LICENSE` w pozostałych repozytoriach bez
-niego (CanSensorHub, CanGeigerProbe, ControlPanelV3S) — jako warunek wstępny
-upublicznienia — pozostaje w `TODO.md`, do wykonania per repozytorium.
+`LICENSE` (MIT) — dodane 2026-09-19. Plik `LICENSE` jest także
+w CanSensorHub, CanGeigerProbe i ControlPanelV3S; w CanGeigerProbe brakuje
+jeszcze odsyłacza do niego w README (`TODO.md`).
 
 ## Regeneracja po Z6 (2026-09-23)
 
@@ -315,14 +321,56 @@ Podniesiono **wyłącznie numer budowy**, nie wersję firmware. Konwencja
 `device.yaml` wiąże `fw_version_minor` ze zmianą zgodną w zachowaniu węzła,
 a tu zachowanie jest identyczne co do bajtu — zmieniły się nazwy stałych
 w źródłach, nie to, co węzeł nadaje. Numer budowy rośnie, bo źródła są inne:
-znikły lokalne `MPC_CFGSRC_*`, a ich miejsce zajęły stałe generowane. Dopóki nowe obrazy nie
-zostaną wgrane, **repozytoria wyprzedzają sprzęt** — węzły pracują na build 12
-i build 3, a ich raporty zgodności noszą stempel `6be300217e79206b`. Kolejny
-przebieg testera będzie stemplowany `b1ec71e207e367e3` i nie będzie wprost
-porównywalny z czterema dotychczasowymi.
+znikły lokalne `MPC_CFGSRC_*`, a ich miejsce zajęły stałe generowane. Raporty
+zgodności sprzed regeneracji noszą stempel `6be300217e79206b`, późniejsze —
+`b1ec71e207e367e3`; przebiegów o różnych stemplach nie porównuje się wprost.
 
 Weryfikacja regeneracji: kontrola składni wszystkich jednostek obu firmware bez
 błędów i ostrzeżeń, walidator ekosystemu 82/82, testy aplikacji PC MPSWP 25/25.
+
+## Prace po etapie 4
+
+Prace z okresu 2026-09-24 – 2026-10-03 dotyczą warstwy specyficznej węzłów
+i hostów. Warstwa wspólna pozostała bez zmian, więc obowiązuje `base_hash`
+`b1ec71e207e367e3`, a raporty zgodności z tego okresu są wprost porównywalne
+z raportami MPSWP 3.4 build 13 i MPCC 0.2 build 4.
+
+**Tor wewnętrznego ADC.** Oba węzły liczą temperaturę MCU, VBAT, a MPCC także
+napięcia wejść AFE, ratiometrycznie względem VREFINT, w arytmetyce 64-bit,
+z filtrem IQM zachowującym 5 bitów ułamkowych. Pełna skala po oversamplingu
+wynosi 16380. Rozdzielczość publikowanych wartości ogranicza jednostka
+wielkości w protokole (0,01 °C, 1 mV), a nie tor pomiarowy.
+
+| Węzeł | Obraz | Zakres |
+|---|---|---|
+| MPCC | 0.3 build 5 | ADC1 na DMA z oversamplingiem 16× i filtrem IQM, zegar ADC z PLLSAI1R |
+| MPCC | 0.3 build 6 | pełna rozdzielczość przeliczeń |
+| MPSWP | 3.4 build 14 | te same poprawki przeliczeń w dotychczasowej architekturze akwizycji |
+
+Wszystkie trzy obrazy wgrano i zbadano 2026-09-25 na poziomie `readonly`:
+0 FAIL, czasy odpowiedzi bez zmian. Zakres zmian opisują manifesty w katalogach
+`releases/` obu repozytoriów.
+
+**Wejścia AFE MPCC.** Diody Zenera BZX585-B3V3 przy pinach ADC (D18–D24)
+nieliniowo zaniżały odczyt od ok. 1,4 V na pinie i zostały usunięte z płytki —
+[ADR 0001 MPCC](https://github.com/bartkepl/MPCC/blob/main/docs/adr/0001-wejscia-afe-bez-diod-zenera.md),
+schemat na gałęzi `hw/pcb-2026-10`. Wejścia egzemplarza prototypowego są
+skalibrowane narzędziem `MpccAfeCal` z CanSensorHub: błąd ≤ 0,9 mV w kanałach
+0–3 (do 4,8 V) i ≤ 4,8 mV w kanałach 4–6 (0–12 V).
+
+**CanSensorHub.** Powłoka narzędzi serwisowych (`IHubTool`), biblioteka
+przyrządów pomiarowych (VISA, HP 34401A, Agilent 34970A z kartą 34907A)
+i narzędzie kalibracji wejść MPCC; decyzje w rejestrze ADR 0001–0006
+repozytorium. Wykresy modułów MPSWP i MPCC mają stały kolor na czujnik
+i legendę przełączającą krzywe; moduł MPCC pokazuje ramkę `GET_INFO`.
+
+**CanSensorLoggerPi.** Rejestrator obsługuje wiele węzłów w jednym procesie:
+wykrywanie przez `GET_INFO` (rozgłoszeniowo, cyklicznie i na żądanie z panelu),
+rejestr znanych węzłów `data/nodes.json`, plik dzienny na węzeł i widok panelu
+dedykowany typowi urządzenia. Niekompletny transfer `STREAM` jest odrzucany
+i odnotowywany zdarzeniem `STREAM_INCOMPLETE`. Decyzje: ADR 0001–0002
+repozytorium. Wdrożenie na Raspberry Pi oczekuje — urządzenie pracuje na
+wersji obsługującej jeden węzeł.
 
 ## Polecenia weryfikacyjne
 
@@ -379,6 +427,9 @@ urządzeń, bez wiedzy o typie wpisanej w niego samego:
 | MPCC `0x10` | 0.2 build 3 | 2026-09-23 | 99 PASS, 0 FAIL, 1 WARN |
 | MPSWP `0x01` | 3.4 build 13 | 2026-09-23 | 99 PASS, 0 FAIL, 1 WARN, 7 SKIP |
 | MPCC `0x10` | 0.2 build 4 | 2026-09-23 | 99 PASS, 0 FAIL, 1 WARN, 7 SKIP |
+| MPCC `0x10` | 0.3 build 5 | 2026-09-25 | 84 PASS, 0 FAIL, 1 WARN (poziom `readonly`) |
+| MPCC `0x10` | 0.3 build 6 | 2026-09-25 | 84 PASS, 0 FAIL, 1 WARN, 21 SKIP (poziom `readonly`) |
+| MPSWP `0x01` | 3.4 build 14 | 2026-09-25 | 84 PASS, 0 FAIL, 1 WARN, 21 SKIP (poziom `readonly`) |
 
 Z siedmiu zgłoszeń pierwszego przebiegu **trzy okazały się usterkami testera lub
 lukami w standardzie**, nie węzła — proporcja wysoka, lecz zgodna z tym, czego
@@ -390,9 +441,10 @@ następujące po zdarzeniu `BOOT`, czyli po restarcie zadanym przez sam tester.
 Dotąd przebieg na poziomie `full` kończył się werdyktem NIEZGODNY z powodu
 działania, które tester sam wywołał.
 
-**Oba węzły magistrali są dziś bez pozycji FAIL**: MPSWP 3.4 build 12 i MPCC
-0.2 build 3 kończą badanie werdyktem ZGODNY Z ZASTRZEŻENIAMI, z jednym i tym
-samym zastrzeżeniem `CHN-005`.
+**Oba węzły magistrali są bez pozycji FAIL**: obrazy pracujące w węzłach —
+MPSWP 3.4 build 14 i MPCC 0.3 build 6 — kończą badanie werdyktem ZGODNY
+Z ZASTRZEŻENIAMI, z jednym i tym samym zastrzeżeniem `CHN-005`. Ostatnie
+przebiegi na poziomie `full` dotyczą MPSWP 3.4 build 13 i MPCC 0.2 build 4.
 
 ## Uzgodnienie CAPABILITIES z implementacją
 
@@ -548,10 +600,11 @@ w [ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md), w stanie
   pilnuje walidator ekosystemu. Zapisane w
   [`docs/conformance-tester.md`](docs/conformance-tester.md)
   i [ADR 0005](docs/adr/0005-ladunki-po-stronie-urzadzenia.md).
-- Nieaktualny fragment w [`docs/zgloszenia-zgodnosci.md`](docs/zgloszenia-zgodnosci.md):
+- ~~Nieaktualny fragment w [`docs/zgloszenia-zgodnosci.md`](docs/zgloszenia-zgodnosci.md):
   sekcja „Zależność po stronie węzłów" opisuje `CHN-004` i `CHN-005` jako
-  poprawki oczekujące, w tym drugą jako zablokowaną rozstrzygnięciem `Z1`.
-  Obie weszły do obu węzłów — sekcja wymaga przepisania albo usunięcia.
+  poprawki oczekujące.~~ **Domknięte 2026-09-23** — sekcja „Zależność po
+  stronie węzłów — wykonana" podaje obraz, w którym każda poprawka weszła do
+  każdego węzła.
 - ~~**Luka w standardzie:** kodowanie bajtu typu parametru w `LIST_PARAMS`
   istnieje wyłącznie jako kolejność listy w `protocol/generate.py`.~~
   **Domknięte 2026-09-20** — przeniesione do `common.yaml` jako
