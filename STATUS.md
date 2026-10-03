@@ -369,8 +369,11 @@ wykrywanie przez `GET_INFO` (rozgłoszeniowo, cyklicznie i na żądanie z panelu
 rejestr znanych węzłów `data/nodes.json`, plik dzienny na węzeł i widok panelu
 dedykowany typowi urządzenia. Niekompletny transfer `STREAM` jest odrzucany
 i odnotowywany zdarzeniem `STREAM_INCOMPLETE`. Decyzje: ADR 0001–0002
-repozytorium. Wdrożenie na Raspberry Pi oczekuje — urządzenie pracuje na
-wersji obsługującej jeden węzeł.
+repozytorium. Wdrożony na Raspberry Pi 2026-10-03: rejestrator sam wykrył na
+magistrali MPCC (`0x10`) i zapisuje jego telemetrię bez strat. Odpowiedzi
+wieloramkowe `READ_SENSOR` tracą segmenty, gdy żądania cyklu odpytywania
+wychodzą jedną serią — rejestrator odrzuca je zdarzeniem `STREAM_INCOMPLETE`;
+przyczyna pozostaje do ustalenia.
 
 ## Polecenia weryfikacyjne
 
