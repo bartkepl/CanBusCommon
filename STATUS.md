@@ -17,7 +17,7 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 |---|---|---|
 | 0 | Domknięcie stanu wyjściowego, tagi `pre-profile2`, archiwum obrazów firmware | gotowe |
 | 1 | Wspólna baza: rejestry, generator, walidator, bootloader, biblioteka hosta | gotowe (część dokumentacji do uzupełnienia) |
-| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.4 build 13, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — **zaległość: grupa H, stabilność 24 h, odłożona** |
+| 2 | Migracja pierwszego węzła na profil 2 (MPSWP) | gotowe, zweryfikowane na sprzęcie (fw 3.4 build 13, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN); grupa H (stabilność 24 h) wykonana 2026-10-03/04 na 3.4 build 15 |
 | 3 | Hosty: CanSensorHub, CanSensorLoggerPi | gotowe |
 | 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 4, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — bez zaległości; dalsze prace w warstwie specyficznej: [Prace po etapie 4](#prace-po-etapie-4) |
 | 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — projekty PCB gotowe do zamówienia (2026-09-26), węzły czekają na płytki |
@@ -226,7 +226,7 @@ symboli `WSC_` → `MPC_`.
 
 ## Następne kroki
 
-**Etap 2 — zamknięty**, poza grupą H. Firmware 3.1 build 9 wgrany i
+**Etap 2 — zamknięty, bez zaległości.** Firmware 3.1 build 9 wgrany i
 zweryfikowany na sprzęcie (36/36 kontroli grup C–G, procedura
 [`MPSWP/docs/TEST_PROFILE2.md`](https://github.com/bartkepl/MPSWP/blob/main/docs/TEST_PROFILE2.md)).
 Kolejne obrazy: 3.2 build 10 (domknięcie zakresu `CAPABILITIES`), 3.3 build 11
@@ -241,8 +241,19 @@ firmware: `WR-007` (WARN → PASS) to zasługa obrazu, a `TLM-005` (FAIL → PAS
 — zasługa poprawki testera z 2026-09-22. Rozróżnienie odnotowane wprost, żeby
 przyszły przegląd nie przypisał firmware zasługi, której nie ma.
 
-Zaległość odłożona świadomie: grupa H (praca ciągła 24 h, liczniki po dobie,
-test odłączenia magistrali) — do wykonania później, nie w ramach etapu 6.
+Grupa H (praca ciągła 24 h, liczniki po dobie, test odłączenia magistrali)
+wykonana 2026-10-03/04 na 3.4 build 15, z danych rejestratora CanSensorLoggerPi:
+brak resetów, `TX_DROPPED`, `RX_DROPPED`, `BUSOFF` i `I2C_ERR` równe 0 przez
+całą dobę, różnice między czujnikami zgodne z dobą sprzed migracji. Test
+odłączenia objął odłączenie adaptera rejestratora na ok. 3 min; odtworzenie
+węzła po bus-off nie zostało sprawdzone, bo na magistrali pozostał MPCC
+potwierdzający ramki. Szczegóły w `TEST_PROFILE2.md`, grupa H.
+
+Wymuszenie odczytu poza zakresem (`SEN-010`, `TLM-006`) pominięto: limity są
+wkompilowane w firmware, a instalacja nie pozwala fizycznie przekroczyć żadnego
+z nich. Ścieżkę zdarzenia `SENSOR_RANGE` potwierdza samoistny przypadek
+z 2026-09-16 (pojedynczy odczyt ciśnienia 756,5 hPa, poniżej granicy
+podstawowej, i powrót do statusu OK sekundę później).
 
 **Etap 4 — MPCC — zamknięty, bez zaległości.** Firmware 0.2 build 3 wgrany
 przez SWD i zbadany testerem zgodności: 99 PASS, 0 FAIL, 1 WARN; po regeneracji
