@@ -469,9 +469,13 @@ Dotąd przebieg na poziomie `full` kończył się werdyktem NIEZGODNY z powodu
 działania, które tester sam wywołał.
 
 **Oba węzły magistrali są bez pozycji FAIL**: ostatnio zbadane obrazy —
-MPSWP 3.4 build 14 i MPCC 0.3 build 6 — kończą badanie werdyktem ZGODNY
-Z ZASTRZEŻENIAMI, z jednym i tym samym zastrzeżeniem `CHN-005`. MPSWP pracuje
-na 3.4 build 15, który zmienia wyłącznie wartość licznika `TX_DROPPED`.
+MPSWP 3.4 build 15 (2026-10-04, `readonly`: 84 PASS, 0 FAIL, 1 WARN, wynik
+identyczny z build 14) i MPCC 0.3 build 6 — kończą badanie werdyktem ZGODNY
+Z ZASTRZEŻENIAMI, z jednym i tym samym zastrzeżeniem `CHN-005`. W badaniu
+build 15 mediana czasu odpowiedzi jednoramkowej wyniosła 2,9 ms wobec ok.
+50,5 ms w badaniach build 13 i 14 przy tym samym torze; firmware w tym
+zakresie się nie zmienił, więc przyczyny należy szukać w torze pomiarowym
+lub w ruchu na magistrali w chwili badania.
 Ostatnie przebiegi na poziomie `full` dotyczą MPSWP 3.4 build 13 i MPCC 0.2
 build 4.
 
