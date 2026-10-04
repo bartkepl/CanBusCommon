@@ -255,6 +255,13 @@ z nich. Ścieżkę zdarzenia `SENSOR_RANGE` potwierdza samoistny przypadek
 z 2026-09-16 (pojedynczy odczyt ciśnienia 756,5 hPa, poniżej granicy
 podstawowej, i powrót do statusu OK sekundę później).
 
+Pozostałe weryfikacje zaplanowane po etapie 4 pominięto z decyzji
+2026-10-04: badanie na poziomie `full` obrazów MPSWP 3.4 build 15 i MPCC 0.3
+build 6 (bazą odniesienia pozostają przebiegi `full` MPSWP 3.4 build 13
+i MPCC 0.2 build 4), sprawdzenie kalibracji wejść MPCC do 11,5 V oraz
+rozstrzyganie `CHN-005` osobnym pomiarem — różnice w badaniu build 15 (0,02 °C,
+0,5 %RH, 4 Pa) odpowiadają upływowi czasu między odczytami.
+
 **Etap 4 — MPCC — zamknięty, bez zaległości.** Firmware 0.2 build 3 wgrany
 przez SWD i zbadany testerem zgodności: 99 PASS, 0 FAIL, 1 WARN; po regeneracji
 0.2 build 4 z tym samym wynikiem. Bootloader przebudowany na wspólne źródła
@@ -389,7 +396,11 @@ odpowiedzi wieloramkowe gubiły segmenty: docierało 4–48 % odpowiedzi
 więc segmenty ginęły po stronie odbiornika (adapter slcan, USB), a `RX_DROPPED`
 (55 w MPCC, 220 w MPSWP) — że serie zapytań przepełniały bufor odbiorczy węzłów.
 Od wersji z jednym zapytaniem w locie na magistrali (ADR 0003 rejestratora)
-docierają wszystkie odpowiedzi, a liczniki strat nie rosną.
+docierają wszystkie odpowiedzi, a liczniki strat nie rosną. Doba pomiarowa
+2026-10-03/04 wykazała jeszcze przeplot odpowiedzi na rozgłoszeniowe
+`GET_INFO`: cykliczne odświeżenie identyfikacji idzie od 2026-10-04 do każdego
+węzła osobno (ADR 0004 rejestratora). Kasowanie danych dnia z panelu usuwa
+plik dnia zamiast wierszy.
 
 **Usterka MPSWP 3.4 build 14, poprawiona w 3.4 build 15:** odpowiedź
 `GET_COUNTERS` podawała w polu `TX_DROPPED` sumę strat nadawczych
