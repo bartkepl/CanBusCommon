@@ -3,7 +3,7 @@
 Dokument roboczy: bieżący etap, przyjęte ustalenia, następne kroki.
 Aktualizowany na koniec każdej sesji roboczej.
 
-**Ostatnia aktualizacja: 2026-10-03**
+**Ostatnia aktualizacja: 2026-11-15**
 
 ## Etapy
 
@@ -22,6 +22,54 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 | 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 4, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — bez zaległości; dalsze prace w warstwie specyficznej: [Prace po etapie 4](#prace-po-etapie-4) |
 | 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — projekty PCB gotowe do zamówienia (2026-09-26), węzły czekają na płytki |
 | 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg [`TODO.md`](../TODO.md) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
+| R2.1 | Rewizja 2.1 standardu: bootloader wyłącznie CAN, wspólna oś czasu i węzeł wzorcowy czasu | **warstwa wspólna gotowa** (2026-11-15) — węzły według [Rewizja 2.1](#rewizja-21-standardu-2026-11-15) |
+
+## Rewizja 2.1 standardu (2026-11-15)
+
+Rewizja wywołana notatkami z repozytoriów nowych węzłów (`NOTATKA_BOOTLOADER_UART.md`,
+`NOTATKA_SYNC_CZASU_WEZEL.md`). Analiza, szkic planu i akceptacja operatora
+2026-11-15.
+
+| Decyzja | Zapis |
+|---|---|
+| Transport UART bootloadera usunięty, opcode 0x78 wycofany, status opcode'ów bootloadera jako dana | [ADR 0006](docs/adr/0006-bootloader-wylacznie-can.md) |
+| Wspólna oś czasu: `SET_TIME_SYNC` także od węzła z `TIME_SOURCE`, adres źródła w `ARG`, reguła wyboru źródła; synchronizacja precyzyjna zarezerwowana (provisional) | [ADR 0007](docs/adr/0007-wspolna-os-czasu.md), [`docs/czas.md`](docs/czas.md) |
+| Pole `capability:` przy komendach uniwersalnych; sprostowanie formatu `GET_TIME`/`SET_TIME` (binarnie, nie BCD); `meta.revision` | ADR 0007, „Uzupełnienia tej samej rewizji” |
+
+`base_hash`: `301cf58e6f433c83` → `79a78ff44adb3130`. `profile_version`
+bez zmian (2).
+
+| Weryfikacja warstwy wspólnej | Wynik |
+|---|---|
+| Walidator ekosystemu (MPSWP + MPCC + kopia C#) | 124 kontrole, 0 błędów |
+| Test negatywny walidatora | 34 z 34 naruszeń (9 nowych w warstwie wspólnej, na kopii repozytorium) |
+| Kontrakt generator ↔ kodek | 57 z 57 |
+| Tester zgodności 1.1.0 — selftest | węzeł wzorcowy ZGODNY; 42 z 42 usterek właściwą kontrolą |
+| Bootloader: `arm-none-eabi-gcc -Wall -Wextra`, HAL UART wyłączony | 0 błędów, 0 ostrzeżeń |
+| CanSensorHub.Core.Tests | 127 z 127 |
+| `mkdocs build --strict` | bez ostrzeżeń |
+
+**Na sprzęcie nie sprawdzono niczego** — to należy do repozytoriów węzłów.
+
+### Węzły — co dalej
+
+Węzły rewizji 2.0 **działają bez zmian**: przyjmują `SET_TIME_SYNC` od wzorca
+(czytają 4 B, pomijają `ARG`), zdarzenia synchronizacji pomijają. Aktualizacja
+„przy okazji”:
+
+| Węzeł | Zakres | Uwaga |
+|---|---|---|
+| MPCC (pierwszy, SWD) | podbitka podmodułu; `MPCC_BL/main.c` → `bl_core_run(&hcan1)`, USART1 z `.ioc` bootloadera, przebudowa i archiwum bootloadera; aplikacja: regeneracja `protocol_gen`, pola `TIME_SOURCE`/`TIME_AGE_S`, bit `TIME_SYNCED`, zapamiętanie `ARG`, reguła wyboru źródła, zapis RTC odłożony do pełnej sekundy według `MS`; `milpsucan` bez UART | **sama regeneracja nie wystarcza** — `GET_STATUS_EXT` wyszedłby z zerami w nowych polach (`CMD-016`) |
+| MPSWP (po MPCC, przez CAN) | ten sam zakres aplikacji; aplikacja PC bez UART | bootloader **bez zmian** (ADR 0002) |
+| CanGeigerProbe | od pierwszej budowy na 2.1: bootloader bez zaślepki UART (ADR 0001 sondy zastąpiony); odbiorca poziomu 1 | poziom 2 opcjonalnie, po zatwierdzeniu |
+| CanGnssNode | wzorzec czasu — `CanGnssNode/docs/WYMAGANIA_CZAS_2.1.md`; PA1 `GPS_PPS` w `.ioc` ustawiony jako `GPIO_Output` — do zmiany na wejście przechwytywania timera | płytki w drodze |
+| CanSensorHub | bity 20/21 w `DeviceCapability` — **wykonane**; host nadający czas stosuje regułę wyboru źródła | — |
+
+Notatki źródłowe pozostają w drzewie roboczym bez zmian: dopisek
+o CanGnssNode w `NOTATKA_BOOTLOADER_UART.md` i `NOTATKA_SYNC_CZASU_WEZEL.md`
+pochodzą z niezacommitowanej pracy sesji CanGnssNode (podobnie propozycja
+rejestrów IMU 0x60–0x69 i czujników 0x21–0x23). Rewizja 2.1 je zastępuje;
+o ich usunięciu albo zatwierdzeniu decyduje operator.
 
 ## Zrealizowane
 
@@ -654,13 +702,14 @@ w [ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md), w stanie
   **Domknięte 2026-09-20** — przeniesione do `common.yaml` jako
   `param_type_codes`, generator i tester czytają stamtąd
   ([ADR 0003](docs/adr/0003-uklady-ladunkow.md)).
-- **Luka w standardzie:** przypisanie bitów `CAPABILITIES` do komend jest tylko
-  w `docs/profile.md`; naturalnym domknięciem byłoby pole `capability:` przy
-  wpisach `universal_opcodes`.
-- Sprostowanie do rozważenia: `docs/komendy.md` podaje dla `GET_TIME`/`SET_TIME`
-  format „7 B BCD”, a `host/python/mpcan/codec.py` opisuje te pola jako binarne
-  („sterownik RTC konwertuje na BCD po swojej stronie”). Tester nie rozstrzyga
-  formatu — sprawdza wyłącznie długość 7 B.
+- ~~**Luka w standardzie:** przypisanie bitów `CAPABILITIES` do komend jest tylko
+  w `docs/profile.md`.~~ **Domknięte 2026-11-15** (rewizja 2.1) — pole
+  `capability:` przy wpisach `universal_opcodes`; tester wyprowadza z niego
+  pokrycie zdolności zamiast tablicy pisanej z ręki.
+- ~~Sprostowanie do rozważenia: format `GET_TIME`/`SET_TIME` („7 B BCD” wobec
+  pól binarnych).~~ **Rozstrzygnięte 2026-11-15** (rewizja 2.1) — oba węzły
+  przesyłają pola binarnie (`wsc_mcp79410.c`: `bcd2bin`/`bin2bcd` po stronie
+  sterownika). Poprawiony opis, układ jako dana `time_layout`.
 
 ## Etap 3 — CanSensorHub (wykonane)
 

@@ -10,6 +10,20 @@ pochodzi sprzed ujednolicenia.
 | 1 | MPSWP przed ujednoliceniem | 21 B |
 | 2 | wspólna baza | 28 B |
 
+### Rewizje w obrębie profilu 2
+
+Rewizja standardu (`meta.revision` w `common.yaml`) zmienia wyłącznie
+**dodatki**: pola dopisane na końcu układów i numery dotąd wolne. Nie jedzie
+na magistrali — węzeł starszej rewizji rozpoznaje się po długości tych
+układów, które urosły (znacznik `since` przy polu). Generator stempluje
+rewizję w `protocol_gen` (`MPC_STANDARD_REVISION`), a manifest obrazu
+w `releases/` wskazuje, wobec której rewizji obraz zbudowano.
+
+| Rewizja | Zakres |
+|---|---|
+| 2.0 | stan po migracji MPSWP i MPCC |
+| 2.1 | bootloader wyłącznie CAN ([ADR 0006](adr/0006-bootloader-wylacznie-can.md)); wspólna oś czasu i węzeł wzorcowy czasu ([ADR 0007](adr/0007-wspolna-os-czasu.md)); pole `capability:` przy komendach uniwersalnych; sprostowanie formatu `GET_TIME`/`SET_TIME` |
+
 ## Ramka identyfikacyjna
 
 Odpowiednik polecenia 0 w HART. Przesyłana segmentowana (`STREAM`), w czterech
@@ -77,6 +91,12 @@ wkompilowanej wiedzy o typie urządzenia.
 | 17 | `GNSS` | |
 | 18 | `RADIOMETRY` | |
 | 19 | `LIGHTNING` | |
+| 20 | `TIME_SOURCE` | wzorzec czasu: nadaje `SET_TIME_SYNC` z własnym adresem w `ARG`; parametry `TIME_SYNC_PERIOD`, `TIME_HOLDOVER` (od 2.1) |
+| 21 | `TIME_SYNC_PRECISE` | przyjmuje synchronizację precyzyjną `TIME_SYNC` / `TIME_FOLLOW_UP` — **provisional** (od 2.1) |
+
+Przypisanie bitu do komend jest od rewizji 2.1 daną: pole `capability:` przy
+wpisie komendy w `common.yaml`. Tester zgodności czyta je stamtąd, zamiast
+utrzymywać własną tablicę.
 
 ## Mapy zgodności wstecznej
 

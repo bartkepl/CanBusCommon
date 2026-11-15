@@ -13,7 +13,7 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
 > **Większość tej listy sprawdza się automatycznie.**
 > [`tools/conformance/`](tools/conformance/) zawiera tester badający węzeł metodą
 > czarnej skrzynki — bez znajomości jego typu, więc obsługuje także węzły, które
-> dopiero powstaną. Wykonuje 114 kontroli wyprowadzonych z tych samych wymagań
+> dopiero powstaną. Wykonuje 121 kontroli wyprowadzonych z tych samych wymagań
 > i wystawia raport z werdyktem.
 >
 > ```bash
@@ -42,6 +42,18 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
 - [ ] `WRITE_PARAM` na parametr oznaczony jako kalibracyjny zwraca
       `ERR_READONLY`, dopóki `CAL_LOCK` ma wartość 1.
 - [ ] Węzeł **nie odpowiada** na rozgłoszeniowe `SET_TIME_SYNC`.
+- [ ] *(rewizja 2.1)* `GET_STATUS_EXT` ma 13 B, a pola `TIME_SOURCE`
+      i `TIME_AGE_S` są **wypełnione jawnie** — nie zerami z bufora
+      o długości `MPC_STATUS_EXT_LEN`. `TIME_SOURCE = 0xFF` dokładnie wtedy,
+      gdy ustawione jest `ERR2.TIME_UNSYNCED`.
+- [ ] *(rewizja 2.1)* *[częściowo przegląd ręczny]* Węzeł z `TIME_SYNC`
+      zapamiętuje `ARG` przyjętej synchronizacji, stosuje regułę wyboru
+      źródła ([`docs/czas.md`](docs/czas.md#odbiorca)) i ustawia bit
+      `HEARTBEAT.FLAGS.TIME_SYNCED`.
+- [ ] *(rewizja 2.1, tylko wzorzec czasu)* Węzeł z `TIME_SOURCE` ma parametry
+      `TIME_SYNC_PERIOD` i `TIME_HOLDOVER`, nadaje `SET_TIME_SYNC` z własnym
+      adresem w `ARG` i pełnym ładunkiem 7 B, milczy bez wzorca i milknie,
+      słysząc lepsze źródło.
 - [ ] Identyfikatory kanałów telemetrii są identyfikatorami wielkości
       z `protocol/registry/quantities.yaml` — żaden kanał nie ma numeru
       nadanego lokalnie, poza rejestrem.
@@ -77,7 +89,12 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
 ## Bootloader
 
 - [ ] Narzędzie hosta komunikujące się z bootloaderem obsługuje **wersję
-      1.0** kontraktu, niezależnie od wersji zaimplementowanej w nowym węźle.
+      1.0** kontraktu po CAN, niezależnie od wersji zaimplementowanej w nowym
+      węźle.
+- [ ] *(rewizja 2.1)* Bootloader zbudowany ze wspólnych źródeł bez zmian:
+      wywołanie `bl_core_run(&hcan1)`, żadnego USART w projekcie
+      bootloadera, żadnej lokalnej zaślepki
+      ([ADR 0006](docs/adr/0006-bootloader-wylacznie-can.md)).
 - [ ] Rozpoznaniem trybu programowania (okno „knock”) jest wyłącznie opcode
       należący do zakresu `0x70`–`0x7F` — nie każdy odebrany opcode.
 - [ ] Długość obrazu aplikacji jest wielokrotnością 8 B.

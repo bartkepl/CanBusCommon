@@ -32,6 +32,12 @@ całej warstwy uniwersalnej — `ping`, `get_info`, `read_avg`, `read_sensor`,
 `get_capabilities`, `list_params`, `list_channels`, `get_counters`,
 `set_time_sync` — oraz dekodery odpowiedzi.
 
+`set_time_sync(unix_s, ms=0, source=None, quality=0)` nadaje od rewizji 2.1
+pełny układ 7 B, a w `ARG` adres źródła — domyślnie hosta (`0xFE`). Wzorzec
+czasu albo jego symulator podaje własny adres i bity `QUALITY`. Przy
+`protocol_gen` sprzed 2.1 ramka ma dawne 6 B. Host nadający czas stosuje
+regułę wyboru źródła z [Wspólnej osi czasu](czas.md#wybor-zroda).
+
 Bajty zabezpieczające są dokładane przez konstruktory komend; wywołujący nie ma
 możliwości wysłania `RESET` albo `ENTER_BOOTLOADER` bez właściwego bajtu.
 
@@ -41,6 +47,18 @@ możliwości wysłania `RESET` albo `ENTER_BOOTLOADER` bez właściwego bajtu.
 `Event` albo `Request`. Dostępne są ponadto dekodery układów pól:
 `decode_status`, `decode_info`, `decode_sensor_stream`, `decode_sensor_list`,
 `decode_counters`, `decode_critical_alarm` oraz `parse_time`.
+
+Od rewizji 2.1 dochodzą:
+
+| Metoda | Co dekoduje |
+|---|---|
+| `decode_status_ext` | `GET_STATUS_EXT`; rewizję rozpoznaje po długości (10 B → `"2.0"`, 13 B → `"2.1"` z polami `time_source`, `time_age_s`) |
+| `decode_time_sync(arg, data)` | ładunek `SET_TIME_SYNC`: źródło, sekunda, milisekundy, jakość; `legacy` dla `ARG = 0` |
+| `is_time_sync_event(ev)` | czy zdarzenie należy do synchronizacji precyzyjnej — takie zdarzenia nie trafiają do dziennika alarmów |
+| `decode_time_sync_event`, `decode_time_follow_up` | ładunki `TIME_SYNC` i `TIME_FOLLOW_UP` (status provisional) |
+
+Węzeł wzorcowy czasu nadaje `SET_TIME_SYNC` jako `REQUEST` — `decode()`
+zwraca je jako `Request` z `node = 0xFF` i adresem źródła w `arg`.
 
 `DeviceInfo` udostępnia właściwości pochodne: `uid_hex`, `debug` oraz
 `profile` — ten ostatni rozpoznaje profil po długości odebranego bufora.

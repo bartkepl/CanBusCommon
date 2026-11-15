@@ -10,6 +10,11 @@ zmienia znaczenia). Rozszerzone omówienie z uzasadnieniem każdej decyzji:
 Źródło prawdy jest jedno: [`protocol/common.yaml`](protocol/common.yaml).
 Ten plik jest pochodną do szybkiego wglądu — przy rozbieżności rozstrzyga YAML.
 
+**Rewizja standardu: 2.1** (profil 2). Zmiany rewizji 2.1: bootloader
+wyłącznie CAN ([ADR 0006](docs/adr/0006-bootloader-wylacznie-can.md)),
+wspólna oś czasu i węzeł wzorcowy czasu
+([ADR 0007](docs/adr/0007-wspolna-os-czasu.md), [`docs/czas.md`](docs/czas.md)).
+
 ## Identyfikator (29 bitów, od MSB)
 
 ```
@@ -42,7 +47,7 @@ Adresy szczególne: `0x00` nieskonfigurowany, `0xFE` host, `0xFF` rozgłoszenie.
 | 0x06 | `LIST_SENSORS` | — | STREAM |
 | 0x07 | `SAVE_CONFIG` | — | RESPONSE |
 | 0x08 | `LOAD_DEFAULTS` | `0x5A` | RESPONSE |
-| 0x09 | `GET_TIME` | — | RESPONSE |
+| 0x09 | `GET_TIME` | — | RESPONSE (7 B binarnie) |
 | 0x0A | `SET_TIME` | — | RESPONSE |
 | 0x0B | `GET_STATUS` | — | RESPONSE (7 B) |
 | 0x0C | `RESET` | `0xA5` | RESPONSE |
@@ -50,7 +55,7 @@ Adresy szczególne: `0x00` nieskonfigurowany, `0xFE` host, `0xFF` rozgłoszenie.
 | 0x12 | `GET_CAPABILITIES` | — | RESPONSE |
 | 0x13 | `LIST_PARAMS` | — | STREAM |
 | 0x14 | `LIST_CHANNELS` | — | STREAM |
-| 0x15 | `SET_TIME_SYNC` | — | brak (rozgłoszenie) |
+| 0x15 | `SET_TIME_SYNC` | — | brak (rozgłoszenie; `ARG` = adres źródła, 7 B) |
 | 0x16 | `GET_COUNTERS` | — | STREAM |
 
 **Wycofane na trwałe:** 0x0E, 0x0F, 0x10, 0x11 — nigdy nieużywalne ponownie.
@@ -68,6 +73,13 @@ Adresy szczególne: `0x00` nieskonfigurowany, `0xFE` host, `0xFF` rozgłoszenie.
 
 **Wycofane na trwałe:** 0x02, 0x0A, 0x0B.
 
+## Zdarzenia powszechnej praktyki (od rewizji 2.1)
+
+| Kod | Nazwa | Nadawca | Status |
+|---|---|---|---|
+| 0x20 | `TIME_SYNC` | `TIME_SOURCE` | provisional |
+| 0x21 | `TIME_FOLLOW_UP` | `TIME_SOURCE` | provisional |
+
 ## Parametry uniwersalne (id 0x01–0x0F)
 
 | Id | Nazwa | Typ | Zakres | Domyślnie | Obowiązkowy |
@@ -82,6 +94,8 @@ Adresy szczególne: `0x00` nieskonfigurowany, `0xFE` host, `0xFF` rozgłoszenie.
 | 0x08 | `IRQ_MODE` | u8 | 0–2 | 1 | nie |
 | 0x09 | `CAL_LOCK` | u8 | 0–1 | 1 | nie |
 | 0x0A | `HEARTBEAT_PERIOD` | u16 | 1000–60000 ms | 10000 | nie |
+| 0x0B | `TIME_SYNC_PERIOD` | u16 | 0–3600 s | 10 | przy `TIME_SOURCE` |
+| 0x0C | `TIME_HOLDOVER` | u16 | 0–65535 s | 600 | przy `TIME_SOURCE` |
 
 ## Kody statusu (bajt 0 ramki `RESPONSE`)
 
@@ -103,6 +117,9 @@ Adresy szczególne: `0x00` nieskonfigurowany, `0xFE` host, `0xFF` rozgłoszenie.
 | `LOAD_DEFAULTS` | `0x5A` |
 | `BL_OP_GO` (bootloader) | `0xA5` |
 
+Bootloader pracuje wyłącznie po CAN; opcode 0x78 (dawny `PROG_BLOCK`
+transportu UART) jest wycofany na trwałe.
+
 ## Warstwy przestrzeni nazw
 
 | Warstwa | `OBJ` (opcode/zdarzenie) |
@@ -114,5 +131,5 @@ Adresy szczególne: `0x00` nieskonfigurowany, `0xFE` host, `0xFF` rozgłoszenie.
 | Device Specific | 0x80–0xFF |
 
 Pełny kontrakt bootloadera: [`docs/bootloader.md`](docs/bootloader.md).
-Bitmapa `CAPABILITIES` (20 bitów) i rozpoznawanie profilu po długości
+Bitmapa `CAPABILITIES` (22 bity) i rozpoznawanie profilu po długości
 `GET_INFO`: [`docs/profile.md`](docs/profile.md).

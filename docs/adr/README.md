@@ -15,5 +15,7 @@ nie da się już zmienić.
 | [0003](0003-uklady-ladunkow.md) | Układy ładunków jako dane w `common.yaml`, nie proza w opisach; układ odpowiedzi `READ_AVG` | przyjęta |
 | [0004](0004-powielenie-maski-zdolnosci.md) | Powielenie maski zdolności po stronie C# | przyjęty |
 | [0005](0005-ladunki-po-stronie-urzadzenia.md) | Układy ładunków po stronie urządzenia | przyjęty |
+| [0006](0006-bootloader-wylacznie-can.md) | Bootloader wyłącznie CAN — transport UART usunięty, opcode 0x78 wycofany | przyjęta |
+| [0007](0007-wspolna-os-czasu.md) | Wspólna oś czasu i węzeł wzorcowy czasu (rewizja 2.1) | przyjęta; poziom precyzyjny provisional |
 
 Decyzje dotyczące pojedynczego urządzenia zapisuje się w jego repozytorium.

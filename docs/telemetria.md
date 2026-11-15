@@ -133,6 +133,21 @@ je z tekstu i każdy mógł policzyć inaczej. Szczegóły:
 Numery 0x02, 0x0A i 0x0B są wycofane — patrz
 [Kody zdarzeń wycofane](warstwy.md#kody-zdarzen-wycofane).
 
+### Zdarzenia powszechnej praktyki
+
+Od rewizji 2.1 (`common.yaml: common_practice_events`). Opcjonalne, ale
+z narzuconą semantyką; pole `capability` wskazuje **nadawcę**.
+
+| Kod | Nazwa | Nadawca | Ładunek |
+|---|---|---|---|
+| 0x20 | `TIME_SYNC` | `TIME_SOURCE` | 2 B — `SEQ`, `QUALITY` |
+| 0x21 | `TIME_FOLLOW_UP` | `TIME_SOURCE` | 8 B — `SEQ`, `UNIX` u32, `USEC` u24 |
+
+Oba mają status **provisional**: numery są zamrożone, układ może się jeszcze
+zmienić do pomiaru na sprzęcie. To nie są alarmy — host nie wpisuje ich do
+dziennika zdarzeń (`Codec.is_time_sync_event`). Opis mechanizmu:
+[Wspólna oś czasu](czas.md#poziom-2-synchronizacja-precyzyjna).
+
 #### `BOOT` (0x01)
 
 Przyczyna resetu jest bitmapą: bit 0 `LPWR`, bit 1 `WWDG`, bit 2 `IWDG`,
@@ -155,7 +170,10 @@ szersze: dowolny czujnik zgłaszający alarm progowy własną linią sygnałową
 
 Cykliczna diagnostyka o okresie `HEARTBEAT_PERIOD`. Host uznaje węzeł za
 utracony po braku zdarzenia przez trzy okresy. Flagi ładunku: bit 0 `LSE`,
-bit 1 `VDD_LOW`, bit 2 `STACK_LOW`, bit 3 `RESET_LOOP`, bit 4 `SELFTEST`.
+bit 1 `VDD_LOW`, bit 2 `STACK_LOW`, bit 3 `RESET_LOOP`, bit 4 `SELFTEST`,
+bit 5 `TIME_SYNCED` (od rewizji 2.1: od ostatniej przyjętej synchronizacji
+minęło mniej niż `time_sync.valid_s`, czyli godzina). Węzły rewizji 2.0
+nadają tam 0, co jest zgodne z prawdą.
 
 #### `ADDR_CONFLICT` (0x0D)
 

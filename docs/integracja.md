@@ -69,6 +69,10 @@ Skopiować `common/bootloader/bl_board.h.template` do projektu jako
 Pozostałe pliki bootloadera dołącza się do projektu bez modyfikacji. Nowy węzeł
 otrzymuje w ten sposób poprawkę okna rozpoznania od pierwszej budowy.
 
+Bootloader pracuje **wyłącznie po CAN** ([ADR 0006](adr/0006-bootloader-wylacznie-can.md)).
+Projekt bootloadera nie konfiguruje w CubeMX żadnego USART, a w `USER CODE 2`
+wywołuje `bl_core_run(&hcan1);`. Drogą odzysku poza CAN jest SWD.
+
 ## 6. Aplikacja firmware
 
 Zakres obowiązkowy to warstwa uniwersalna w całości. Elementy, których
@@ -81,7 +85,14 @@ implementacja bywa pomijana, a które są wymagane:
 - `TransmitFifoPriority` włączone w konfiguracji peryferium CAN;
 - licznik sekwencji telemetrii indeksowany **pozycją kanału**, nie
   identyfikatorem wielkości;
-- brak odpowiedzi na rozgłoszeniowe `SET_TIME_SYNC`.
+- brak odpowiedzi na rozgłoszeniowe `SET_TIME_SYNC`;
+- od rewizji 2.1: przyjęcie `SET_TIME_SYNC` od **dowolnego** źródła z regułą
+  wyboru ([Wspólna oś czasu](czas.md#odbiorca)), zapamiętanie `ARG` i chwili
+  synchronizacji, pola `TIME_SOURCE` i `TIME_AGE_S` w `GET_STATUS_EXT`
+  wypełnione jawnie (nie zerami z bufora) oraz bit `TIME_SYNCED` w
+  `HEARTBEAT`;
+- węzeł deklarujący `TIME_SOURCE` implementuje parametry `TIME_SYNC_PERIOD`
+  i `TIME_HOLDOVER` oraz wymagania [wzorca czasu](czas.md#wzorzec-czasu).
 
 Każdy z tych punktów odpowiada usterce wykrytej podczas migracji pierwszego
 węzła — patrz [Walidacja](walidacja.md#usterki-wykryte-podczas-migracji).

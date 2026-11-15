@@ -57,6 +57,25 @@ co nie zmieściło się w jednej ramce.
 | 6 | `BOOT_COUNT` | u16 |
 | 8 | `LAST_FAULT` | u8 |
 | 9 | `POST_MASK` | u8 |
+| 10 | `TIME_SOURCE` | u8 — od rewizji 2.1 |
+| 11 | `TIME_AGE_S` | u16 — od rewizji 2.1 |
+
+Układ rośnie wyłącznie przez dopisywanie pól na końcu (znacznik `since` przy
+polu w `common.yaml`). Węzeł rewizji 2.0 zwraca 10 B, węzeł rewizji 2.1 —
+13 B; host rozpoznaje rewizję po długości, a tester ocenia 10 B jako
+ostrzeżenie (wcześniejsza rewizja), nie niezgodność.
+
+| Pole | Znaczenie |
+|---|---|
+| `TIME_SOURCE` | `ARG` ostatniej przyjętej synchronizacji: `0xFE` host, adres węzła — wzorzec czasu, `0x00` — nadawca sprzed 2.1; `0xFF` — brak synchronizacji od startu |
+| `TIME_AGE_S` | sekundy od ostatniej przyjętej synchronizacji, nasycane na `0xFFFF`; `0xFFFF` także przy braku synchronizacji |
+
+!!! warning "Sama regeneracja `protocol_gen` nie wystarcza"
+    Po regeneracji `MPC_STATUS_EXT_LEN` rośnie z 10 do 13. Węzeł, który
+    składa odpowiedź z wyzerowanej tablicy tej długości i nie wypełni nowych
+    pól, nada `TIME_SOURCE = 0x00` i `TIME_AGE_S = 0` — czyli
+    „zsynchronizowany przed chwilą”. Kontrola `CMD-016` zgłasza to, gdy
+    jednocześnie ustawiona jest flaga `TIME_UNSYNCED`.
 
 ### Flagi `ERR2`
 
@@ -64,7 +83,7 @@ co nie zmieściło się w jednej ramce.
 |---|---|---|
 | 0 | `ADDR_CONFLICT` | wykryto inny węzeł o tym samym adresie, telemetria wstrzymana |
 | 1 | `CAL_LOCKED` | parametry kalibracyjne zablokowane |
-| 2 | `TIME_UNSYNCED` | RTC nie był synchronizowany od startu |
+| 2 | `TIME_UNSYNCED` | RTC nie był synchronizowany od startu; od rewizji 2.1 dokładnie wtedy `TIME_SOURCE = 0xFF` |
 | 3 | `RESET_LOOP` | wykryto pętlę resetów |
 
 ## Liczniki diagnostyczne

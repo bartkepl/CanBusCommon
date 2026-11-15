@@ -46,7 +46,7 @@ protocol/
     opcode_ranges.yaml     alokacja przestrzeni nazw (egzekwowana przez walidator)
   spec.py                  scalanie warstwy wspólnej ze specyfikacją urządzenia
   generate.py              generator protocol_gen.{h,c,py}
-bootloader/                wspólne źródła BL + szablon bl_board.h
+bootloader/                wspólne źródła BL (wyłącznie CAN) + szablon bl_board.h
 host/python/mpcan/         wspólna biblioteka hosta (frame, codec, profile, transport)
 tools/
   validate_ecosystem.py    kontrola zgodności całej magistrali
@@ -77,7 +77,7 @@ python -m canconf run --port COM5 --node 0x01   # badanie węzła
 python -m canconf gui                           # to samo w oknie
 ```
 
-Zakres sprawdzenia — 114 kontroli — wyprowadzany jest z `common.yaml` i rejestrów
+Zakres sprawdzenia — 121 kontroli — wyprowadzany jest z `common.yaml` i rejestrów
 w czasie działania, więc narzędzie obsługuje także węzły, które dopiero powstaną,
 a dopisanie komendy do YAML-a rozszerza test bez zmiany kodu. Przebieg kończy się
 raportem (HTML, JSON, Markdown) z werdyktem i listą rzeczy do poprawy.
@@ -130,6 +130,13 @@ Profil węzła rozpoznaje się po długości odpowiedzi `GET_INFO`:
 | 21 B | 1 | MPSWP sprzed ujednolicenia (egzemplarz zalany) |
 | 28 B | 2 | pełna zgodność z tą bazą |
 
+W obrębie profilu 2 standard ma **rewizje** (`meta.revision`, obecnie
+**2.1**). Rewizja zmienia wyłącznie dodatki — pola dopisane na końcu i numery
+dotąd wolne — więc węzeł starszej rewizji działa na magistrali bez zmian.
+Rewizja 2.1: bootloader wyłącznie CAN ([ADR 0006](docs/adr/0006-bootloader-wylacznie-can.md))
+oraz wspólna oś czasu z węzłem wzorcowym czasu
+([ADR 0007](docs/adr/0007-wspolna-os-czasu.md), [`docs/czas.md`](docs/czas.md)).
+
 Hosty obsługują wszystkie trzy. `legacy_opcode_map` i `legacy_event_map`
 w `common.yaml` mówią, co dany numer znaczył w starszym profilu — bez tego
 `0x0E` z niezmigrowanego MPSWP zostałby pokazany jako komenda, której ten węzeł
@@ -155,10 +162,10 @@ python -m canconf selftest                      # czy tester wykrywa niezgodnoś
 ```
 
 Test negatywny walidatora istnieje, bo **narzędzie, którego nikt nie widział
-odrzucającego błędne wejście, zawsze przepuszcza**. Walidator dostaje 14 naruszeń
+odrzucającego błędne wejście, zawsze przepuszcza**. Walidator dostaje 34 naruszenia
 i musi wykryć każde *z właściwego powodu* — wykrycie „przy okazji" innej reguły
 jest raportowane osobno, bo oznacza potencjalnie martwą regułę. Tester zgodności
-działa tak samo: `canconf selftest` wstrzykuje w węzeł wzorcowy 32 usterki
+działa tak samo: `canconf selftest` wstrzykuje w węzeł wzorcowy 42 usterki
 i sprawdza, że każdą wykryła **ta kontrola**, która za nią odpowiada.
 
 ## Stan prac

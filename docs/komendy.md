@@ -16,18 +16,23 @@ urządzenia.
 | 0x06 | `LIST_SENSORS` | — | `STREAM` | pary (identyfikator czujnika, status) |
 | 0x07 | `SAVE_CONFIG` | — | `RESPONSE` | zapis konfiguracji do pamięci nieulotnej |
 | 0x08 | `LOAD_DEFAULTS` | — | `RESPONSE` | przywrócenie wartości domyślnych — **wymaga `0x5A`** |
-| 0x09 | `GET_TIME` | — | `RESPONSE` | odczyt RTC, 7 B BCD |
-| 0x0A | `SET_TIME` | — | `RESPONSE` | ustawienie RTC, 7 B BCD |
+| 0x09 | `GET_TIME` | — | `RESPONSE` | odczyt zegara, 7 B (pola binarne) |
+| 0x0A | `SET_TIME` | — | `RESPONSE` | ustawienie zegara, 7 B (pola binarne) |
 | 0x0B | `GET_STATUS` | — | `RESPONSE` | status podsystemów, dokładnie 7 B |
 | 0x0C | `RESET` | — | `RESPONSE` | reset po odesłaniu potwierdzenia — **wymaga `0xA5`** |
 | 0x0D | `ENTER_BOOTLOADER` | — | `RESPONSE` | wejście w bootloader — **wymaga `0xB0`** |
 | 0x12 | `GET_CAPABILITIES` | — | `RESPONSE` | bitmapa `CAPABILITIES` (u32 LE) |
 | 0x13 | `LIST_PARAMS` | — | `STREAM` | enumeracja parametrów |
 | 0x14 | `LIST_CHANNELS` | — | `STREAM` | enumeracja nadawanych kanałów |
-| 0x15 | `SET_TIME_SYNC` | — | **brak** | rozgłoszeniowa synchronizacja czasu |
+| 0x15 | `SET_TIME_SYNC` | adres źródła | **brak** | rozgłoszeniowa synchronizacja czasu |
 | 0x16 | `GET_COUNTERS` | — | `STREAM` | liczniki diagnostyczne warstwy łącza |
 
 Numery 0x0E–0x11 są wycofane — patrz [Numery wycofane](warstwy.md#numery-wycofane).
+
+Od rewizji 2.1 każda komenda uniwersalna, której obecność zależy od zdolności
+węzła, ma w `common.yaml` pole `capability:` — wskazuje bit `CAPABILITIES`,
+który jej obecność deklaruje. Przypisanie jest daną, z której korzysta tester
+zgodności; tabelę opisową zawiera [Profile](profile.md#bitmapa-capabilities).
 
 ### Szczegóły wybranych komend
 
@@ -89,12 +94,24 @@ z kalibracją, więc otrzymała tę samą klasę ochrony co `RESET`.
 
 #### `SET_TIME` (0x0A) i `GET_TIME` (0x09)
 
-Dane to **7 bajtów w formacie BCD** zgodnym z układem MCP79410.
+Dane to **7 bajtów, każde pole binarnie** (`common.yaml: time_layout`):
+
+| Bajt | Pole | Zakres |
+|---|---|---|
+| 0 | `SEC` | 0–59 |
+| 1 | `MIN` | 0–59 |
+| 2 | `HOUR` | 0–23 |
+| 3 | `DAY` | 1–31 |
+| 4 | `MONTH` | 1–12 |
+| 5 | `YEAR` | 0–99, rok − 2000 |
+| 6 | `WDAY` | 1–7 |
 
 !!! warning "Sprostowanie wcześniejszej dokumentacji"
     Dokumentacja MPSWP sprzed ujednolicenia podawała dla `SET_TIME` format
-    `unix u32`. Firmware zawsze oczekiwał 7 bajtów BCD. Obowiązuje opis
-    powyższy.
+    `unix u32`, a standard do rewizji 2.0 — „7 B BCD”. Oba węzły od początku
+    przesyłają pola **binarnie**; na BCD przelicza dopiero sterownik
+    MCP79410 po stronie węzła. Poprawiony został opis, nie ramka — tak samo
+    jak przy polu `PROTO_VERSION` zdarzenia `BOOT`.
 
 #### `GET_STATUS` (0x0B)
 
@@ -130,12 +147,24 @@ może na tej podstawie zdekodować telemetrię, nie znając typu urządzenia.
 
 #### `SET_TIME_SYNC` (0x15)
 
-Rozgłoszenie z hosta pod adres `0xFF`. Dane: `unix u32 LE` i `ms u16 LE`.
+Rozgłoszenie pod adres `0xFF`. Nadaje je host **albo węzeł wzorcowy czasu**
+(zdolność `TIME_SOURCE`, od rewizji 2.1). `ARG` niesie adres źródła: `0xFE`
+host, adres węzła — wzorzec, `0x00` — nadawca sprzed rewizji 2.1.
 
-Węzeł ustawia RTC i **nie odpowiada**. Odpowiedzi od wszystkich węzłów
+| Bajt | Pole | Typ | Od |
+|---|---|---|---|
+| 0–3 | `UNIX` | u32 | 2.0 |
+| 4–5 | `MS` | u16 | 2.0 |
+| 6 | `QUALITY` | u8: `FIX`, `PPS`, `HOLDOVER` | 2.1 |
+
+Węzeł ustawia zegar i **nie odpowiada**. Odpowiedzi od wszystkich węzłów
 jednocześnie zalałyby magistralę, a nadawca nie miałby jak ich rozróżnić.
 Bez wspólnej osi czasu korelacja zapisów z wielu węzłów opierałaby się na
 niezależnych zegarach RTC, które się rozchodzą.
+
+Prefiks `UNIX` + `MS` jest zamrożony: węzły sprzed rewizji 2.1 czytają sekundy
+z offsetu 0 przy długości od 4 B, a `ARG` pomijają. Reguły wyboru źródła,
+holdover i synchronizację precyzyjną opisuje [Wspólna oś czasu](czas.md).
 
 #### `GET_COUNTERS` (0x16)
 
@@ -187,8 +216,12 @@ obowiązkowe zawsze. Parametry specyficzne zajmują 0x10–0xFF.
 | 0x08 | `IRQ_MODE` | u8 | 0–2 | 1 | — | obsługa przerwań: wyłączona / EXTI / odpytywanie |
 | 0x09 | `CAL_LOCK` | u8 | 0–1 | **1** | — | blokada zapisu parametrów kalibracyjnych |
 | 0x0A | `HEARTBEAT_PERIOD` | u16 | 1000–60000 | 10000 | ms | okres zdarzenia `HEARTBEAT` |
+| 0x0B | `TIME_SYNC_PERIOD` | u16 | 0–3600 | 10 | s | okres nadawania `SET_TIME_SYNC` przez wzorzec czasu; 0 = wyłączony |
+| 0x0C | `TIME_HOLDOVER` | u16 | 0–65535 | 600 | s | jak długo po utracie wzorca źródło nadaje z flagą `HOLDOVER` |
 
-Identyfikatory 0x0B–0x0F pozostają rezerwą warstwy uniwersalnej.
+Parametry 0x0B i 0x0C (od rewizji 2.1) są **obowiązkowe dla węzła z
+`TIME_SOURCE` i niedozwolone dla innych** — pilnuje tego walidator ekosystemu.
+Identyfikatory 0x0D–0x0F pozostają rezerwą warstwy uniwersalnej.
 
 !!! note "`CAL_LOCK` jest domyślnie włączony"
     Metrologia węzła nie może zostać zmieniona jedną przypadkową ramką.

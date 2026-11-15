@@ -60,9 +60,9 @@ Repozytorium takie miejsce ustanawia.
 | [`protocol/spec.py`](generator.md#specpy-scalanie) | scalanie warstwy wspólnej ze specyfikacją urządzenia |
 | [`protocol/generate.py`](generator.md) | emisja `protocol_gen.{h,c,py}` |
 | [`tools/`](walidacja.md) | walidator ekosystemu, testy negatywne, kontrakt kodeka, archiwizacja obrazów |
-| [`bootloader/`](bootloader.md) | wspólne źródła bootloadera CAN/UART |
+| [`bootloader/`](bootloader.md) | wspólne źródła bootloadera CAN |
 | [`host/python/mpcan/`](host-python.md) | biblioteka hosta: ramka, transport, kodek, rozpoznawanie profilu |
-| [`tools/conformance/`](conformance-tester.md) | tester zgodności węzła: 114 kontroli, raport HTML/JSON/Markdown |
+| [`tools/conformance/`](conformance-tester.md) | tester zgodności węzła: 121 kontroli, raport HTML/JSON/Markdown |
 
 ## Miejsce w systemie
 
@@ -113,11 +113,11 @@ Trzy reguły obowiązują bez wyjątku i są egzekwowane przez walidator:
 |---|---|
 | Rejestry i warstwa wspólna | kompletne |
 | Generator `protocol_gen.{h,c,py}` | kompletny, z trybem `--check` dla CI |
-| Walidator ekosystemu | 55 kontroli urządzenia, 82 z kontrolą międzywęzłową |
-| Test negatywny walidatora | 14 z 14 naruszeń wykrywanych |
-| Kontrakt generator ↔ kodek | 43 kontrole |
+| Walidator ekosystemu | 124 kontrole przy dwóch węzłach (MPSWP, MPCC) i kopii w hoście C# |
+| Test negatywny walidatora | 34 z 34 naruszeń wykrywanych (25 w specyfikacji urządzenia, 9 w warstwie wspólnej) |
+| Kontrakt generator ↔ kodek | 57 kontroli |
 | Biblioteka hosta `mpcan` | kompletna, z warstwą niezależną od typu urządzenia |
-| Wspólne źródła bootloadera | kompletne (v1.1, zgodne z v1.0) |
+| Wspólne źródła bootloadera | kompletne (v1.1, zgodne z v1.0), wyłącznie CAN od rewizji 2.1 |
 
 Węzły przeniesione na profil 2: **MPSWP** (zweryfikowany na sprzęcie,
 firmware 3.1 build 9). **MPCC** w trakcie migracji.
