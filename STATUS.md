@@ -65,11 +65,15 @@ Węzły rewizji 2.0 **działają bez zmian**: przyjmują `SET_TIME_SYNC` od wzor
 | CanGnssNode | wzorzec czasu — `CanGnssNode/docs/WYMAGANIA_CZAS_2.1.md`; PA1 `GPS_PPS` w `.ioc` ustawiony jako `GPIO_Output` — do zmiany na wejście przechwytywania timera | płytki w drodze |
 | CanSensorHub | bity 20/21 w `DeviceCapability` — **wykonane**; host nadający czas stosuje regułę wyboru źródła | — |
 
-Notatki źródłowe pozostają w drzewie roboczym bez zmian: dopisek
-o CanGnssNode w `NOTATKA_BOOTLOADER_UART.md` i `NOTATKA_SYNC_CZASU_WEZEL.md`
-pochodzą z niezacommitowanej pracy sesji CanGnssNode (podobnie propozycja
-rejestrów IMU 0x60–0x69 i czujników 0x21–0x23). Rewizja 2.1 je zastępuje;
-o ich usunięciu albo zatwierdzeniu decyduje operator.
+**Rejestry orientacji i ruchu dla CanGnssNode** (wielkości 0x60–0x69:
+`ACCEL_*`, `MAG_*`, `PITCH`, `ROLL`, `HEADING_MAG`, `MOTION_STATE`; czujniki
+0x21 `FXOS8700CQ`, 0x22 `LSM303AGR`, 0x23 `ORIENTATION`) — zatwierdzone przez
+operatora 2026-11-15, po rewizji 2.1. `base_hash` `79a78ff44adb3130` →
+`46c5b193bd6273b0`. Same rejestry, bez zmian w rdzeniu standardu.
+
+Notatki źródłowe (`NOTATKA_BOOTLOADER_UART.md` z dopiskiem o CanGnssNode,
+`NOTATKA_SYNC_CZASU_WEZEL.md`) zastępują ADR 0006 i ADR 0007; o ich usunięciu
+decyduje operator.
 
 ## Zrealizowane
 

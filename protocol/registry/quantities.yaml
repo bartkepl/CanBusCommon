@@ -121,3 +121,28 @@ quantities:
       desc: "Horizontal dilution of precision" }
   - { id: 0x57, name: FIX_TYPE,       unit: "-",     scale: 1.0,   ctype: i32,
       desc: "Typ rozwiazania: 0=brak, 1=2D, 2=3D, 3=DGPS, 4=RTK fix, 5=RTK float" }
+
+  # --- 0x60..0x6F : orientacja i ruch (CanGnssNode) -------------------------
+  #  Osie w ukladzie WEZLA, nie ukladu scalonego: przeliczenie z osi czujnika
+  #  wynika z orientacji montazu plytki i nalezy do firmware wezla. Dzieki temu
+  #  wartosc nie zmienia znaczenia przy zmianie czujnika lub sposobu montazu.
+  - { id: 0x60, name: ACCEL_X,        unit: "m/s2",  scale: 0.001, ctype: i32,
+      desc: "Przyspieszenie w osi X wezla (z grawitacja)" }
+  - { id: 0x61, name: ACCEL_Y,        unit: "m/s2",  scale: 0.001, ctype: i32,
+      desc: "Przyspieszenie w osi Y wezla (z grawitacja)" }
+  - { id: 0x62, name: ACCEL_Z,        unit: "m/s2",  scale: 0.001, ctype: i32,
+      desc: "Przyspieszenie w osi Z wezla (z grawitacja)" }
+  - { id: 0x63, name: MAG_X,          unit: "uT",    scale: 0.01,  ctype: i32,
+      desc: "Indukcja pola magnetycznego w osi X wezla, po korekcji hard-iron" }
+  - { id: 0x64, name: MAG_Y,          unit: "uT",    scale: 0.01,  ctype: i32,
+      desc: "Indukcja pola magnetycznego w osi Y wezla, po korekcji hard-iron" }
+  - { id: 0x65, name: MAG_Z,          unit: "uT",    scale: 0.01,  ctype: i32,
+      desc: "Indukcja pola magnetycznego w osi Z wezla, po korekcji hard-iron" }
+  - { id: 0x66, name: PITCH,          unit: "deg",   scale: 0.01,  ctype: i32,
+      desc: "Pochylenie wezla wzgledem poziomu (-90..90)" }
+  - { id: 0x67, name: ROLL,           unit: "deg",   scale: 0.01,  ctype: i32,
+      desc: "Przechylenie wezla wzgledem poziomu (-180..180)" }
+  - { id: 0x68, name: HEADING_MAG,    unit: "deg",   scale: 0.01,  ctype: i32,
+      desc: "Kurs magnetyczny z kompensacja pochylenia (0..360), bez deklinacji" }
+  - { id: 0x69, name: MOTION_STATE,   unit: "-",     scale: 1.0,   ctype: i32,
+      desc: "Stan ruchu wezla: 0=nieznany, 1=spoczynek, 2=przenoszenie, 3=jazda" }

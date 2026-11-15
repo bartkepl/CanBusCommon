@@ -85,6 +85,21 @@ Wartość surowa jest zawsze liczbą całkowitą w kolejności little-endian.
 | `0x56` | `HDOP` | — | 0,01 | horizontal dilution of precision |
 | `0x57` | `FIX_TYPE` | — | 1 | 0 = brak, 1 = 2D, 2 = 3D, 3 = DGPS, 4 = RTK fix, 5 = RTK float |
 
+### Orientacja i ruch (0x60–0x6F)
+
+Osie odnoszą się do układu węzła, nie układu scalonego. Przeliczenie z osi
+czujnika wynika z orientacji montażu płytki i należy do firmware węzła, więc
+znaczenie wartości nie zależy od użytego czujnika ani sposobu montażu.
+
+| Id | Nazwa | Jedn. | Skala | Opis |
+|---|---|---|---|---|
+| `0x60`–`0x62` | `ACCEL_X` … `ACCEL_Z` | m/s² | 0,001 | przyspieszenie w osiach węzła, z grawitacją |
+| `0x63`–`0x65` | `MAG_X` … `MAG_Z` | µT | 0,01 | indukcja pola magnetycznego w osiach węzła, po korekcji hard-iron |
+| `0x66` | `PITCH` | ° | 0,01 | pochylenie względem poziomu, −90–90 |
+| `0x67` | `ROLL` | ° | 0,01 | przechylenie względem poziomu, −180–180 |
+| `0x68` | `HEADING_MAG` | ° | 0,01 | kurs magnetyczny z kompensacją pochylenia, 0–360, bez deklinacji |
+| `0x69` | `MOTION_STATE` | — | 1 | 0 = nieznany, 1 = spoczynek, 2 = przenoszenie, 3 = jazda |
+
 ## Typy czujników
 
 Plik `registry/sensor_types.yaml`. Identyfikator czujnika trafia do pola `ARG`
@@ -108,6 +123,9 @@ zwracanych przez `LIST_SENSORS`.
 | `0x10` | `AFE` | wejścia napięciowe przez dzielniki |
 | `0x11` | `SUPPLY_MON` | monitor zasilania węzła — napięcie wejściowe i pobierany prąd |
 | `0x20` | `GNSS` | odbiornik nawigacyjny |
+| `0x21` | `FXOS8700CQ` | akcelerometr i magnetometr 6-osiowy |
+| `0x22` | `LSM303AGR` | akcelerometr i magnetometr 6-osiowy |
+| `0x23` | `ORIENTATION` | orientacja i stan ruchu wyliczane w firmware, niezależne od układu IMU |
 | `0x30` | `GM_TUBE` | licznik Geigera-Müllera |
 | `0x31` | `HV_MONITOR` | pomiar napięcia zasilania tuby |
 

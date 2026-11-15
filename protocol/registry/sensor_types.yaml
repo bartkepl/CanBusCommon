@@ -58,6 +58,16 @@ sensors:
   - { id: 0x20, name: GNSS,       part: "odbiornik GNSS", bus: uart,
       provides: [LATITUDE, LONGITUDE, ALTITUDE, SPEED, COURSE, SATELLITES, HDOP, FIX_TYPE],
       desc: "Odbiornik nawigacyjny (CanGnssNode)" }
+  - { id: 0x21, name: FXOS8700CQ, part: "FXOS8700CQ", bus: i2c,
+      provides: [ACCEL_X, ACCEL_Y, ACCEL_Z, MAG_X, MAG_Y, MAG_Z],
+      desc: "Akcelerometr + magnetometr 6-osiowy (NXP)" }
+  - { id: 0x22, name: LSM303AGR,  part: "LSM303AGR",  bus: i2c,
+      provides: [ACCEL_X, ACCEL_Y, ACCEL_Z, MAG_X, MAG_Y, MAG_Z],
+      desc: "Akcelerometr + magnetometr 6-osiowy (ST)" }
+  - { id: 0x23, name: ORIENTATION, part: "wyliczenie w firmware", bus: internal,
+      provides: [PITCH, ROLL, HEADING_MAG, MOTION_STATE],
+      desc: "Orientacja i stan ruchu wyliczane z czujnikow ruchu - niezalezne
+             od uzytego ukladu IMU" }
 
   # --- 0x30..0x3F : radiometria ---------------------------------------------
   - { id: 0x30, name: GM_TUBE,    part: "tuba Geigera-Mullera", bus: internal,
