@@ -71,9 +71,11 @@ Węzły rewizji 2.0 **działają bez zmian**: przyjmują `SET_TIME_SYNC` od wzor
 operatora 2026-11-15, po rewizji 2.1. `base_hash` `79a78ff44adb3130` →
 `46c5b193bd6273b0`. Same rejestry, bez zmian w rdzeniu standardu.
 
-Notatki źródłowe (`NOTATKA_BOOTLOADER_UART.md` z dopiskiem o CanGnssNode,
-`NOTATKA_SYNC_CZASU_WEZEL.md`) zastępują ADR 0006 i ADR 0007; o ich usunięciu
-decyduje operator.
+Notatki źródłowe (`NOTATKA_BOOTLOADER_UART.md`, `NOTATKA_SYNC_CZASU_WEZEL.md`)
+usunięte 2026-11-15 z decyzji operatora — każdy ich punkt rozstrzygają ADR 0006
+i ADR 0007. Treść notatki UART pozostaje w historii repozytorium (commit
+`88bb060`); notatka o synchronizacji czasu nie była śledzona, a jej propozycje
+streszcza kontekst ADR 0007.
 
 ## Zrealizowane
 
