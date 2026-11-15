@@ -6,16 +6,18 @@
  *  NIE edytowac kopii w repozytorium urzadzenia. Konfiguracja per plytka:
  *  bl_board.h.
  *
- *  Wolane z main() (USER CODE 2) jako bl_core_run(&hcan1, &huart1) — nie wraca.
+ *  Wolane z main() (USER CODE 2) jako bl_core_run(&hcan1) — nie wraca.
  *  Decyzja startowa:
  *    - jesli software-reset i magic w SRAM2 == BL_BOOT_REQ_MAGIC -> tryb prog,
  *    - jesli aplikacja niewazna (metadane/sanity)               -> tryb prog,
- *    - inaczej krotkie okno "knock" na CAN+UART; brak knocku     -> skok do app.
+ *    - inaczej krotkie okno "knock" na CAN; brak knocku          -> skok do app.
+ *
+ *  Jedynym transportem jest CAN (ADR 0006). Transport UART usunieto w rewizji
+ *  2.1 standardu: zaden wezel nie mial do niego dostepu.
  */
 #include "bl.h"
 
 static CAN_HandleTypeDef *g_hcan;
-static UART_HandleTypeDef *g_huart;
 
 void bl_iwdg_kick(void)
 {
@@ -42,7 +44,6 @@ void bl_jump_to_app(void)
     /* uporzadkuj periferia (timeouty HAL wymagaja jeszcze dzialajacego SysTick) */
     (void)HAL_CAN_Stop(g_hcan);
     (void)HAL_CAN_DeInit(g_hcan);
-    (void)HAL_UART_DeInit(g_huart);
 
     __disable_irq();
     SysTick->CTRL = 0;
@@ -66,10 +67,9 @@ void bl_jump_to_app(void)
     while (1) { }                /* nie powinno tu dojsc */
 }
 
-void bl_core_run(CAN_HandleTypeDef *hcan, UART_HandleTypeDef *huart)
+void bl_core_run(CAN_HandleTypeDef *hcan)
 {
-    g_hcan  = hcan;
-    g_huart = huart;
+    g_hcan = hcan;
 
     enable_bus();
     bl_crc_init();
@@ -92,7 +92,6 @@ void bl_core_run(CAN_HandleTypeDef *hcan, UART_HandleTypeDef *huart)
     uint8_t app_ok = bl_app_valid() ? 1u : 0u;
 
     bl_can_setup(hcan);
-    bl_uart_setup(huart);
 
     /* normalny start z wazna aplikacja: krotkie okno na knock, potem skok */
     if (!forced && app_ok) {
@@ -100,7 +99,7 @@ void bl_core_run(CAN_HandleTypeDef *hcan, UART_HandleTypeDef *huart)
         uint8_t stay = 0;
         while ((HAL_GetTick() - t0) < BL_KNOCK_MS) {
             bl_iwdg_kick();
-            if (bl_can_poll() || bl_uart_poll()) {
+            if (bl_can_poll()) {
                 stay = 1;
                 break;
             }
@@ -114,6 +113,5 @@ void bl_core_run(CAN_HandleTypeDef *hcan, UART_HandleTypeDef *huart)
     for (;;) {
         bl_iwdg_kick();
         bl_can_poll();
-        bl_uart_poll();
     }
 }

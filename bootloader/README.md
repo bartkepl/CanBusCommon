@@ -1,4 +1,4 @@
-# Wspólny bootloader CAN/UART (STM32L432KCU6)
+# Wspólny bootloader CAN (STM32L432KCU6)
 
 Jedno źródło dla wszystkich węzłów. Per projekt zostaje **wyłącznie
 `bl_board.h`** — adres węzła, `DEVICE_TYPE` i opis pinów. Kod jest
@@ -10,9 +10,13 @@ z `main.h` generowanego przez CubeMX.
 | `bl.h` | kontrakt: mapa pamięci, opcode'y, kody statusu, API |
 | `bl_core.c` | decyzja startowa, okno „knock", skok do aplikacji, pętla |
 | `bl_flash.c` | kasowanie, programowanie, CRC, metadane |
-| `bl_can.c` | transport CAN (polling FIFO0, bez przerwań) |
-| `bl_uart.c` | transport UART (zapasowy kanał programowania) |
+| `bl_can.c` | transport CAN (polling FIFO0, bez przerwań) — jedyny transport |
 | `bl_board.h.template` | **szablon** do skopiowania i uzupełnienia w projekcie |
+
+Od rewizji 2.1 standardu jedynym transportem jest CAN
+([ADR 0006](../docs/adr/0006-bootloader-wylacznie-can.md)). Transport UART
+usunięto, bo żaden węzeł nie miał do niego dostępu. Droga odzysku poza CAN:
+SWD.
 
 ## Kontrakt wire v1.0 — zamrożony
 
@@ -21,7 +25,7 @@ dostępu do SWD, a bootloader nie aktualizuje sam siebie. Te wartości nie mogą
 się zmienić nigdy:
 
 ```
-opcode'y (OBJ)    0x70..0x78
+opcode'y (OBJ)    0x70..0x76 po CAN (0x77 rezerwa, 0x78 wycofany)
 blok transferu    512 B / 64 ramki po 8 B
 CRC obrazu        CRC32 zlib/IEEE
 CRC bloku         CRC16/CCITT-FALSE
@@ -88,8 +92,11 @@ i problem przestaje móc się powtórzyć w którymkolwiek węźle.
 5. Aplikacja linkowana od `0x08004000`, `LENGTH = 0x3B800`.
 6. W `main()` bootloadera, w `USER CODE 2`:
    ```c
-   bl_core_run(&hcan1, &huart1);   /* nie wraca */
+   bl_core_run(&hcan1);   /* nie wraca */
    ```
+   Do rewizji 2.0 funkcja przyjmowała też uchwyt UART. Stare wywołanie
+   kończy się błędem kompilacji — celowo. Projekt bootloadera nie potrzebuje
+   w CubeMX żadnego USART.
 
 ### Zajętość
 

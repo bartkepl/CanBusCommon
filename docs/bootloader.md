@@ -1,9 +1,17 @@
 # Kontrakt bootloadera
 
-Wspólne źródła bootloadera CAN/UART dla STM32L432KCU6. Per projekt pozostaje
+Wspólne źródła bootloadera CAN dla STM32L432KCU6. Per projekt pozostaje
 **wyłącznie plik `bl_board.h`** — adres węzła, `DEVICE_TYPE` i opis pinów.
 Kod jest niezależny od przypisania wyprowadzeń: makra pinów pochodzą
 z nagłówka generowanego przez CubeMX.
+
+!!! info "Wyłącznie CAN od rewizji 2.1"
+    Transport UART został usunięty ze standardu
+    ([ADR 0006](adr/0006-bootloader-wylacznie-can.md)). Żaden węzeł nie miał do
+    niego dostępu: MPSWP jest zalany, MPCC ma SWD, a CanGnssNode
+    i CanGeigerProbe nie mają wolnego USART. Kontrakt po CAN nie zmienił się ani
+    o bit. Drogą odzysku węzła poza CAN jest SWD, a w MPSWP — w ostateczności —
+    pin BOOT0 i fabryczny bootloader STM32.
 
 | Plik | Rola |
 |---|---|
@@ -11,7 +19,6 @@ z nagłówka generowanego przez CubeMX.
 | `bl_core.c` | decyzja startowa, okno rozpoznania, skok do aplikacji, pętla główna |
 | `bl_flash.c` | kasowanie, programowanie, sumy kontrolne, metadane |
 | `bl_can.c` | transport CAN, odpytywanie kolejki bez przerwań |
-| `bl_uart.c` | transport UART, zapasowy kanał programowania |
 | `bl_board.h.template` | szablon do uzupełnienia w projekcie |
 
 ## Wersja 1.0 — zamrożona
@@ -22,7 +29,7 @@ wartości nie mogą się zmienić.
 
 | Element | Wartość |
 |---|---|
-| Opcode'y (`OBJ`) | 0x70–0x78 |
+| Opcode'y (`OBJ`) po CAN | 0x70–0x76 (0x77 rezerwa, 0x78 wycofany) |
 | Blok transferu | 512 B, czyli 64 ramki po 8 B |
 | Suma kontrolna obrazu | CRC32 zgodne z zlib/IEEE |
 | Suma kontrolna bloku | CRC16/CCITT-FALSE |
@@ -32,6 +39,11 @@ wartości nie mogą się zmienić.
 
 Zakres `OBJ` 0x70–0x7F jest zarezerwowany globalnie w rejestrze zakresów.
 Walidator nie przepuści opcode'u aplikacji, który by w niego wszedł.
+
+Status każdego numeru z tego zakresu jest daną w `common.yaml` (sekcja
+`bootloader_opcodes`), a walidator porównuje ją z wyliczeniem opcode'ów
+w `bootloader/bl.h`. Numer obecny w źródłach bez wpisu w standardzie — albo
+wycofany w standardzie, a obecny w źródłach — zatrzymuje walidację.
 
 ## Mapa pamięci
 
@@ -61,8 +73,13 @@ Maksymalny rozmiar aplikacji wynosi `0x3B800`, czyli 243 712 B.
 | 0x74 | `BL_OP_PROG_END` | zakończenie bloku wraz z CRC16, programowanie |
 | 0x75 | `BL_OP_VERIFY` | weryfikacja: `app_len` u32 i `app_crc32` u32, zapis metadanych |
 | 0x76 | `BL_OP_GO` | skok do aplikacji, wymaga bajtu `0xA5` |
-| 0x77 | — | **zarezerwowane, nieużywane** — luka między `BL_OP_GO` a `BL_OP_PROG_BLOCK` |
-| 0x78 | `BL_OP_PROG_BLOCK` | UART: cały blok w jednej ramce |
+| 0x77 | — | **zarezerwowane, nieużywane** |
+| 0x78 | — | **wycofane na stałe** — dawniej `BL_OP_PROG_BLOCK` transportu UART; nie wraca w żadnym znaczeniu |
+| 0x79–0x7F | — | wolne w zakresie bootloadera |
+
+Bootloader zbudowany ze wspólnych źródeł nie odpowiada na 0x77–0x7F i nie
+traktuje ich jako rozpoznania w oknie startowym — tak samo jak opcode'ów
+aplikacji.
 
 ## Kody statusu
 
@@ -111,9 +128,6 @@ zera, więc jedno narzędzie obsługuje oba warianty, rozpoznając je po polu
     naprawy byłoby wgranie właściwego obrazu, co przy błędnie podłączonym węźle
     nie zawsze jest oczywiste.
 
-Transport UART używa innego układu odpowiedzi, przesuniętego o jeden bajt
-(pole opcode na początku), opisanego osobnymi stałymi `BL_HELLO_U_OFF_*`.
-
 ## Wejście w tryb programowania
 
 Bootloader ma **trzy niezależne drogi** wejścia:
@@ -146,5 +160,19 @@ węzeł zbudowany z tego repozytorium jest od tej usterki wolny.
 ## Wymóg wobec narzędzi hosta
 
 Każde narzędzie komunikujące się z bootloaderem musi zachować obsługę wersji
-1.0. Wymóg dotyczy narzędzi, nie samego bootloadera — ten może być rozwijany,
-o ile rozwój nie narusza kontraktu wersji 1.0.
+1.0 **po CAN**. Wymóg dotyczy narzędzi, nie samego bootloadera — ten może być
+rozwijany, o ile rozwój nie narusza kontraktu wersji 1.0.
+
+Programowanie po UART nie jest już częścią standardu. Narzędzia hosta nie
+muszą go obsługiwać, a ich kod obsługi UART może zostać usunięty.
+
+## Wywołanie w projekcie
+
+```c
+bl_core_run(&hcan1);   /* USER CODE 2 — nie wraca */
+```
+
+Do rewizji 2.0 funkcja przyjmowała dodatkowo uchwyt UART. Projekt, który
+podbije podmoduł bez dostosowania wywołania, zobaczy błąd kompilacji — celowo,
+zamiast cichej zmiany zachowania. Projekt bootloadera nie musi konfigurować
+w CubeMX żadnego USART.

@@ -203,7 +203,7 @@ bool bl_can_poll(void)
         break;
 
     default:
-        /* Opcode spoza zakresu BL (0x70..0x78) — czyli zapytanie APLIKACJI
+        /* Opcode spoza obslugiwanych przez BL (0x70..0x76) — czyli zapytanie APLIKACJI
          * (GET_STATUS, READ_SENSOR, GET_TIME... cyklicznie slane przez GUI).
          * IGNORUJ: nie odpowiadaj i NIE traktuj jako "knock". Inaczej zwykly
          * polling magistrali zatrzymywalby BL w trybie programowania (~1/5
@@ -212,5 +212,5 @@ bool bl_can_poll(void)
         return false;
     }
 
-    return true;     /* obsluzono komende BL (opcode 0x70..0x78) */
+    return true;     /* obsluzono komende BL (opcode 0x70..0x76) */
 }

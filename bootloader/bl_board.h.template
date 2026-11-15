@@ -43,11 +43,14 @@
  *
  *    CAN_R_CTRL   terminacja 120 Ohm (TS5A21366); HIGH = zalaczona
  *    CAN_S        TJA1051 silent;                  LOW  = praca normalna
- *    USART1 TX/RX zapasowy kanal programowania
+ *
+ *  Bootloader nie uzywa zadnego USART (ADR 0006) — jedynym transportem jest
+ *  CAN, a droga odzysku poza CAN jest SWD. Projekt bootloadera nie musi
+ *  konfigurowac w CubeMX zadnego USART.
  *
  *  Przyklady z istniejacych projektow:
- *    MPSWP : CAN_R_CTRL = PB1, CAN_S = PA8, USART1 = PA9/PA10
- *    MPCC  : CAN_R_CTRL = PB5, CAN_S = PB1, USART1 = PB6/PB7
+ *    MPSWP : CAN_R_CTRL = PB1, CAN_S = PA8
+ *    MPCC  : CAN_R_CTRL = PB5, CAN_S = PB1
  *
  *  UWAGA: bootloader zalacza terminacje BEZWARUNKOWO na czas swojej pracy
  *  (bl_core.c / enable_bus). Dla wezla w SRODKU magistrali oznacza to trzecie

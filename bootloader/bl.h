@@ -1,6 +1,6 @@
 /**
  * @file    bl.h
- * @brief   Wspolny bootloader CAN+UART dla wezlow STM32L432KCU6.
+ * @brief   Wspolny bootloader CAN dla wezlow STM32L432KCU6.
  *
  *  ZRODLO: CanBusCommon/bootloader/ — podmodul. NIE kopiowac do projektow.
  *  Per projekt definiuje sie WYLACZNIE bl_board.h (adres wezla, typ urzadzenia,
@@ -15,7 +15,7 @@
  *  nie moga sie zmienic NIGDY — kazdy host i kazdy przyszly wezel musi z nimi
  *  zostac zgodny:
  *
- *    opcode'y (OBJ)    0x70..0x78
+ *    opcode'y (OBJ)    0x70..0x76 po CAN (0x77 rezerwa, 0x78 wycofany)
  *    blok transferu    512 B / 64 ramki po 8 B
  *    CRC obrazu        CRC32 zlib/IEEE
  *    CRC bloku         CRC16/CCITT-FALSE
@@ -28,6 +28,12 @@
  *  Rozszerzenie v1.1 (tylko nowe wezly) wypelnia WOLNE bajty odpowiedzi HELLO
  *  — [3] oraz [6:7] — nie ruszajac zadnego pola v1.0. Host rozpoznaje po
  *  BL_VER_MINOR i ignoruje te bajty przy v1.0.
+ *
+ *  Od rewizji 2.1 standardu (ADR 0006) jedynym transportem jest CAN. Transport
+ *  UART zostal usuniety; jego opcode 0x78 (PROG_BLOCK) jest WYCOFANY na stale
+ *  i nie wroci w innym znaczeniu. W obrazie v1.0 zalanego MPSWP transport UART
+ *  pozostaje, lecz port jest fizycznie nieosiagalny. Kontrakt wire po CAN nie
+ *  zmienil sie ani o bit. Droga odzysku wezla poza CAN: SWD.
  *
  *  ===========================================================================
  *   ZASADA NIENARUSZALNA
@@ -105,19 +111,25 @@ typedef struct {
 /* ----------------------------------- opcode'y bootloadera (pole OBJ) -------- */
 /* Zakres 0x70..0x7F jest zarezerwowany globalnie w
  * CanBusCommon/protocol/registry/opcode_ranges.yaml — walidator nie przepusci
- * opcode'u aplikacji, ktory by tu wszedl. */
+ * opcode'u aplikacji, ktory by tu wszedl.
+ *
+ * Status kazdego numeru 0x70..0x7F jest dana w common.yaml (bootloader_opcodes),
+ * a walidator ekosystemu porownuje z nia ponizsze wyliczenie. Numer dopisany
+ * tutaj bez wpisu w common.yaml — albo wycofany tam, a obecny tutaj — zatrzyma
+ * walidacje.
+ *   0x77  zarezerwowany, nigdy nieuzywany
+ *   0x78  WYCOFANY (dawniej PROG_BLOCK transportu UART) — nie uzywac ponownie */
 enum {
     BL_OP_HELLO      = 0x70u,  /* handshake + knock */
     BL_OP_ERASE      = 0x71u,  /* skasuj slot aplikacji + metadane */
-    BL_OP_PROG_START = 0x72u,  /* CAN: rozpocznij blok (off u32, len u16) */
-    BL_OP_PROG_DATA  = 0x73u,  /* CAN: 8 B danych, ARG = seq */
-    BL_OP_PROG_END   = 0x74u,  /* CAN: koniec bloku + crc16 -> program */
+    BL_OP_PROG_START = 0x72u,  /* rozpocznij blok (off u32, len u16) */
+    BL_OP_PROG_DATA  = 0x73u,  /* 8 B danych, ARG = seq */
+    BL_OP_PROG_END   = 0x74u,  /* koniec bloku + crc16 -> program */
     BL_OP_VERIFY     = 0x75u,  /* app_len u32 + app_crc32 u32 -> zapis metadanych */
     BL_OP_GO         = 0x76u,  /* skok do aplikacji (data[0]=0xA5) */
-    BL_OP_PROG_BLOCK = 0x78u,  /* UART: caly blok w jednej ramce (off,len,dane) */
 };
 #define BL_OP_FIRST 0x70u
-#define BL_OP_LAST  0x78u
+#define BL_OP_LAST  0x7Fu      /* zakres zarezerwowany dla bootloadera */
 
 /* ----------------------------------- kody statusu (jak protocol + BL) ------ */
 enum {
@@ -149,24 +161,6 @@ enum {
 #define BL_HELLO_OFF_BLOCK_SIZE  4u
 #define BL_HELLO_OFF_DEVICE_TYPE 6u
 
-/* --------------------------- uklad odpowiedzi HELLO po UART ---------------- */
-/*  UWAGA: NIE jest to ten sam uklad co po CAN — wszystko jest przesuniete o
- *  jeden bajt, bo [0] to echo opcode'u (ramka UART nie niesie opcode'u w ID).
- *  Pomylenie tych dwoch zestawow offsetow daje przesuniete o bajt odczyty,
- *  ktore wygladaja jak poprawne dane — dlatego maja osobne nazwy.
- *
- *  Ramka UART jest dlugosciowa, wiec v1.1 moze ja WYDLUZYC bez lamania hosta
- *  czytajacego wg v1.0 (czyta swoje 8 B i ignoruje reszte). */
-#define BL_HELLO_U_OFF_OPCODE      0u
-#define BL_HELLO_U_OFF_VER_MAJOR   1u
-#define BL_HELLO_U_OFF_VER_MINOR   2u
-#define BL_HELLO_U_OFF_APP_VALID   3u
-#define BL_HELLO_U_OFF_BLOCK_SIZE  4u
-#define BL_HELLO_U_OFF_DEVICE_TYPE 6u
-#define BL_HELLO_U_OFF_NODE_ID     8u
-#define BL_HELLO_U_LEN_V10         8u
-#define BL_HELLO_U_LEN_V11         9u
-
 /* pelny CRC aplikacji przy KAZDYM starcie (kosztuje ~0.3 s). Domyslnie 0 — boot
  * polega na fladze waznosci w metadanych + sanity wektora resetu. */
 #ifndef BL_BOOT_FULL_CRC
@@ -174,8 +168,11 @@ enum {
 #endif
 
 /* ============================================================== API ======== */
-/* punkt wejscia — wolany z main() w USER CODE 2, nigdy nie wraca */
-void bl_core_run(CAN_HandleTypeDef *hcan, UART_HandleTypeDef *huart);
+/* punkt wejscia — wolany z main() w USER CODE 2, nigdy nie wraca.
+ * Od rewizji 2.1 bez argumentu UART (ADR 0006). Projekt, ktory podbije
+ * podmodul bez dostosowania wywolania, dostanie blad kompilacji — celowo,
+ * zamiast cichej zmiany zachowania. */
+void bl_core_run(CAN_HandleTypeDef *hcan);
 
 /* flash / crc / metadane (bl_flash.c) */
 void     bl_crc_init(void);
@@ -194,10 +191,8 @@ uint8_t  bl_cmd_verify(uint32_t app_len, uint32_t app_crc32);
 void     bl_iwdg_kick(void);
 void     bl_jump_to_app(void);                         /* nie wraca jesli app ok */
 
-/* transporty — zwracaja true gdy obsluzyly kompletna komende BL */
+/* transport — zwraca true gdy obsluzyl kompletna komende BL */
 void     bl_can_setup(CAN_HandleTypeDef *hcan);
 bool     bl_can_poll(void);
-void     bl_uart_setup(UART_HandleTypeDef *huart);
-bool     bl_uart_poll(void);
 
 #endif /* BL_H */
