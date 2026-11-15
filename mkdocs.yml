@@ -69,6 +69,7 @@ nav:
       - 0005 — Układy ładunków po stronie urządzenia: adr/0005-ladunki-po-stronie-urzadzenia.md
       - 0006 — Bootloader wyłącznie CAN: adr/0006-bootloader-wylacznie-can.md
       - 0007 — Wspólna oś czasu: adr/0007-wspolna-os-czasu.md
+      - 0008 — Retransmisja CAN: adr/0008-retransmisja-can.md
 
 markdown_extensions:
   - admonition

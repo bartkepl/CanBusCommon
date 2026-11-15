@@ -176,3 +176,7 @@ Do rewizji 2.0 funkcja przyjmowała dodatkowo uchwyt UART. Projekt, który
 podbije podmoduł bez dostosowania wywołania, zobaczy błąd kompilacji — celowo,
 zamiast cichej zmiany zachowania. Projekt bootloadera nie musi konfigurować
 w CubeMX żadnego USART.
+
+`bl_can_setup()` włącza automatyczną retransmisję CAN (czyści `NART`)
+przed `HAL_CAN_Start()`, niezależnie od ustawienia w `.ioc`
+([ADR 0008](adr/0008-retransmisja-can.md)).

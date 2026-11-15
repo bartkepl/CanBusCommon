@@ -35,6 +35,7 @@ Rewizja wywołana notatkami z repozytoriów nowych węzłów (`NOTATKA_BOOTLOADE
 | Transport UART bootloadera usunięty, opcode 0x78 wycofany, status opcode'ów bootloadera jako dana | [ADR 0006](docs/adr/0006-bootloader-wylacznie-can.md) |
 | Wspólna oś czasu: `SET_TIME_SYNC` także od węzła z `TIME_SOURCE`, adres źródła w `ARG`, reguła wyboru źródła; synchronizacja precyzyjna zarezerwowana (provisional) | [ADR 0007](docs/adr/0007-wspolna-os-czasu.md), [`docs/czas.md`](docs/czas.md) |
 | Pole `capability:` przy komendach uniwersalnych; sprostowanie formatu `GET_TIME`/`SET_TIME` (binarnie, nie BCD); `meta.revision` | ADR 0007, „Uzupełnienia tej samej rewizji” |
+| Automatyczna retransmisja CAN obowiązkowa (aplikacja i bootloader), wymuszona we wspólnych źródłach bootloadera — uzupełnienie z pierwszego zgłoszenia lokalnej skrzynki (CanGnssNode) | [ADR 0008](docs/adr/0008-retransmisja-can.md) |
 
 `base_hash`: `301cf58e6f433c83` → `79a78ff44adb3130`. `profile_version`
 bez zmian (2).
@@ -59,8 +60,8 @@ Węzły rewizji 2.0 **działają bez zmian**: przyjmują `SET_TIME_SYNC` od wzor
 
 | Węzeł | Zakres | Uwaga |
 |---|---|---|
-| MPCC (pierwszy, SWD) | podbitka podmodułu; `MPCC_BL/main.c` → `bl_core_run(&hcan1)`, USART1 z `.ioc` bootloadera, przebudowa i archiwum bootloadera; aplikacja: regeneracja `protocol_gen`, pola `TIME_SOURCE`/`TIME_AGE_S`, bit `TIME_SYNCED`, zapamiętanie `ARG`, reguła wyboru źródła, zapis RTC odłożony do pełnej sekundy według `MS`; `milpsucan` bez UART | **sama regeneracja nie wystarcza** — `GET_STATUS_EXT` wyszedłby z zerami w nowych polach (`CMD-016`) |
-| MPSWP (po MPCC, przez CAN) | ten sam zakres aplikacji; aplikacja PC bez UART | bootloader **bez zmian** (ADR 0002) |
+| MPCC (pierwszy, SWD) | podbitka podmodułu; `MPCC_BL/main.c` → `bl_core_run(&hcan1)`, USART1 z `.ioc` bootloadera, `AutoRetransmission = ENABLE` w `.ioc` bootloadera (wspólne źródła i tak wymuszają), przebudowa i archiwum bootloadera; aplikacja: `AutoRetransmission = ENABLE` (ADR 0008), regeneracja `protocol_gen`, pola `TIME_SOURCE`/`TIME_AGE_S`, bit `TIME_SYNCED`, zapamiętanie `ARG`, reguła wyboru źródła, zapis RTC odłożony do pełnej sekundy według `MS`; `milpsucan` bez UART | **sama regeneracja nie wystarcza** — `GET_STATUS_EXT` wyszedłby z zerami w nowych polach (`CMD-016`) |
+| MPSWP (po MPCC, przez CAN) | ten sam zakres aplikacji, w tym `AutoRetransmission = ENABLE`; aplikacja PC bez UART | bootloader **bez zmian** (ADR 0002) — zostaje z `NART = 1`; transfer bloku ma CRC16 i ponowienie po stronie hosta (ADR 0008) |
 | CanGeigerProbe | od pierwszej budowy na 2.1: bootloader bez zaślepki UART (ADR 0001 sondy zastąpiony); odbiorca poziomu 1 | poziom 2 opcjonalnie, po zatwierdzeniu |
 | CanGnssNode | wzorzec czasu — `CanGnssNode/docs/WYMAGANIA_CZAS_2.1.md`; PA1 `GPS_PPS` w `.ioc` ustawiony jako `GPIO_Output` — do zmiany na wejście przechwytywania timera | płytki w drodze |
 | CanSensorHub | bity 20/21 w `DeviceCapability` — **wykonane**; host nadający czas stosuje regułę wyboru źródła | — |
@@ -615,6 +616,14 @@ w [ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md), w stanie
 ## Zagadnienia otwarte
 
 - Repozytorium prywatne do czasu zakończenia etapu 6.
+- **Licznik nieudanych nadań** (ADR 0008, punkt 4) — pole dopisane na końcu
+  `counters_layout`, liczące zakończenia nadania z `TXOK = 0`. Odłożone do
+  przyszłej rewizji. Do tego czasu węzeł może liczyć `TX_FRAMES` przy
+  zakończeniu nadania z `TXOK = 1` zamiast przy zleceniu.
+- **Hipoteza do sprawdzenia po aktualizacji MPSWP i MPCC:** część
+  niekompletnych transferów `STREAM` w rejestratorze może wynikać z wyłączonej
+  retransmisji w węzłach, nie z odbiornika (adapter slcan, USB). Po włączeniu
+  retransmisji porównać liczbę zdarzeń `STREAM_INCOMPLETE` na dobę.
 - ~~Katalog `__pycache__` nadal śledzony w MPCC (20 plików).~~
   **Domknięte** — repozytorium MPCC nie śledzi już żadnego takiego pliku.
 - ~~**Zgłoszenia z badania zgodności MPSWP 3.2 build 10** — pięć pozycji po

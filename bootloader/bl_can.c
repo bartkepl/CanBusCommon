@@ -42,6 +42,12 @@ void bl_can_setup(CAN_HandleTypeDef *hcan)
     f.SlaveStartFilterBank = 14;
     (void)HAL_CAN_ConfigFilter(g, &f);
 
+    /* Automatyczna retransmisja obowiazkowa (ADR 0008), niezaleznie od .ioc.
+     * Po HAL_CAN_Init() peryferium jest jeszcze w trybie inicjalizacji
+     * (INRQ zdejmuje dopiero HAL_CAN_Start), wiec zapis MCR jest dozwolony. */
+    CLEAR_BIT(g->Instance->MCR, CAN_MCR_NART);
+    g->Init.AutoRetransmission = ENABLE;
+
     (void)HAL_CAN_Start(g);          /* bez ActivateNotification — polling */
     s_prog_active = 0;
 }

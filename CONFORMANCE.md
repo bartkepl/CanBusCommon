@@ -68,6 +68,10 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
 - [ ] *[przegląd ręczny]* `TransmitFifoPriority` (albo odpowiednik sterownika CAN) jest włączone,
       tak by ramki o jednakowym identyfikatorze nadawały się w kolejności
       zgłoszenia, nie według numeru skrzynki.
+- [ ] *[przegląd ręczny]* Automatyczna retransmisja sprzętowa jest włączona
+      (`AutoRetransmission = ENABLE`, bit `NART` = 0) w aplikacji
+      i w bootloaderze — ramka po przegranym arbitrażu albo błędzie
+      transmisji jest ponawiana, nie porzucana (ADR 0008).
 - [ ] *[przegląd ręczny]* Asembler transferów segmentowanych po stronie hosta jest odporny na
       odbiór w kolejności innej niż nadana.
 - [ ] *[przegląd ręczny]* Asembler **nigdy** nie skleja transferu niekompletnego w krótszy,

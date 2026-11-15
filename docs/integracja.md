@@ -72,6 +72,8 @@ otrzymuje w ten sposób poprawkę okna rozpoznania od pierwszej budowy.
 Bootloader pracuje **wyłącznie po CAN** ([ADR 0006](adr/0006-bootloader-wylacznie-can.md)).
 Projekt bootloadera nie konfiguruje w CubeMX żadnego USART, a w `USER CODE 2`
 wywołuje `bl_core_run(&hcan1);`. Drogą odzysku poza CAN jest SWD.
+Automatyczną retransmisję CAN bootloader włącza sam, niezależnie od `.ioc`
+([ADR 0008](adr/0008-retransmisja-can.md)).
 
 ## 6. Aplikacja firmware
 
@@ -83,6 +85,9 @@ implementacja bywa pomijana, a które są wymagane:
 - egzekwowanie `CAL_LOCK` przy zapisie parametrów kalibracyjnych;
 - nadawanie segmentów **z oczekiwaniem na miejsce w kolejce**;
 - `TransmitFifoPriority` włączone w konfiguracji peryferium CAN;
+- automatyczna retransmisja sprzętowa włączona (`AutoRetransmission =
+  ENABLE`, `NART = 0`) — w aplikacji i w bootloaderze; wspólne źródła
+  bootloadera wymuszają ją same ([ADR 0008](adr/0008-retransmisja-can.md));
 - licznik sekwencji telemetrii indeksowany **pozycją kanału**, nie
   identyfikatorem wielkości;
 - brak odpowiedzi na rozgłoszeniowe `SET_TIME_SYNC`;
@@ -94,7 +99,8 @@ implementacja bywa pomijana, a które są wymagane:
 - węzeł deklarujący `TIME_SOURCE` implementuje parametry `TIME_SYNC_PERIOD`
   i `TIME_HOLDOVER` oraz wymagania [wzorca czasu](czas.md#wzorzec-czasu).
 
-Każdy z tych punktów odpowiada usterce wykrytej podczas migracji pierwszego
+Każdy z tych punktów (poza retransmisją, wykrytą przeglądem konfiguracji
+w 2026-11) odpowiada usterce wykrytej podczas migracji pierwszego
 węzła — patrz [Walidacja](walidacja.md#usterki-wykryte-podczas-migracji).
 
 Iterowanie po czujnikach i kanałach powinno odwoływać się do tablic

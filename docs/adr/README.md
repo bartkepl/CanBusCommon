@@ -17,5 +17,6 @@ nie da się już zmienić.
 | [0005](0005-ladunki-po-stronie-urzadzenia.md) | Układy ładunków po stronie urządzenia | przyjęty |
 | [0006](0006-bootloader-wylacznie-can.md) | Bootloader wyłącznie CAN — transport UART usunięty, opcode 0x78 wycofany | przyjęta |
 | [0007](0007-wspolna-os-czasu.md) | Wspólna oś czasu i węzeł wzorcowy czasu (rewizja 2.1) | przyjęta; poziom precyzyjny provisional |
+| [0008](0008-retransmisja-can.md) | Automatyczna retransmisja CAN obowiązkowa, wymuszona w bootloaderze | przyjęta |
 
 Decyzje dotyczące pojedynczego urządzenia zapisuje się w jego repozytorium.
