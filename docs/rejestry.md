@@ -46,6 +46,8 @@ Wartość surowa jest zawsze liczbą całkowitą w kolejności little-endian.
 | `0x0E` | `LIGHTNING_ENERGY` | raw | 1 | względna energia wyładowania |
 | `0x10` | `UPTIME` | s | 1 | czas pracy od ostatniego resetu |
 | `0x11` | `CPU_LOAD` | % | 0,01 | szacowane obciążenie rdzenia |
+| `0x12` | `SUPPLY_VOLTAGE` | V | 0,001 | napięcie zasilania węzła na wejściu, za układem ochrony |
+| `0x13` | `SUPPLY_CURRENT` | A | 1e-6 | prąd pobierany przez węzeł z linii zasilania |
 
 !!! warning "Identyfikatory 0x01–0x06 są zablokowane"
     Numery te odpowiadają kanałom telemetrii nadawanym przez moduł zalany.
@@ -104,6 +106,7 @@ zwracanych przez `LIST_SENSORS`.
 | `0x0B` | `PCF8574` | ekspander wejść/wyjść — nie mierzy, jest źródłem przerwań |
 | `0x0C` | `MCU` | wewnętrzny przetwornik ADC |
 | `0x10` | `AFE` | wejścia napięciowe przez dzielniki |
+| `0x11` | `SUPPLY_MON` | monitor zasilania węzła — napięcie wejściowe i pobierany prąd |
 | `0x20` | `GNSS` | odbiornik nawigacyjny |
 | `0x30` | `GM_TUBE` | licznik Geigera-Müllera |
 | `0x31` | `HV_MONITOR` | pomiar napięcia zasilania tuby |

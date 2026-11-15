@@ -62,6 +62,10 @@ quantities:
       desc: "Czas pracy od ostatniego resetu" }
   - { id: 0x11, name: CPU_LOAD,       unit: "%",     scale: 0.01,  ctype: i32,
       desc: "Szacowane obciazenie rdzenia" }
+  - { id: 0x12, name: SUPPLY_VOLTAGE, unit: "V",     scale: 0.001, ctype: i32,
+      desc: "Napiecie zasilania wezla na wejsciu, za ukladem ochrony" }
+  - { id: 0x13, name: SUPPLY_CURRENT, unit: "A",     scale: 0.000001, ctype: i32,
+      desc: "Prad pobierany przez wezel z linii zasilania (rozdzielczosc 1 uA)" }
 
   # --- 0x20..0x2F : napiecia kanalow AFE ------------------------------------
   #  Blok 16 kanalow. MPCC uzywa 0x20..0x26 (7 wejsc z dzielnikami).

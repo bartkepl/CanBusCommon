@@ -50,6 +50,9 @@ sensors:
       provides: [VOLTAGE_CH0, VOLTAGE_CH1, VOLTAGE_CH2, VOLTAGE_CH3,
                  VOLTAGE_CH4, VOLTAGE_CH5, VOLTAGE_CH6],
       desc: "Wejscia napieciowe przez dzielniki (MPCC)" }
+  - { id: 0x11, name: SUPPLY_MON, part: "dzielnik Vin + wzmacniacz pradu (INA186)", bus: internal,
+      provides: [SUPPLY_VOLTAGE, SUPPLY_CURRENT],
+      desc: "Monitor zasilania wezla: napiecie wejsciowe i pobierany prad" }
 
   # --- 0x20..0x2F : nawigacja ------------------------------------------------
   - { id: 0x20, name: GNSS,       part: "odbiornik GNSS", bus: uart,
