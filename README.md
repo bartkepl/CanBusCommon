@@ -172,6 +172,15 @@ i sprawdza, że każdą wykryła **ta kontrola**, która za nią odpowiada.
 
 Bieżący etap, ustalenia i następne kroki: [`STATUS.md`](STATUS.md).
 
+## Zgłoszenia z repozytoriów węzłów
+
+Sesje pracujące w repozytoriach węzłów i hostów zgłaszają błędy, problemy
+i propozycje rozwoju warstwy wspólnej do lokalnej skrzynki
+**`../CanBusCommon/.local/zgloszenia/`** w głównym checkoucie CanBusCommon
+(nie w podmodule `common/`). Katalog `.local/` jest poza git. Format,
+szablon i obieg zgłoszenia opisuje `.local/README.md`. Zgłoszenie nie zmienia
+standardu — rozstrzyga operator w sesji CanBusCommon.
+
 ## Dokumentacja
 
 Strona dokumentacji w katalogu `docs/` (MkDocs Material):
