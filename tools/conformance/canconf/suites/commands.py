@@ -35,7 +35,8 @@ def run(ctx: Context):
     if gate:
         for cid in ("CMD-001", "CMD-002", "CMD-003", "CMD-004", "CMD-005",
                     "CMD-006", "CMD-007", "CMD-008", "CMD-009", "CMD-010",
-                    "CMD-011", "CMD-012", "CMD-013", "CMD-014", "CMD-015"):
+                    "CMD-011", "CMD-012", "CMD-013", "CMD-014", "CMD-015",
+                    "CMD-016"):
             yield ctx.skip(cid, gate.detail)
         return
 
@@ -231,27 +232,72 @@ def _status_ext(ctx: Context):
     if ctx.probe("GET_STATUS_EXT") != "present":
         yield ctx.skip("CMD-010", "komenda GET_STATUS_EXT nieobslugiwana "
                                   "przez wezel")
+        yield ctx.skip("CMD-016", "komenda GET_STATUS_EXT nieobslugiwana "
+                                  "przez wezel")
         return
     ex = ctx.req("GET_STATUS_EXT", note="GET_STATUS_EXT")
     payload = ex.payload if ex.payload is not None else ex.data
-    expected_len = std.proto.STATUS_EXT_LEN
-    ok = ex.answered and len(payload) == expected_len
-    if ok:
-        sys2, err2, uptime, boots, last_fault, post = struct.unpack(
-            "<BBIHBB", payload[:10])
-        dev.status_ext = {"sys2": sys2, "err2": err2, "uptime_s": uptime,
-                          "boot_count": boots, "last_fault": last_fault,
-                          "post_mask": post}
-        detail = (f"uptime {uptime} s, bootow {boots}, ERR2=0x{err2:02X}")
+    full = std.status_ext_len
+    base = std.status_ext_len_base or full
+    n = len(payload)
+    decoded = ctx.s.codec.decode_status_ext(payload) if ex.answered else {}
+    if decoded:
+        dev.status_ext = dict(decoded)
+    detail = (f"uptime {decoded['uptime_s']} s, bootow {decoded['boot_count']}, "
+              f"ERR2=0x{decoded['err2']:02X}" if decoded else "")
+
+    # Uklad rosnie przez dopisywanie pol na koncu (pola 'since' w YAML-u).
+    # Wezel starszej rewizji zwraca dokladnie dlugosc bazowa — to nie jest
+    # uszkodzenie, tylko wczesniejsza rewizja, wiec ostrzezenie, nie FAIL.
+    if ex.answered and n == full:
+        yield ctx.ok("CMD-010", detail + f" — uklad rewizji {std.revision} ({full} B)",
+                     expected=f"{full} bajtow", observed=f"{n} B",
+                     evidence=ctx.ev(ex), elapsed_ms=ex.complete_ms or ex.latency_ms)
+    elif ex.answered and n == base and base != full:
+        yield ctx.warn("CMD-010",
+                       detail + f" — {n} B to uklad sprzed rewizji {std.revision}: "
+                       f"brak pol TIME_SOURCE i TIME_AGE_S. Host odczyta status, "
+                       f"lecz nie stan synchronizacji czasu",
+                       expected=f"{full} bajtow", observed=f"{n} B",
+                       evidence=ctx.ev(ex), elapsed_ms=ex.complete_ms or ex.latency_ms)
     else:
-        detail = ""
+        yield ctx.fail("CMD-010",
+                       f"oczekiwano {full} B (albo {base} B wczesniejszej rewizji), "
+                       f"odebrano {n} B ({ex.describe()})",
+                       expected=f"{full} bajtow", observed=f"{n} B",
+                       evidence=ctx.ev(ex), elapsed_ms=ex.complete_ms or ex.latency_ms)
+
+    # --- CMD-016: stan synchronizacji spojny z ERR2.TIME_UNSYNCED ------------
+    if "time_source" not in decoded:
+        yield ctx.skip("CMD-016", "uklad statusu rozszerzonego bez pol czasu "
+                                  "(rewizja wczesniejsza niz 2.1)")
+        return
+    none = std.time_source_arg("NONE")
+    unsynced_bit = int(getattr(std.proto.StatusErr2, "TIME_UNSYNCED", 0))
+    unsynced = bool(decoded["err2"] & unsynced_bit)
+    src, age = decoded["time_source"], decoded["time_age_s"]
+    problems = []
+    if unsynced and src != none:
+        problems.append(f"ERR2.TIME_UNSYNCED ustawione, a TIME_SOURCE = 0x{src:02X}")
+    if not unsynced and src == none:
+        problems.append("TIME_SOURCE = 0xFF (brak synchronizacji), a "
+                        "ERR2.TIME_UNSYNCED wyzerowane")
+    if src == none and age != 0xFFFF:
+        problems.append(f"brak synchronizacji, a TIME_AGE_S = {age}")
     yield ctx.verdict(
-        "CMD-010", ok,
-        ok_detail=detail,
-        fail_detail=f"oczekiwano {expected_len} B, odebrano {len(payload)} B "
-                    f"({ex.describe()})",
-        expected=f"{expected_len} bajtow", observed=f"{len(payload)} B",
-        evidence=ctx.ev(ex), elapsed_ms=ex.complete_ms or ex.latency_ms)
+        "CMD-016", not problems,
+        ok_detail=("bez synchronizacji od startu (TIME_SOURCE 0xFF, "
+                   "TIME_UNSYNCED)" if src == none else
+                   f"zrodlo 0x{src:02X}, wiek {age} s"),
+        fail_detail="; ".join(problems)
+                    + ". Wezel po samej regeneracji protocol_gen, bez "
+                      "wypelnienia nowych pol, nadaje tu zera — czyli "
+                      "\"zsynchronizowany przed chwila\"",
+        expected="TIME_SOURCE = 0xFF i TIME_AGE_S = 0xFFFF dokladnie wtedy, "
+                 "gdy ERR2.TIME_UNSYNCED",
+        observed=f"ERR2.TIME_UNSYNCED={int(unsynced)}, TIME_SOURCE=0x{src:02X}, "
+                 f"TIME_AGE_S={age}",
+        evidence=ctx.ev(ex))
 
 
 def _counters(ctx: Context):

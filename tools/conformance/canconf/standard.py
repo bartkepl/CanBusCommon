@@ -152,15 +152,17 @@ PROBE_POLICY: dict = {
 # --------------------------------------------------------------------------- #
 #  Pokrycie bitow CAPABILITIES
 # --------------------------------------------------------------------------- #
-#  Dla komend powszechnej praktyki przypisanie jest w common.yaml (pole
-#  `capability`). Dla komend uniwersalnych nie ma go w YAML-u — pochodzi
-#  z docs/profile.md#bitmapa-capabilities i jest tu odwzorowane jawnie.
+#  Ktora komenda dowodzi ktorej zdolnosci — to jest w common.yaml (pole
+#  `capability:` przy komendach uniwersalnych od rewizji 2.1, przy komendach
+#  powszechnej praktyki od poczatku). Tester czyta je stamtad: do rewizji 2.0
+#  przypisanie komend uniwersalnych bylo tu tablica pisana z reki, jedynym
+#  miejscem, w ktorym tester wiedzial o standardzie cos, czego nie bylo
+#  w YAML-u.
 #
-#  UWAGA PROJEKTOWA: to jedyne miejsce, w ktorym tester wie o standardzie cos,
-#  czego nie ma w YAML-u. Naturalnym domknieciem byloby dopisanie pola
-#  `capability:` do wpisow w `universal_opcodes` — wtedy i ta tablica znikla by
-#  na rzecz odczytu. Do czasu takiej zmiany rozbieznosc miedzy ta mapa
-#  a dokumentacja wykrywa selftest.
+#  Ponizej zostaje WYLACZNIE to, czego YAML nie mowi: jak rozstrzygnac
+#  zdolnosc bez komendy (parametr, obserwacja bierna) i dlaczego czasem sie
+#  nie da. Kolejnosc sond wynika z kolejnosci w YAML-u; komendy bez odpowiedzi
+#  (SET_TIME_SYNC) nie sa sondowane, bo brak odpowiedzi niczego nie dowodzi.
 # --------------------------------------------------------------------------- #
 @dataclass(frozen=True)
 class CapCoverage:
@@ -171,22 +173,15 @@ class CapCoverage:
     undetectable: str = ""       # powod, dla ktorego nie da sie rozstrzygnac
 
 
-CAPABILITY_COVERAGE = [
+_COVERAGE_NOTES = [
     CapCoverage("TELEMETRY", passive="ramki TELEMETRY z adresu wezla"),
-    CapCoverage("SENSORS", opcodes=("LIST_SENSORS", "READ_SENSOR")),
-    CapCoverage("PARAMS_NV", opcodes=("LOAD_DEFAULTS",),
+    CapCoverage("PARAMS_NV",
                 undetectable="SAVE_CONFIG nie ma bajtu zabezpieczajacego, wiec "
                              "sondy nie da sie wykonac bez zapisu; LOAD_DEFAULTS "
                              "sonduje sie dopiero na poziomie zapisu"),
-    CapCoverage("RTC", opcodes=("GET_TIME",)),
-    CapCoverage("BOOTLOADER", opcodes=("ENTER_BOOTLOADER",)),
     CapCoverage("TIME_SYNC",
                 undetectable="komenda rozgloszeniowa bez odpowiedzi — brak "
                              "obserwowalnego objawu obslugi"),
-    CapCoverage("LIST_PARAMS", opcodes=("LIST_PARAMS",)),
-    CapCoverage("LIST_CHANNELS", opcodes=("LIST_CHANNELS",)),
-    CapCoverage("COUNTERS", opcodes=("GET_COUNTERS",)),
-    CapCoverage("SELF_TEST", opcodes=("SELF_TEST",)),
     CapCoverage("CAL_LOCK", param_ids=(0x09,)),
     CapCoverage("RANGE_LIMITS",
                 passive="status odczytu rozny od OK albo flagi zakresu "
@@ -206,7 +201,39 @@ CAPABILITY_COVERAGE = [
     CapCoverage("GNSS", undetectable="funkcja device-specific"),
     CapCoverage("RADIOMETRY", undetectable="funkcja device-specific"),
     CapCoverage("LIGHTNING", undetectable="funkcja device-specific"),
+    CapCoverage("TIME_SOURCE", param_ids=(0x0B,),
+                passive="rozgloszenia SET_TIME_SYNC z ARG rownym adresowi wezla "
+                        "(kontrole SYN)"),
+    CapCoverage("TIME_SYNC_PRECISE",
+                undetectable="odbior synchronizacji precyzyjnej nie ma objawu "
+                             "na magistrali; zdolnosc ma status provisional"),
 ]
+
+
+def _build_coverage(common: dict) -> list:
+    """Pokrycie zdolnosci: komendy z YAML-a + uwagi z _COVERAGE_NOTES."""
+    notes = {n.capability: n for n in _COVERAGE_NOTES}
+    ops: dict = {}
+    for entry in list(common["universal_opcodes"]) + list(common["common_practice_opcodes"]):
+        cap = entry.get("capability")
+        # Sonda komendy poziomu FULL (SAVE_CONFIG) JEST jej wykonaniem — nie
+        # nadaje sie na dowod obecnosci zdolnosci. Komenda bez odpowiedzi
+        # (SET_TIME_SYNC) niczego nie dowodzi.
+        policy = PROBE_POLICY.get(entry["name"])
+        if (cap and entry.get("response") != "none"
+                and not (policy and policy.level >= Level.FULL)):
+            ops.setdefault(cap, []).append(entry["name"])
+    out = []
+    for cap in common["capabilities"]:
+        name = cap["name"]
+        n = notes.get(name, CapCoverage(name))
+        out.append(CapCoverage(name, opcodes=tuple(ops.get(name, ())),
+                               param_ids=n.param_ids, passive=n.passive,
+                               undetectable=n.undetectable))
+    return out
+
+
+CAPABILITY_COVERAGE = _build_coverage(_spec.load_common().common)
 
 
 
@@ -260,6 +287,13 @@ class Standard:
     param_type_codes: dict = field(default_factory=dict)  # wartosc -> nazwa typu
     response_max_data: int = 7
     stream_max_payload: int = 7
+    # --- rewizja 2.1 ---------------------------------------------------------
+    events_by_value: dict = field(default_factory=dict)  # kod -> nazwa (uniw. + powsz.)
+    provisional: set = field(default_factory=set)        # nazwy o statusie provisional
+    time_sync: dict = field(default_factory=dict)        # common.yaml: time_sync
+    time_sync_layout: dict = field(default_factory=dict) # {len, fields, ...}
+    status_ext_len: int = 0
+    status_ext_len_base: int = 0
 
     def __post_init__(self):
         c = self.common.common
@@ -286,6 +320,21 @@ class Standard:
         self.response_max_data = int(c.get("response_max_data", 7))
         self.stream_max_payload = int(c.get("stream_header", {}).get("max_payload", 7))
 
+        events = list(c["universal_events"]) + list(c.get("common_practice_events") or [])
+        self.events_by_value = {int(e["value"]): e["name"] for e in events}
+        self.provisional = ({e["name"] for e in events if e.get("status") == "provisional"}
+                            | {cp["name"] for cp in c["capabilities"]
+                               if cp.get("status") == "provisional"})
+        self.time_sync = dict(c.get("time_sync") or {})
+        if c.get("time_sync_layout"):
+            self.time_sync_layout = _layout(c["time_sync_layout"])
+            self.time_sync_layout["len_base"] = _spec.layout_len(c["time_sync_layout"],
+                                                                 base_only=True)
+        if c.get("status_ext_layout"):
+            self.status_ext_len = _spec.layout_len(c["status_ext_layout"])
+            self.status_ext_len_base = _spec.layout_len(c["status_ext_layout"],
+                                                        base_only=True)
+
     # --- metadane ------------------------------------------------------------
     @property
     def profile_version(self) -> int:
@@ -294,6 +343,17 @@ class Standard:
     @property
     def proto_version(self) -> int:
         return self.common.proto_version
+
+    @property
+    def revision(self) -> str:
+        return self.common.revision
+
+    def time_source_arg(self, name: str) -> int:
+        """Wartosc szczegolna ARG ramki SET_TIME_SYNC (time_sync.source_arg)."""
+        for s in self.time_sync.get("source_arg") or []:
+            if s["name"] == name:
+                return int(s["value"])
+        raise KeyError(name)
 
     @property
     def bitrate(self) -> int:

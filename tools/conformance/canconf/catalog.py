@@ -29,6 +29,7 @@ Uklad identyfikatora:  <GRUPA>-<nnn>
     ADR  adresacja i konflikt adresow
     TLM  telemetria rozglaszana cyklicznie
     EVT  zdarzenia asynchroniczne
+    SYN  wspolna os czasu i wzorzec czasu (od rewizji 2.1)
     TIM  pomiary czasu (bez kryterium — standard ich nie okresla)
     WR   kontrole zmieniajace stan, z przywroceniem
     DIS  kontrole nieodwracalne
@@ -67,6 +68,7 @@ GROUPS = {
     "ADR": "Adresacja",
     "TLM": "Telemetria",
     "EVT": "Zdarzenia",
+    "SYN": "Wspólna oś czasu",
     "TIM": "Czasy",
     "WR": "Zapisy z przywróceniem",
     "DIS": "Operacje nieodwracalne",
@@ -257,7 +259,9 @@ _CMD = [
        "Status rozszerzony niesie czas pracy i licznik uruchomień — bez nich "
        "nie da się odróżnić węzła stabilnego od takiego, który cyklicznie się "
        "restartuje.",
-       "Transfer ma 10 bajtów zgodnie ze status_ext_layout."),
+       "Transfer ma długość status_ext_layout (13 B w rewizji 2.1). Długość "
+       "bazowa sprzed rewizji, w której dopisano pola (10 B), daje "
+       "ostrzeżenie: to wcześniejsza rewizja, nie uszkodzenie."),
     _c("CMD-011", "GET_COUNTERS zwraca układ o właściwej długości",
        Level.READONLY,
        ["common.yaml: counters_layout", "docs/status.md#liczniki-diagnostyczne"],
@@ -286,6 +290,17 @@ _CMD = [
        "Stan blokady kalibracji widać dwiema drogami. Rozbieżność oznacza, że "
        "operator może być przekonany o blokadzie, której nie ma.",
        "Bit CAL_LOCKED w ERR2 odpowiada wartości parametru 0x09."),
+    _c("CMD-016", "Stan synchronizacji czasu spójny z flagą TIME_UNSYNCED",
+       Level.READONLY,
+       ["common.yaml: status_ext_layout", "common.yaml: time_sync",
+        "docs/czas.md", "docs/adr/0007-wspolna-os-czasu.md"],
+       "Od rewizji 2.1 status rozszerzony podaje źródło i wiek ostatniej "
+       "synchronizacji. Węzeł, który po regeneracji protocol_gen nie wypełni "
+       "nowych pól, nada tam zera — czyli „zsynchronizowany przed chwilą przez "
+       "nieokreślonego nadawcę”, choć nie był zsynchronizowany wcale.",
+       "TIME_SOURCE = 0xFF i TIME_AGE_S = 0xFFFF dokładnie wtedy, gdy ustawiona "
+       "jest flaga ERR2.TIME_UNSYNCED. Węzeł wcześniejszej rewizji jest "
+       "pomijany."),
 ]
 
 # --------------------------------------------------------------------------- #
@@ -703,7 +718,9 @@ _EVT = [
        "sześć bajtów, pomijając szerokość uptime_s, i zgłosił naruszenie na "
        "węźle, który miał rację. Długość bierze się teraz z event_payloads.",
        "Ładunek ma długość wynikającą z układu w common.yaml. Zdarzenie, "
-       "którego standard nie rozstrzyga, nie jest sprawdzane."),
+       "którego standard nie rozstrzyga, nie jest sprawdzane. Rozbieżność "
+       "zdarzenia o statusie provisional (synchronizacja precyzyjna) daje "
+       "ostrzeżenie, nie niezgodność."),
     _c("EVT-005", "Zdarzenie HEARTBEAT jest nadawane", Level.PASSIVE,
        ["common.yaml: universal_events/HEARTBEAT",
         "common.yaml: universal_params/HEARTBEAT_PERIOD"],
@@ -720,6 +737,52 @@ _EVT = [
        "o stanie krytycznym.",
        "Ładunek zdarzenia zgadza się z bajtami SYS i ERR odczytanymi "
        "z GET_STATUS."),
+]
+
+# --------------------------------------------------------------------------- #
+#  SYN — wspolna os czasu (rewizja 2.1, ADR 0007)
+# --------------------------------------------------------------------------- #
+_SYN = [
+    _c("SYN-001", "Wzorzec czasu nadaje SET_TIME_SYNC ze swoim adresem w ARG",
+       Level.PASSIVE,
+       ["common.yaml: universal_opcodes/SET_TIME_SYNC", "common.yaml: time_sync",
+        "common.yaml: universal_params/TIME_SYNC_PERIOD", "docs/czas.md"],
+       "Wzorzec czasu (TIME_SOURCE) rozgłasza czas bez pośrednictwa hosta. "
+       "Adres w ARG daje każdemu źródłu osobny identyfikator — dwa źródła "
+       "nadające jednocześnie rozstrzyga zwykły arbitraż, zamiast kolizji ramek "
+       "o tym samym ID — i mówi odbiorcom, od kogo mają czas.",
+       "W oknie obserwacji co najmniej półtora razy dłuższym od "
+       "TIME_SYNC_PERIOD odebrano SET_TIME_SYNC z ARG równym adresowi węzła. "
+       "Okres 0 (wzorzec wyłączony) pomija kontrolę."),
+    _c("SYN-002", "Rozgłoszenie wzorca czasu ma układ time_sync_layout",
+       Level.PASSIVE, ["common.yaml: time_sync_layout", "docs/czas.md"],
+       "Wzorzec rewizji 2.1 nadaje pełny układ: bez bajtu QUALITY odbiorcy nie "
+       "mają według czego wybrać lepszego z dwóch źródeł.",
+       "Każda ramka wzorca ma 7 B, pole MS mieści się w 0–999, a QUALITY nie "
+       "ustawia bitów zarezerwowanych."),
+    _c("SYN-003", "Węzeł bez TIME_SOURCE nie podaje się za źródło czasu",
+       Level.PASSIVE, ["common.yaml: capabilities/TIME_SOURCE"],
+       "Host generyczny rozpoznaje wzorzec czasu po bicie CAPABILITIES. Węzeł, "
+       "który nadaje czas bez deklaracji, wymyka się regule wyboru źródła i "
+       "konfiguracji przez TIME_SYNC_PERIOD.",
+       "Żadne rozgłoszenie SET_TIME_SYNC nie niesie w ARG adresu węzła, który "
+       "nie deklaruje TIME_SOURCE."),
+    _c("SYN-004", "Pary TIME_SYNC i TIME_FOLLOW_UP są kompletne",
+       Level.PASSIVE,
+       ["common.yaml: common_practice_events", "common.yaml: event_payloads",
+        "docs/czas.md#poziom-2-synchronizacja-precyzyjna"],
+       "Synchronizacja precyzyjna jest dwufazowa: odbiorca zapisuje chwilę "
+       "początku ramki TIME_SYNC, a czas wzorcowy tej chwili dostaje w "
+       "TIME_FOLLOW_UP o tym samym SEQ. Zdarzenia mają status provisional, "
+       "więc rozbieżność jest ostrzeżeniem.",
+       "Każde TIME_FOLLOW_UP ma poprzedzające TIME_SYNC o tym samym SEQ, nie "
+       "później niż follow_up_window_ms, a USEC < 1 000 000."),
+    _c("SYN-005", "Zdarzenia synchronizacji nadaje wyłącznie wzorzec czasu",
+       Level.PASSIVE, ["common.yaml: common_practice_events"],
+       "Odbiorcy synchronizacji precyzyjnej przyjmują czas od nadawcy zdarzeń "
+       "TIME_SYNC. Nadawca bez deklaracji TIME_SOURCE jest dla hosta "
+       "niewidoczny jako wzorzec.",
+       "Węzeł nadający TIME_SYNC albo TIME_FOLLOW_UP deklaruje TIME_SOURCE."),
 ]
 
 # --------------------------------------------------------------------------- #
@@ -864,11 +927,22 @@ _DIS = [
        "odpowiadania.",
        "Po żądaniu przychodzi OK, potem zdarzenie BOOT, a następnie węzeł "
        "odpowiada na PING."),
+    _c("DIS-007", "Po synchronizacji od hosta węzeł podaje hosta jako źródło",
+       Level.FULL,
+       ["common.yaml: universal_opcodes/SET_TIME_SYNC",
+        "common.yaml: status_ext_layout", "docs/czas.md"],
+       "Rozgłoszenie z DIS-001 niesie w ARG adres hosta (0xFE). Węzeł rewizji "
+       "2.1 odnotowuje źródło i chwilę synchronizacji — inaczej host nie ma jak "
+       "stwierdzić, od kogo i kiedy węzeł ma czas. Węzeł, który pomija ARG, "
+       "zapisze tu 0x00.",
+       "GET_STATUS_EXT po rozgłoszeniu podaje TIME_SOURCE 0xFE i TIME_AGE_S "
+       "nie większe niż 5 s. Pomijane, gdy na magistrali nadaje inne źródło "
+       "czasu albo węzeł jest wcześniejszej rewizji."),
 ]
 
 CHECKS: dict = {}
 for _group in (_ID, _CAP, _CMD, _PAR, _SEN, _CHN, _ERR, _STR, _ADR, _TLM,
-               _EVT, _TIM, _WR, _DIS):
+               _EVT, _SYN, _TIM, _WR, _DIS):
     for _chk in _group:
         if _chk.id in CHECKS:
             raise AssertionError(f"Zduplikowany identyfikator kontroli: {_chk.id}")

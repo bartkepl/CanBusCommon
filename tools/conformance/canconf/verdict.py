@@ -192,6 +192,7 @@ class DeviceSnapshot:
     counters: dict | None = None
     telemetry_seen: dict = field(default_factory=dict)      # kanal -> licznik ramek
     events_seen: list = field(default_factory=list)
+    time_syncs_seen: list = field(default_factory=list)  # SET_TIME_SYNC od innych (2.1)
     foreign_nodes: set = field(default_factory=set)
 
 

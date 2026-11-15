@@ -46,7 +46,7 @@ podejmie za operatora**.
     powiedzieć o stabilności.
 
 !!! success "Węzeł na stanowisku"
-    Domyślny `readonly` wykonuje 98 ze 114 kontroli i nie zmienia stanu węzła
+    Domyślny `readonly` wykonuje 104 ze 121 kontroli i nie zmienia stanu węzła
     zgodnego ze standardem. To jest poziom, na którym badanie ma sens przy
     przeglądzie nowego firmware.
 
@@ -223,10 +223,10 @@ cudzy adres.
 
 | Poziom | Kontrole osiągalne | Zmienia stan węzła zgodnego |
 |---|---|---|
-| `passive` | 17 | nie — nie nadaje ani jednej ramki |
-| `readonly` | 98 | nie |
-| `write` | 108 | tak, z przywróceniem i weryfikacją przywrócenia |
-| `full` | 114 | tak, nieodwracalnie |
+| `passive` | 22 | nie — nie nadaje ani jednej ramki |
+| `readonly` | 104 | nie |
+| `write` | 114 | tak, z przywróceniem i weryfikacją przywrócenia |
+| `full` | 121 | tak, nieodwracalnie |
 
 Zapisy na poziomie `write` idą do pamięci **ulotnej**: tester nie wykonuje
 `SAVE_CONFIG`, więc zdjęcie zasilania przywraca stan poprzedni nawet wtedy, gdy
@@ -470,7 +470,7 @@ Jak wyżej, dla zakresu 0x20–0x5F.
 
 #### `CMD-010` GET_STATUS_EXT zwraca układ o właściwej długości
 
-**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Transfer ma 10 bajtów zgodnie ze status_ext_layout.
+**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Transfer ma długość status_ext_layout (13 B w rewizji 2.1). Długość bazowa sprzed rewizji, w której dopisano pola (10 B), daje ostrzeżenie: to wcześniejsza rewizja, nie uszkodzenie.
 
 Status rozszerzony niesie czas pracy i licznik uruchomień — bez nich nie da się odróżnić węzła stabilnego od takiego, który cyklicznie się restartuje.
 
@@ -515,6 +515,14 @@ Wspólna oś czasu jest podstawą korelacji zapisów z wielu węzłów.
 Stan blokady kalibracji widać dwiema drogami. Rozbieżność oznacza, że operator może być przekonany o blokadzie, której nie ma.
 
 Źródło wymagania: `common.yaml: status_err2_flags`, `common.yaml: universal_params/CAL_LOCK`
+
+#### `CMD-016` Stan synchronizacji czasu spójny z flagą TIME_UNSYNCED
+
+**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** TIME_SOURCE = 0xFF i TIME_AGE_S = 0xFFFF dokładnie wtedy, gdy ustawiona jest flaga ERR2.TIME_UNSYNCED. Węzeł wcześniejszej rewizji jest pomijany.
+
+Od rewizji 2.1 status rozszerzony podaje źródło i wiek ostatniej synchronizacji. Węzeł, który po regeneracji protocol_gen nie wypełni nowych pól, nada tam zera — czyli „zsynchronizowany przed chwilą przez nieokreślonego nadawcę”, choć nie był zsynchronizowany wcale.
+
+Źródło wymagania: `common.yaml: status_ext_layout`, `common.yaml: time_sync`, `docs/czas.md`, `docs/adr/0007-wspolna-os-czasu.md`
 
 
 ### PAR — Parametry konfiguracyjne
@@ -998,7 +1006,7 @@ Pole OBJ zdarzenia niesie identyfikator czujnika. Numer spoza rejestru wskazuje 
 
 #### `EVT-004` Długość ładunku zdarzenia zgodna z układem ze standardu
 
-**Poziom:** pasywny &nbsp;&nbsp; **Kryterium:** Ładunek ma długość wynikającą z układu w common.yaml. Zdarzenie, którego standard nie rozstrzyga, nie jest sprawdzane.
+**Poziom:** pasywny &nbsp;&nbsp; **Kryterium:** Ładunek ma długość wynikającą z układu w common.yaml. Zdarzenie, którego standard nie rozstrzyga, nie jest sprawdzane. Rozbieżność zdarzenia o statusie provisional (synchronizacja precyzyjna) daje ostrzeżenie, nie niezgodność.
 
 Układy ładunków są częścią kontraktu, a krótszy ładunek zmusza hosta do interpretacji brakujących pól jako zer. Do 2026-09-20 układy istniały wyłącznie jako proza w polu „desc”: każdy odbiorca parsował je z tekstu i każdy mógł policzyć inaczej. Tester policzył sześć pól HEARTBEAT jako sześć bajtów, pomijając szerokość uptime_s, i zgłosił naruszenie na węźle, który miał rację. Długość bierze się teraz z event_payloads.
 
@@ -1019,6 +1027,49 @@ Host uznaje węzeł za utracony po braku zdarzenia przez trzy okresy. Węzeł, k
 Zdarzenie jest wyzwalane narastającym zboczem tej samej flagi, którą widać w GET_STATUS. Rozbieżność oznacza dwa niezależne źródła prawdy o stanie krytycznym.
 
 Źródło wymagania: `common.yaml: universal_events/CRITICAL_ALARM`, `docs/status.md`
+
+
+### SYN — Wspólna oś czasu
+
+#### `SYN-001` Wzorzec czasu nadaje SET_TIME_SYNC ze swoim adresem w ARG
+
+**Poziom:** pasywny &nbsp;&nbsp; **Kryterium:** W oknie obserwacji co najmniej półtora razy dłuższym od TIME_SYNC_PERIOD odebrano SET_TIME_SYNC z ARG równym adresowi węzła. Okres 0 (wzorzec wyłączony) pomija kontrolę.
+
+Wzorzec czasu (TIME_SOURCE) rozgłasza czas bez pośrednictwa hosta. Adres w ARG daje każdemu źródłu osobny identyfikator — dwa źródła nadające jednocześnie rozstrzyga zwykły arbitraż, zamiast kolizji ramek o tym samym ID — i mówi odbiorcom, od kogo mają czas.
+
+Źródło wymagania: `common.yaml: universal_opcodes/SET_TIME_SYNC`, `common.yaml: time_sync`, `common.yaml: universal_params/TIME_SYNC_PERIOD`, `docs/czas.md`
+
+#### `SYN-002` Rozgłoszenie wzorca czasu ma układ time_sync_layout
+
+**Poziom:** pasywny &nbsp;&nbsp; **Kryterium:** Każda ramka wzorca ma 7 B, pole MS mieści się w 0–999, a QUALITY nie ustawia bitów zarezerwowanych.
+
+Wzorzec rewizji 2.1 nadaje pełny układ: bez bajtu QUALITY odbiorcy nie mają według czego wybrać lepszego z dwóch źródeł.
+
+Źródło wymagania: `common.yaml: time_sync_layout`, `docs/czas.md`
+
+#### `SYN-003` Węzeł bez TIME_SOURCE nie podaje się za źródło czasu
+
+**Poziom:** pasywny &nbsp;&nbsp; **Kryterium:** Żadne rozgłoszenie SET_TIME_SYNC nie niesie w ARG adresu węzła, który nie deklaruje TIME_SOURCE.
+
+Host generyczny rozpoznaje wzorzec czasu po bicie CAPABILITIES. Węzeł, który nadaje czas bez deklaracji, wymyka się regule wyboru źródła i konfiguracji przez TIME_SYNC_PERIOD.
+
+Źródło wymagania: `common.yaml: capabilities/TIME_SOURCE`
+
+#### `SYN-004` Pary TIME_SYNC i TIME_FOLLOW_UP są kompletne
+
+**Poziom:** pasywny &nbsp;&nbsp; **Kryterium:** Każde TIME_FOLLOW_UP ma poprzedzające TIME_SYNC o tym samym SEQ, nie później niż follow_up_window_ms, a USEC < 1 000 000.
+
+Synchronizacja precyzyjna jest dwufazowa: odbiorca zapisuje chwilę początku ramki TIME_SYNC, a czas wzorcowy tej chwili dostaje w TIME_FOLLOW_UP o tym samym SEQ. Zdarzenia mają status provisional, więc rozbieżność jest ostrzeżeniem.
+
+Źródło wymagania: `common.yaml: common_practice_events`, `common.yaml: event_payloads`, `docs/czas.md#poziom-2-synchronizacja-precyzyjna`
+
+#### `SYN-005` Zdarzenia synchronizacji nadaje wyłącznie wzorzec czasu
+
+**Poziom:** pasywny &nbsp;&nbsp; **Kryterium:** Węzeł nadający TIME_SYNC albo TIME_FOLLOW_UP deklaruje TIME_SOURCE.
+
+Odbiorcy synchronizacji precyzyjnej przyjmują czas od nadawcy zdarzeń TIME_SYNC. Nadawca bez deklaracji TIME_SOURCE jest dla hosta niewidoczny jako wzorzec.
+
+Źródło wymagania: `common.yaml: common_practice_events`
 
 
 ### TIM — Czasy
@@ -1185,8 +1236,16 @@ Kontrola drogi pozytywnej: węzeł ma odesłać potwierdzenie PRZED restartem, a
 
 Źródło wymagania: `common.yaml: universal_opcodes/RESET`
 
+#### `DIS-007` Po synchronizacji od hosta węzeł podaje hosta jako źródło
 
-**Razem 114 kontroli.**
+**Poziom:** pelny &nbsp;&nbsp; **Kryterium:** GET_STATUS_EXT po rozgłoszeniu podaje TIME_SOURCE 0xFE i TIME_AGE_S nie większe niż 5 s. Pomijane, gdy na magistrali nadaje inne źródło czasu albo węzeł jest wcześniejszej rewizji.
+
+Rozgłoszenie z DIS-001 niesie w ARG adres hosta (0xFE). Węzeł rewizji 2.1 odnotowuje źródło i chwilę synchronizacji — inaczej host nie ma jak stwierdzić, od kogo i kiedy węzeł ma czas. Węzeł, który pomija ARG, zapisze tu 0x00.
+
+Źródło wymagania: `common.yaml: universal_opcodes/SET_TIME_SYNC`, `common.yaml: status_ext_layout`, `docs/czas.md`
+
+
+**Razem 121 kontroli.**
 
 ### Polityka sondowania komend
 
@@ -1224,14 +1283,14 @@ Kontrole `CAP-010` i `CAP-011` zestawiają każdy bit bitmapy z tym, co węzeł 
 | Bit | Capability | Rozstrzygane przez |
 |---|---|---|
 | 0 | `TELEMETRY` | obserwację: ramki TELEMETRY z adresu wezla |
-| 1 | `SENSORS` | komendy `LIST_SENSORS`, `READ_SENSOR` |
+| 1 | `SENSORS` | komendy `READ_SENSOR`, `LIST_SENSORS` |
 | 2 | `PARAMS_NV` | komendy `LOAD_DEFAULTS` (nierozstrzygalne w ogólności: SAVE_CONFIG nie ma bajtu zabezpieczajacego, wiec sondy nie da sie wykonac bez zapisu; LOAD_DEFAULTS sonduje sie dopiero na poziomie zapisu) |
-| 3 | `RTC` | komendy `GET_TIME` |
+| 3 | `RTC` | komendy `GET_TIME`, `SET_TIME` |
 | 4 | `BOOTLOADER` | komendy `ENTER_BOOTLOADER` |
 | 5 | `TIME_SYNC` | —nierozstrzygalne: komenda rozgloszeniowa bez odpowiedzi — brak obserwowalnego objawu obslugi |
 | 6 | `LIST_PARAMS` | komendy `LIST_PARAMS` |
 | 7 | `LIST_CHANNELS` | komendy `LIST_CHANNELS` |
-| 8 | `COUNTERS` | komendy `GET_COUNTERS` |
+| 8 | `COUNTERS` | komendy `GET_COUNTERS`, `CLEAR_COUNTERS` |
 | 9 | `SELF_TEST` | komendy `SELF_TEST` |
 | 10 | `CAL_LOCK` | parametry `0x09` |
 | 11 | `RANGE_LIMITS` | obserwację: status odczytu rozny od OK albo flagi zakresu w telemetrii (nierozstrzygalne w ogólności: brak objawu nie dowodzi braku funkcji — wszystkie odczyty moga byc w zakresie) |
@@ -1243,6 +1302,8 @@ Kontrole `CAP-010` i `CAP-011` zestawiają każdy bit bitmapy z tym, co węzeł 
 | 17 | `GNSS` | —nierozstrzygalne: funkcja device-specific |
 | 18 | `RADIOMETRY` | —nierozstrzygalne: funkcja device-specific |
 | 19 | `LIGHTNING` | —nierozstrzygalne: funkcja device-specific |
+| 20 | `TIME_SOURCE` | parametry `0x0B` |
+| 21 | `TIME_SYNC_PRECISE` | —nierozstrzygalne: odbior synchronizacji precyzyjnej nie ma objawu na magistrali; zdolnosc ma status provisional |
 
 ### Poza zasięgiem testu automatycznego
 

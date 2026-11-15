@@ -173,7 +173,8 @@ def _catalog_checks(ok, bad) -> int:
     # Uklady ladunkow zdarzen musza byc danymi, nie proza — to jest sedno
     # zgloszenia Z2.
     std_obj = standard.load()
-    known_events = {e["name"] for e in std_obj.common.common["universal_events"]}
+    known_events = {e["name"] for e in list(std_obj.common.common["universal_events"])
+                    + list(std_obj.common.common.get("common_practice_events") or [])}
     described = set(std_obj.event_payloads) | set(std_obj.events_without_payload)
     missing = sorted(known_events - described)
     if missing:
@@ -181,7 +182,7 @@ def _catalog_checks(ok, bad) -> int:
         print(f"  {bad()} zdarzenia bez rozstrzygnietego ukladu ladunku: "
               f"{missing}")
     else:
-        print(f"  {ok()} wszystkie {len(known_events)} zdarzen uniwersalnych ma "
+        print(f"  {ok()} wszystkie {len(known_events)} zdarzen warstwy wspolnej ma "
               f"rozstrzygniety uklad ladunku "
               f"({len(std_obj.event_payloads)} z ladunkiem, "
               f"{len(std_obj.events_without_payload)} bez)")

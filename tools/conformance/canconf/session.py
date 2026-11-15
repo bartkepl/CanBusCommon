@@ -119,6 +119,18 @@ class ObservedEvent:
     data: bytes
 
 
+@dataclass
+class ObservedTimeSync:
+    """Rozgloszenie SET_TIME_SYNC nadane PRZEZ KOGOS INNEGO niz tester.
+
+    Od rewizji 2.1 nadaje je takze wzorzec czasu (ARG = jego adres). Ramki
+    wlasne testera nie trafiaja tutaj — nie przechodza przez odbior.
+    """
+    t_ms: float
+    source: int             # ARG: adres zrodla (0x00 = nadawca sprzed 2.1)
+    data: bytes
+
+
 class Session:
     """Polaczenie z magistrala na czas jednego przebiegu testu."""
 
@@ -136,6 +148,7 @@ class Session:
         self.frames: list[FrameRecord] = []
         self.telemetry: list[ObservedTelemetry] = []
         self.events: list[ObservedEvent] = []
+        self.time_syncs: list[ObservedTimeSync] = []
         self.foreign_nodes: set = set()
         self.status_codes_seen: set = set()
         self.decode_errors: list = []
@@ -199,6 +212,10 @@ class Session:
                                                  code=arg, data=bytes(fr.data)))
             elif func == int(p.Func.RESPONSE) and node == self.node and fr.data:
                 self.status_codes_seen.add(fr.data[0])
+            elif (func == int(p.Func.REQUEST) and node == int(p.NODE_BROADCAST)
+                  and obj == int(self.std.opcode("SET_TIME_SYNC"))):
+                self.time_syncs.append(ObservedTimeSync(t_ms=t, source=arg,
+                                                        data=bytes(fr.data)))
 
             if self._pending_key is not None:
                 key_node, key_obj = self._pending_key

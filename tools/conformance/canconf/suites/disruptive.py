@@ -27,7 +27,8 @@ from ..verdict import Level
 
 TITLE = "Operacje nieodwracalne"
 
-ALL = ("DIS-001", "DIS-002", "DIS-003", "DIS-004", "DIS-005", "DIS-006")
+ALL = ("DIS-001", "DIS-002", "DIS-003", "DIS-004", "DIS-005", "DIS-006",
+       "DIS-007")
 EVENT_BOOT = 0x01
 
 
@@ -39,6 +40,7 @@ def run(ctx: Context):
         return
 
     yield from _time_sync(ctx)
+    yield from _time_sync_source(ctx)
     yield from _retired(ctx)
     yield from _bootloader_range(ctx)
     yield from _set_time(ctx)
@@ -77,6 +79,56 @@ def _time_sync(ctx: Context):
                     f"magistrale, a nadawca nie ma jak ich rozroznic",
         expected="brak odpowiedzi", observed=f"{len(replies)} odpowiedzi",
         evidence=[r for _n, r in replies[:6]])
+
+
+def _time_sync_source(ctx: Context):
+    """DIS-007: po rozgloszeniu z DIS-001 wezel rewizji 2.1 podaje hosta jako
+    zrodlo. Sprawdza przy okazji, ze wezel czyta ARG — wezel, ktory go pomija,
+    zapisze tu 0x00 (nadawca nieokreslony) zamiast 0xFE."""
+    skip = ctx.gate("DIS-007", Level.FULL, ctx.opt.allow_set_time,
+                    "--allow-set-time (rozgloszenie ustawia zegar WSZYSTKIM "
+                    "wezlom magistrali)")
+    if skip:
+        yield skip
+        return
+    if ctx.cap_known() and not ctx.has_cap("TIME_SYNC"):
+        yield ctx.skip("DIS-007", "wezel nie deklaruje TIME_SYNC")
+        return
+    if ctx.probe("GET_STATUS_EXT") != "present":
+        yield ctx.skip("DIS-007", "komenda GET_STATUS_EXT nieobslugiwana — "
+                                  "stanu synchronizacji nie da sie odczytac")
+        return
+    host = ctx.std.time_source_arg("HOST")
+    others = sorted({s.source for s in ctx.s.time_syncs if s.source != host})
+    if ctx.s.node in others:
+        yield ctx.skip("DIS-007", "badany wezel sam jest aktywnym wzorcem czasu — "
+                                  "z fixem slusznie nie przyjmuje czasu od hosta")
+        return
+    if others:
+        yield ctx.skip("DIS-007", "na magistrali nadaje inne zrodlo czasu ("
+                       + ", ".join(f"0x{s:02X}" for s in others)
+                       + ") — wezel moze slusznie przedlozyc je nad hosta")
+        return
+    ex = ctx.req("GET_STATUS_EXT", note="GET_STATUS_EXT po SET_TIME_SYNC")
+    payload = ex.payload if ex.payload is not None else ex.data
+    st = ctx.s.codec.decode_status_ext(payload) if ex.answered else {}
+    if "time_source" not in st:
+        yield ctx.skip("DIS-007", "uklad statusu rozszerzonego bez pol czasu "
+                                  "(rewizja wczesniejsza niz 2.1)")
+        return
+    ok = st["time_source"] == host and st["time_age_s"] <= 5
+    yield ctx.verdict(
+        "DIS-007", ok,
+        ok_detail=f"zrodlo 0x{st['time_source']:02X} (host), wiek "
+                  f"{st['time_age_s']} s",
+        fail_detail=f"po rozgloszeniu z ARG 0x{host:02X} wezel podaje zrodlo "
+                    f"0x{st['time_source']:02X} i wiek {st['time_age_s']} s. "
+                    f"Wezel, ktory pomija ARG albo nie odnotowuje synchronizacji, "
+                    f"nie pozwala hostowi stwierdzic, od kogo i kiedy ma czas",
+        expected=f"TIME_SOURCE 0x{host:02X}, TIME_AGE_S <= 5",
+        observed=f"TIME_SOURCE 0x{st['time_source']:02X}, TIME_AGE_S "
+                 f"{st['time_age_s']}",
+        evidence=ctx.ev(ex))
 
 
 def _retired(ctx: Context):

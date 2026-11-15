@@ -25,6 +25,7 @@ import struct
 
 from ..context import Context
 from ..verdict import Level, Measurement
+from . import timesync
 
 TITLE = "Telemetria, zdarzenia i czasy"
 
@@ -44,6 +45,8 @@ def run(ctx: Context):
     yield from _addr_conflict(ctx)
     yield from _read_avg_vs_telemetry(ctx)
     yield from _timing(ctx)
+    # Wspolna os czasu (rewizja 2.1) — takze na materiale z calego przebiegu.
+    yield from timesync.run(ctx)
 
 
 # --------------------------------------------------------------------------- #
@@ -239,7 +242,8 @@ def _events(ctx: Context):
                         "len": len(e.data)} for e in events]
     window = ctx.s.now_ms() / 1000.0
 
-    known = {int(e["value"]): e["name"] for e in std.common.common["universal_events"]}
+    # Uniwersalne i powszechnej praktyki (od rewizji 2.1: synchronizacja czasu).
+    known = dict(std.events_by_value)
     cp_first, cp_last = std.range_of_tier("event_codes", "common_practice")
     ds_first, ds_last = std.range_of_tier("event_codes", "device_specific")
 
@@ -299,6 +303,9 @@ def _events(ctx: Context):
         # liczyla pola zamiast bajtow i zglaszala naruszenie na HEARTBEAT,
         # ktory ma szesc pol, ale siedem bajtow — patrz zgloszenie Z2.
         wrong, checked = [], []
+        # Zdarzenie o statusie provisional ma uklad, ktory moze sie jeszcze
+        # zmienic — jego rozbieznosc jest ostrzezeniem, nie niezgodnoscia.
+        wrong_hard = False
         for e in events:
             name = known.get(e.code)
             layout = std.event_payload(name)
@@ -306,6 +313,8 @@ def _events(ctx: Context):
                 continue
             checked.append(e)
             if len(e.data) != layout["len"]:
+                if name not in std.provisional:
+                    wrong_hard = True
                 fields = ", ".join(f"{fn} {ct}" for fn, _off, ct in layout["fields"])
                 wrong.append(f"{name} (0x{e.code:02X}): {len(e.data)} B zamiast "
                              f"{layout['len']} B"
@@ -316,7 +325,7 @@ def _events(ctx: Context):
                                       "ukladu rozstrzygnietego przez standard")
         else:
             yield ctx.verdict(
-                "EVT-004", not wrong,
+                "EVT-004", not wrong, soft=not wrong_hard,
                 ok_detail=f"sprawdzono {len(checked)} zdarzen o ukladzie "
                           f"opisanym w common.yaml: "
                           + ", ".join(sorted({known.get(e.code, "?")

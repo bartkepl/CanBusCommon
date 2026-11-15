@@ -72,6 +72,19 @@ FAULTS = {
     "not_ready_code": ("czujnik bez odczytu zwraca ERR_SENSOR_FAULT zamiast "
                        "ERR_NOT_READY", "SEN-005"),
     "record_split":   ("segmenty rozcinaja rekord na granicy ramki", "STR-008"),
+    # --- wspolna os czasu (rewizja 2.1, ADR 0007) --------------------------
+    "status_ext_short": ("GET_STATUS_EXT w ukladzie sprzed rewizji 2.1 (10 B)",
+                         "CMD-010"),
+    "time_source_incoh": ("nowe pola statusu wyzerowane mimo braku "
+                          "synchronizacji", "CMD-016"),
+    "sync_arg":       ("wzorzec czasu nadaje SET_TIME_SYNC z ARG 0 zamiast "
+                       "wlasnego adresu", "SYN-001"),
+    "sync_len":       ("wzorzec czasu nadaje SET_TIME_SYNC w ukladzie 6 B",
+                       "SYN-002"),
+    "sync_undeclared": ("wezel nadaje czas, nie deklarujac TIME_SOURCE",
+                        "SYN-003"),
+    "followup_seq":   ("TIME_FOLLOW_UP z SEQ innym niz poprzedzajace TIME_SYNC",
+                       "SYN-004"),
 }
 
 
@@ -117,13 +130,19 @@ class ReferenceNode:
             0x06: [0, "u8", 0b011],                    # TELEMETRY_SYNTH
             0x09: [1, "u8", 0b011],                    # CAL_LOCK
             0x0A: [heartbeat_period_ms, "u16", 0b011],  # HEARTBEAT_PERIOD
+            # Wezel wzorcowy jest takze wzorcem czasu (rewizja 2.1). Okres 1 s,
+            # zeby okno obserwacji selftestu objelo kilka rozgloszen.
+            0x0B: [1, "u16", 0b011],                   # TIME_SYNC_PERIOD [s]
+            0x0C: [600, "u16", 0b011],                 # TIME_HOLDOVER [s]
             0x10: [2500, "u16", 0b111],                # device-specific, kalibracyjny
         }
         caps = ["TELEMETRY", "SENSORS", "PARAMS_NV", "RTC", "BOOTLOADER",
                 "TIME_SYNC", "LIST_PARAMS", "LIST_CHANNELS", "COUNTERS",
-                "SELF_TEST", "CAL_LOCK", "STATUS_EXT"]
+                "SELF_TEST", "CAL_LOCK", "STATUS_EXT", "TIME_SOURCE"]
         if fault == "caps_silent":
             caps.remove("COUNTERS")
+        if fault == "sync_undeclared":
+            caps.remove("TIME_SOURCE")
         self.capabilities = 0
         for name in caps:
             self.capabilities |= 1 << std.capability_bits[name]
@@ -141,6 +160,10 @@ class ReferenceNode:
         self._boot = time.time()
         self._transfers = 0
         self._info_reads = 0
+        # Stan wspolnej osi czasu: ARG i chwila ostatniej przyjetej synchronizacji.
+        self._sync_source: int | None = None
+        self._sync_at = 0.0
+        self._sync_seq = 0
         self._ep = None
         self._stop = threading.Event()
         self._threads: list = []
@@ -148,7 +171,8 @@ class ReferenceNode:
     # ------------------------------------------------------------- start --
     def start(self, endpoint) -> None:
         self._ep = endpoint
-        for target in (self._serve_loop, self._telemetry_loop, self._heartbeat_loop):
+        for target in (self._serve_loop, self._telemetry_loop, self._heartbeat_loop,
+                       self._time_source_loop):
             th = threading.Thread(target=target, daemon=True,
                                   name=f"refnode-{target.__name__}")
             th.start()
@@ -233,12 +257,40 @@ class ReferenceNode:
             # Uklad wedlug common.yaml/event_payloads.HEARTBEAT: 7 B. Wczesniejsza
             # wersja tego wezla obcinala ladunek do 6 B, a tester tego nie widzial,
             # bo sam liczyl pola zamiast bajtow — sedno zgloszenia Z2.
-            data = struct.pack("<HBBBBB", up & 0xFFFF, 0, 0, 0, 2, 0x01)
+            flags = 0x01                                 # LSE
+            if self._sync_source is not None:
+                flags |= 1 << 5                          # TIME_SYNCED (2.1)
+            data = struct.pack("<HBBBBB", up & 0xFFFF, 0, 0, 0, 2, flags)
             if self.fault == "event_len":
                 data = data[:3]
             self._emit_event(0x07, data)
             if self.fault == "event_retired":
                 self._emit_event(0x0A, b"\x01")     # kod wycofany
+
+    def _time_source_loop(self) -> None:
+        """Wzorzec czasu: SET_TIME_SYNC (ARG = wlasny adres) i para zdarzen
+        synchronizacji precyzyjnej co TIME_SYNC_PERIOD sekund."""
+        last = time.time()
+        while not self._stop.wait(0.05):
+            period = int(self.params[0x0B][0])
+            if period <= 0 or time.time() - last < period:
+                continue
+            last = time.time()
+            now = time.time()
+            unix_s, ms = int(now), int((now % 1) * 1000)
+            quality = 0x03                                   # FIX | PPS
+            arg = 0x00 if self.fault == "sync_arg" else self.node
+            payload = (unix_s.to_bytes(4, "little") + ms.to_bytes(2, "little")
+                       + bytes([quality]))
+            if self.fault == "sync_len":
+                payload = payload[:6]
+            self._send(self.codec.request(0xFF, self.std.opcode("SET_TIME_SYNC"),
+                                          arg, payload))
+            seq = self._sync_seq = (self._sync_seq + 1) & 0xFF
+            self._emit_event(0x20, bytes([seq, quality]))     # TIME_SYNC
+            fu_seq = (seq + 1) & 0xFF if self.fault == "followup_seq" else seq
+            self._emit_event(0x21, bytes([fu_seq]) + unix_s.to_bytes(4, "little")
+                             + (ms * 1000).to_bytes(3, "little"))   # TIME_FOLLOW_UP
 
     # ------------------------------------------------------------- obsluga --
     def _serve_loop(self) -> None:
@@ -265,7 +317,12 @@ class ReferenceNode:
         name = std.opcode_name(op)
 
         if name == "SET_TIME_SYNC":
-            return                                   # rozgloszenie bez odpowiedzi
+            # Rozgloszenie bez odpowiedzi. Od rewizji 2.1 wezel odnotowuje
+            # zrodlo (ARG) i chwile synchronizacji — widac je w GET_STATUS_EXT.
+            if len(data) >= int(self.std.time_sync.get("legacy_min_len", 4)):
+                self._sync_source = arg
+                self._sync_at = time.time()
+            return
         if broadcast:
             return
 
@@ -287,8 +344,18 @@ class ReferenceNode:
         if name == "GET_STATUS_EXT":
             up = int(time.time() - self._boot)
             err2 = (1 << 1) if self.params[0x09][0] else 0        # CAL_LOCKED
-            return self._stream(op, arg,
-                                struct.pack("<BBIHBB", 0, err2, up, 1, 0, 0))
+            if self._sync_source is None:
+                err2 |= 1 << 2                                    # TIME_UNSYNCED
+                src, age = 0xFF, 0xFFFF
+            else:
+                src = self._sync_source
+                age = min(int(time.time() - self._sync_at), 0xFFFF)
+            if self.fault == "time_source_incoh":
+                src, age = 0x00, 0           # pola po regeneracji, niewypelnione
+            out = struct.pack("<BBIHBB", 0, err2, up, 1, 0, 0)
+            if self.fault != "status_ext_short":
+                out += struct.pack("<BH", src, age)              # od rewizji 2.1
+            return self._stream(op, arg, out)
 
         if name == "GET_COUNTERS":
             dropped = 3 if self.fault == "tx_dropped" else 0

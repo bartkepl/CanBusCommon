@@ -139,5 +139,6 @@ def _device(dev, node: int) -> dict:
         "counters": dev.counters,
         "telemetry_frames": {str(k): v for k, v in dev.telemetry_seen.items()},
         "events": _clean(dev.events_seen),
+        "time_syncs": _clean(dev.time_syncs_seen),
         "foreign_nodes": sorted(f"0x{n:02X}" for n in dev.foreign_nodes),
     }
