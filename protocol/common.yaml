@@ -30,6 +30,16 @@ meta:
   #   1 = MPSWP przed migracja (GET_INFO 21 B)
   #   2 = ta baza
   profile_version: 2
+  # Rewizja STANDARDU w obrebie profilu. Nie jedzie na magistrali — profil
+  # rozpoznaje sie po dlugosci GET_INFO, a rewizja zmienia wylacznie dodatki
+  # (pola dopisane na koncu, numery dotad wolne). Generator stempluje ja
+  # w protocol_gen, a manifesty obrazow w releases/ wskazuja, wobec ktorej
+  # rewizji obraz zbudowano.
+  #   2.0  stan po migracji MPSWP i MPCC (do 2026-11)
+  #   2.1  bootloader wylacznie CAN (ADR 0006), wspolna os czasu i wezel
+  #        wzorcowy czasu (ADR 0007), pole 'capability' przy komendach
+  #        uniwersalnych, sprostowanie formatu GET_TIME/SET_TIME
+  revision: "2.1"
   # Wersja UKLADU 29-bitowego ID. Podnosic TYLKO przy zmianie znaczenia pol ID.
   proto_version: 1
   endianness: little
@@ -63,7 +73,9 @@ nodes:
 # -----------------------------------------------------------------------------
 functions:
   - { name: EVENT,    value: 0x01, dir: node_to_bus, desc: "Zdarzenia/alarmy asynchroniczne (najwyzszy priorytet)" }
-  - { name: REQUEST,  value: 0x08, dir: pc_to_node,  desc: "Zapytanie/komenda z hosta do wezla" }
+  - { name: REQUEST,  value: 0x08, dir: pc_to_node,  desc: "Zapytanie/komenda z hosta do wezla.
+        Jedyny wyjatek (rewizja 2.1, ADR 0007): rozgloszeniowe SET_TIME_SYNC
+        nadaje takze wezel deklarujacy TIME_SOURCE; adres zrodla niesie ARG." }
   - { name: RESPONSE, value: 0x09, dir: node_to_pc,  desc: "Odpowiedz jednoramkowa (byte0 = status)" }
   - { name: STREAM,   value: 0x0A, dir: node_to_pc,  desc: "Odpowiedz wieloramkowa (byte0 = naglowek segmentu)" }
   - { name: TELEMETRY,value: 0x10, dir: node_to_bus, desc: "Cykliczny broadcast wartosci (najnizszy priorytet)" }
@@ -81,6 +93,7 @@ universal_opcodes:
       desc: "Odczyt biezacej wartosci kanalu (ARG = id wielkosci z rejestru).
              Uklad odpowiedzi: read_avg_layout (5 B po bajcie statusu)." }
   - { name: READ_SENSOR,      value: 0x03, arg: sensor,  response: STREAM,
+      capability: SENSORS,
       record: sensor_reading,
       desc: "Wszystkie wielkosci czujnika. Uklad rekordu:
              record_layouts.sensor_reading. Czujnik OBECNY, ktory nie ma w tej
@@ -92,20 +105,27 @@ universal_opcodes:
   - { name: WRITE_PARAM,      value: 0x05, arg: param,   response: RESPONSE,
       desc: "Zapis parametru (ARG = id, dane = wartosc). Odrzucany gdy CAL_LOCK=1 dla parametrow kalibracyjnych." }
   - { name: LIST_SENSORS,     value: 0x06, arg: none,    response: STREAM,
+      capability: SENSORS,
       record: sensor_entry,
       desc: "Pary (id_czujnika, status). Status: 0=obecny, 1=nieobecny, 2=awaria, 3=wylaczony." }
   - { name: SAVE_CONFIG,      value: 0x07, arg: none,    response: RESPONSE,
+      capability: PARAMS_NV,
       desc: "Zapis konfiguracji do pamieci nieulotnej." }
   - { name: LOAD_DEFAULTS,    value: 0x08, arg: none,    response: RESPONSE,
+      capability: PARAMS_NV,
       guard: 0x5A,
       desc: "Przywrocenie wartosci domyslnych. WYMAGA dane[0]=0x5A - komenda kasuje
              cala kalibracje, wiec ma taka sama ochrone jak RESET." }
   - { name: GET_TIME,         value: 0x09, arg: none,    response: RESPONSE,
-      desc: "Odczyt RTC. Dane: 7 B BCD (format MCP79410)." }
+      capability: RTC, layout: time_layout,
+      desc: "Odczyt RTC. Uklad odpowiedzi: time_layout (7 B, pola BINARNE)." }
   - { name: SET_TIME,         value: 0x0A, arg: none,    response: RESPONSE,
-      desc: "Ustawienie RTC. Dane: 7 B BCD (format MCP79410). UWAGA: wczesniejsza
-             dokumentacja MPSWP blednie podawala 'unix u32' - firmware zawsze
-             oczekiwal 7 B BCD." }
+      capability: RTC, layout: time_layout,
+      desc: "Ustawienie RTC. Uklad danych: time_layout (7 B, pola BINARNE).
+             UWAGA: wczesniejsza dokumentacja MPSWP blednie podawala 'unix u32',
+             a do rewizji 2.0 standard podawal 'BCD' - oba wezly od poczatku
+             przesylaja pola binarnie, a na BCD przelicza dopiero sterownik
+             RTC. Poprawiony opis, nie ramka." }
   - { name: GET_STATUS,       value: 0x0B, arg: none,    response: RESPONSE,
       desc: "Status podsystemow (jak HART cmd 48). Uklad: status_layout. Dokladnie
              7 B po bajcie statusu - MIESCI SIE W JEDNEJ RAMCE CAN i ta wlasnosc
@@ -114,6 +134,7 @@ universal_opcodes:
       guard: 0xA5,
       desc: "Reset wezla po odeslaniu ACK. WYMAGA dane[0]=0xA5." }
   - { name: ENTER_BOOTLOADER, value: 0x0D, arg: none,    response: RESPONSE,
+      capability: BOOTLOADER,
       guard: 0xB0,
       desc: "Wejscie w bootloader: po ACK magic w SRAM2 i software reset.
              WYMAGA dane[0]=0xB0. Wartosc 0x0D jest ZAMROZONA dla calego
@@ -129,18 +150,27 @@ universal_opcodes:
       desc: "Bitmapa CAPABILITIES (u32 LE) - ktore grupy funkcji wezel obsluguje.
              Pozwala hostowi generycznemu skonfigurowac sie bez wiedzy o typie." }
   - { name: LIST_PARAMS,      value: 0x13, arg: none,    response: STREAM,
+      capability: LIST_PARAMS,
       record: param_entry,
       desc: "Enumeracja parametrow. Uklad rekordu: record_layouts.param_entry.
              Bez nazw i opisow - te host bierze z rejestru po DEVICE_TYPE." }
   - { name: LIST_CHANNELS,    value: 0x14, arg: none,    response: STREAM,
+      capability: LIST_CHANNELS,
       record: channel_entry,
       desc: "Enumeracja nadawanych kanalow telemetrii.
              Uklad rekordu: record_layouts.channel_entry." }
-  - { name: SET_TIME_SYNC,    value: 0x15, arg: none,    response: none,
-      desc: "BROADCAST (NODE=0xFF) z hosta: wspolna os czasu dla calej magistrali.
-             Dane: unix u32 LE + ms u16 LE. Wezel ustawia RTC bez odpowiedzi
-             (odpowiedzi od wielu wezlow naraz zalalyby magistrale)." }
+  - { name: SET_TIME_SYNC,    value: 0x15, arg: time_source, response: none,
+      capability: TIME_SYNC, layout: time_sync_layout,
+      desc: "ROZGLOSZENIE (NODE=0xFF): wspolna os czasu dla calej magistrali.
+             Uklad danych: time_sync_layout. Wezel ustawia zegar bez
+             odpowiedzi (odpowiedzi od wielu wezlow naraz zalalyby magistrale).
+             Nadawca: host albo wezel deklarujacy TIME_SOURCE. ARG = adres
+             zrodla (time_sync.source_arg) - dzieki temu kazde zrodlo ma inny
+             identyfikator i dwa zrodla nadajace naraz rozstrzyga zwykly
+             arbitraz, bez kolizji ramek o tym samym ID. Wezly sprzed
+             rewizji 2.1 pole ARG pomijaja i czytaja tylko 4 B (UNIX)." }
   - { name: GET_COUNTERS,     value: 0x16, arg: none,    response: STREAM,
+      capability: COUNTERS,
       desc: "Liczniki diagnostyczne warstwy lacza. Uklad: counters_layout." }
 
 # -----------------------------------------------------------------------------
@@ -187,6 +217,32 @@ adopted_opcodes:
 #  Hosty MUSZA to znac, dopoki na magistrali moze pojawic sie niezmigrowany
 #  wezel. Generator emituje to do tablic po stronie hosta.
 # -----------------------------------------------------------------------------
+# =============================================================================
+#  OPCODE'Y BOOTLOADERA (OBJ 0x70..0x7F) — status KAZDEGO numeru jako dana
+# =============================================================================
+#  Kontrakt wire bootloadera zyl dotad wylacznie w bootloader/bl.h i w prozie
+#  docs/bootloader.md. Wycofanie 0x78 (ADR 0006) wymagalo miejsca, w ktorym
+#  wycofanie jest FAKTEM sprawdzalnym, a nie zdaniem: walidator ekosystemu
+#  porownuje te liste z wyliczeniem BL_OP_* w bootloader/bl.h. Numer obecny
+#  w zrodlach bez wpisu 'in_service' — albo wpisany jako wycofany, a obecny
+#  w zrodlach — zatrzymuje walidacje.
+#    in_service  obslugiwany po CAN przez kazdy bootloader (v1.0 i nowsze)
+#    reserved    nigdy nieuzywany, zarezerwowany
+#    retired     wycofany na stale - nie wraca w zadnym znaczeniu
+bootloader_opcodes:
+  - { value: 0x70, name: HELLO,      status: in_service, desc: "Nawiazanie lacznosci, zarazem knock" }
+  - { value: 0x71, name: ERASE,      status: in_service, desc: "Skasowanie slotu aplikacji i metadanych" }
+  - { value: 0x72, name: PROG_START, status: in_service, desc: "Poczatek bloku: offset u32, dlugosc u16" }
+  - { value: 0x73, name: PROG_DATA,  status: in_service, desc: "8 B danych, ARG = numer kolejny" }
+  - { value: 0x74, name: PROG_END,   status: in_service, desc: "Koniec bloku + CRC16, programowanie" }
+  - { value: 0x75, name: VERIFY,     status: in_service, desc: "app_len u32 + app_crc32 u32, zapis metadanych" }
+  - { value: 0x76, name: GO,         status: in_service, desc: "Skok do aplikacji, wymaga 0xA5" }
+  - { value: 0x77,                   status: reserved,   desc: "Nigdy nieuzywany" }
+  - { value: 0x78, name: PROG_BLOCK, status: retired,
+      reason: "Transport UART (caly blok w jednej ramce). Usuniety w rewizji 2.1
+               (ADR 0006) - zaden wezel nie mial dostepu do UART. W obrazie v1.0
+               zalanego MPSWP obecny, lecz nieosiagalny." }
+
 legacy_opcode_map:
   - { profile: 0, device: MPCC, value: 0x0D, name: GET_OUTPUT,       moved_to: 0x80 }
   - { profile: 0, device: MPCC, value: 0x0E, name: SET_OUTPUT,       moved_to: 0x81 }
@@ -273,6 +329,29 @@ universal_events:
              niego." }
 
 # =============================================================================
+#  ZDARZENIA POWSZECHNEJ PRAKTYKI (ARG przy FUNC=EVENT, zakres 0x20..0x7F)
+# =============================================================================
+#  Opcjonalne, ale semantyka narzucona. 'capability' wskazuje NADAWCE:
+#  zdarzenie nadaje wylacznie wezel deklarujacy te zdolnosc.
+#
+#  status: provisional — NUMER jest zamrozony na zawsze (nie wroci w innym
+#  znaczeniu), ale UKLAD ladunku moze sie jeszcze zmienic do chwili pomiaru na
+#  sprzecie. Wezly, ktore te zdarzenia nadaja albo odbieraja, dostana ewentualna
+#  zmiane zwykla aktualizacja aplikacji przez CAN. Tester ocenia je najwyzej na
+#  poziomie ostrzezenia. Zatwierdzenie (status usuniety) zapisuje uzupelnienie
+#  ADR 0007.
+common_practice_events:
+  - { name: TIME_SYNC,      value: 0x20, capability: TIME_SOURCE, status: provisional,
+      desc: "Synchronizacja precyzyjna, faza 1: punktem odniesienia jest
+             poczatek ramki (SOF) TEJ ramki. Zrodlo SYSTEM. Odbiorca zapisuje
+             chwile SOF (bxCAN TTCM). Uklad: event_payloads.TIME_SYNC (2 B)." }
+  - { name: TIME_FOLLOW_UP, value: 0x21, capability: TIME_SOURCE, status: provisional,
+      desc: "Synchronizacja precyzyjna, faza 2: czas UTC w chwili SOF ramki
+             TIME_SYNC o tym samym SEQ. Ramka bez pasujacej TIME_SYNC w ciagu
+             time_sync.follow_up_window_ms jest odrzucana.
+             Uklad: event_payloads.TIME_FOLLOW_UP (8 B)." }
+
+# =============================================================================
 #  UKLADY LADUNKOW ZDARZEN — ZAMROZONE
 # =============================================================================
 #  Do wersji 2026-09-20 uklady te istnialy WYLACZNIE jako proza w polu 'desc'
@@ -325,7 +404,12 @@ event_payloads:
                 { name: VDD_LOW,    bit: 1 },
                 { name: STACK_LOW,  bit: 2 },
                 { name: RESET_LOOP, bit: 3 },
-                { name: SELFTEST,   bit: 4 } ] }
+                { name: SELFTEST,   bit: 4 },
+                { name: TIME_SYNCED, bit: 5,
+                  desc: "Zegar zsynchronizowany: od ostatniej przyjetej
+                         synchronizacji uplynelo mniej niz time_sync.valid_s.
+                         Wezly sprzed rewizji 2.1 nadaja tu 0 - zgodnie
+                         z prawda." } ] }
 
   SENSOR_IRQ:
     - { name: LINES, offset: 0, ctype: u8, bits: device_specific,
@@ -344,6 +428,19 @@ event_payloads:
 
   ADDR_CONFLICT:
     - { name: NODE, offset: 0, ctype: u8, desc: "Adres, pod ktorym wykryto drugi wezel" }
+
+  # --- powszechnej praktyki (status: provisional, patrz wyzej) -------------
+  TIME_SYNC:
+    - { name: SEQ,     offset: 0, ctype: u8, desc: "Numer kolejny pary SYNC/FOLLOW_UP" }
+    - { name: QUALITY, offset: 1, ctype: u8, desc: "Jak time_sync_layout.QUALITY",
+        bits: [ { name: FIX,      bit: 0 },
+                { name: PPS,      bit: 1 },
+                { name: HOLDOVER, bit: 2 } ] }
+
+  TIME_FOLLOW_UP:
+    - { name: SEQ,     offset: 0, ctype: u8 }
+    - { name: UNIX,    offset: 1, ctype: u32, desc: "Sekunda UTC chwili SOF ramki TIME_SYNC" }
+    - { name: USEC,    offset: 5, ctype: u24, desc: "Mikrosekundy w tej sekundzie, 0..999999" }
 
   CONFIG_CHANGED:
     - { name: PARAM_ID, offset: 0, ctype: u8 }
@@ -384,6 +481,52 @@ legacy_event_map:
   - { profile: 0, device: MPCC,  value: 0x03, name: STS31_ALERT,    moved_to: 0x03 }
   - { profile: 0, device: MPCC,  value: 0x0A, name: BUTTON,         moved_to: 0x80 }
   - { profile: 0, device: MPCC,  value: 0x0B, name: OUTPUT_CHANGED, moved_to: 0x81 }
+
+# =============================================================================
+#  CZAS — GET_TIME / SET_TIME / SET_TIME_SYNC (ADR 0007)
+# =============================================================================
+#  Zegar wezla w formacie kalendarzowym. Pola BINARNE (nie BCD): oba wezly
+#  przesylaja je tak od poczatku, a na BCD przelicza sterownik MCP79410 po
+#  swojej stronie. Do rewizji 2.0 opis podawal "BCD" - byl bledny. Wezly
+#  sprawdzaja dlugosc >= 7, wiec uklad jest ZAMROZONY w calosci.
+time_layout:
+  - { name: SEC,   offset: 0, ctype: u8, desc: "0..59" }
+  - { name: MIN,   offset: 1, ctype: u8, desc: "0..59" }
+  - { name: HOUR,  offset: 2, ctype: u8, desc: "0..23, zapis 24-godzinny" }
+  - { name: DAY,   offset: 3, ctype: u8, desc: "1..31" }
+  - { name: MONTH, offset: 4, ctype: u8, desc: "1..12" }
+  - { name: YEAR,  offset: 5, ctype: u8, desc: "0..99, rok - 2000" }
+  - { name: WDAY,  offset: 6, ctype: u8, desc: "1..7, dzien tygodnia" }
+
+#  Ladunek SET_TIME_SYNC. PREFIKS ZAMROZONY: wezly sprzed rewizji 2.1 (MPSWP,
+#  MPCC) czytaja UNIX z offsetu 0 przy dlugosci >= 4 i pomijaja reszte.
+#  Pola dokladane wylacznie na koncu (zasada 3). Walidator pilnuje, zeby UNIX
+#  i MS zostaly tam, gdzie sa.
+time_sync_layout:
+  - { name: UNIX,    offset: 0, ctype: u32, desc: "Sekundy UTC od 1970-01-01" }
+  - { name: MS,      offset: 4, ctype: u16, desc: "Milisekundy w tej sekundzie, 0..999" }
+  - { name: QUALITY, offset: 6, ctype: u8,  since: "2.1",
+      desc: "Jakosc zrodla. Host nadaje 0 (jakosc nieokreslona). Ramka 6 B
+             (sprzed 2.1) znaczy to samo co QUALITY = 0.",
+      bits: [ { name: FIX,      bit: 0, desc: "Zrodlo ma wazne rozwiazanie czasu (np. fix GNSS)" },
+              { name: PPS,      bit: 1, desc: "Czas zdyscyplinowany impulsem PPS" },
+              { name: HOLDOVER, bit: 2, desc: "Zrodlo utracilo wzorzec i podtrzymuje czas zegarem wlasnym" } ] }
+
+#  Reguly wspolnej osi czasu. Liczby, nie proza — firmware wzorca i odbiorcy
+#  oraz tester biora je stad.
+time_sync:
+  # ARG ramki SET_TIME_SYNC = adres zrodla. Wartosci szczegolne:
+  source_arg:
+    - { name: UNSPECIFIED, value: 0x00, desc: "Nadawca sprzed rewizji 2.1 (ARG zawsze 0)" }
+    - { name: HOST,        value: 0xFE, desc: "Stanowisko hosta (jak nodes.host)" }
+    - { name: NONE,        value: 0xFF, desc: "W statusie: nie bylo synchronizacji od startu" }
+  legacy_min_len: 4          # tyle czytaja wezly sprzed 2.1
+  silence_periods: 2         # zrodlo milknie, gdy przez tyle okresow slyszy lepsze
+  valid_s: 3600              # po tylu sekundach bez synchronizacji TIME_SYNCED = 0
+  follow_up_window_ms: 100   # FOLLOW_UP pozniej niz po tylu ms od SYNC jest odrzucany
+  # Porownanie zrodel: wyzsza jakosc wygrywa (FIX i PPS licza sie jako
+  # przewaga, HOLDOVER jako strata), przy rownej - nizszy adres. Host
+  # (QUALITY 0) przegrywa z kazdym zrodlem z FIX. Opis: docs/czas.md.
 
 # =============================================================================
 #  TELEMETRIA
@@ -543,6 +686,14 @@ status_ext_layout:
   - { name: BOOT_COUNT,  offset: 6, ctype: u16 }
   - { name: LAST_FAULT,  offset: 8, ctype: u8 }
   - { name: POST_MASK,   offset: 9, ctype: u8 }
+  # --- od rewizji 2.1 (ADR 0007). Wezel starszej rewizji zwraca 10 B, host
+  #     dekoduje po dlugosci, tester ocenia 10 B jako ostrzezenie.
+  - { name: TIME_SOURCE, offset: 10, ctype: u8,  since: "2.1",
+      desc: "ARG ostatniej przyjetej synchronizacji (time_sync.source_arg);
+             0xFF = nie bylo synchronizacji od startu" }
+  - { name: TIME_AGE_S,  offset: 11, ctype: u16, since: "2.1",
+      desc: "Sekundy od ostatniej przyjetej synchronizacji, nasycane na
+             0xFFFF; 0xFFFF takze gdy synchronizacji nie bylo" }
 
 status_err2_flags:
   - { name: ADDR_CONFLICT, bit: 0, desc: "Wykryto inny wezel o tym samym adresie - telemetria wstrzymana" }
@@ -634,6 +785,12 @@ capabilities:
   - { name: GNSS,                 bit: 17 }
   - { name: RADIOMETRY,           bit: 18 }
   - { name: LIGHTNING,            bit: 19 }
+  # --- od rewizji 2.1 (ADR 0007) ---
+  - { name: TIME_SOURCE,          bit: 20,
+      desc: "Wzorzec czasu: nadaje SET_TIME_SYNC (ARG = wlasny adres),
+             parametry TIME_SYNC_PERIOD i TIME_HOLDOVER" }
+  - { name: TIME_SYNC_PRECISE,    bit: 21, status: provisional,
+      desc: "Przyjmuje synchronizacje precyzyjna TIME_SYNC / TIME_FOLLOW_UP" }
 
 # =============================================================================
 #  PARAMETRY UNIWERSALNE (id 0x01..0x0F) — ZAMROZONE id, typ i znaczenie
@@ -684,5 +841,18 @@ universal_params:
       desc: "Okres zdarzenia HEARTBEAT. Host uznaje wezel za utracony po braku
              HEARTBEAT przez 3 okresy." }
 
+  # --- od rewizji 2.1 (ADR 0007): parametry wzorca czasu. Obowiazkowe dla
+  #     wezla deklarujacego TIME_SOURCE, niedozwolone dla innych. Uniwersalne,
+  #     a nie wlasne urzadzenia: host generyczny konfiguruje kazdy wzorzec
+  #     czasu tak samo, niezaleznie od tego, skad ten wzorzec bierze czas.
+  - { id: 0x0B, name: TIME_SYNC_PERIOD, type: u16, access: rw, storage: nv,
+      min: 0, max: 3600, default: 10, unit: "s", capability: TIME_SOURCE,
+      desc: "Okres nadawania SET_TIME_SYNC przez wzorzec czasu. 0 = wezel
+             nie nadaje czasu (wzorzec wylaczony)." }
+  - { id: 0x0C, name: TIME_HOLDOVER,    type: u16, access: rw, storage: nv,
+      min: 0, max: 65535, default: 600, unit: "s", capability: TIME_SOURCE,
+      desc: "Jak dlugo po utracie wzorca (fix, PPS) zrodlo nadaje dalej
+             z flaga HOLDOVER. Po tym czasie milknie. 0 = milknie od razu." }
+
 reserved_universal_params:
-  - { first: 0x0B, last: 0x0F, desc: "Rezerwa warstwy uniwersalnej" }
+  - { first: 0x0D, last: 0x0F, desc: "Rezerwa warstwy uniwersalnej" }

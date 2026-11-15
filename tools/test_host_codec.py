@@ -134,6 +134,63 @@ def main() -> int:
         chk(int.from_bytes(sync.data[:4], "little") == 1700000000,
             "znacznik czasu w SET_TIME_SYNC zgodny")
 
+        # --- wspolna os czasu (rewizja 2.1, ADR 0007) -----------------------
+        print("\nWspolna os czasu (rewizja 2.1)")
+        chk(getattr(p, "STANDARD_REVISION", None) == "2.1",
+            "protocol_gen stempluje rewizje standardu 2.1",
+            f"STANDARD_REVISION = {getattr(p, 'STANDARD_REVISION', None)!r}")
+        chk(sync.arg == p.TIME_SOURCE_HOST,
+            "SET_TIME_SYNC od hosta niesie w ARG adres hosta (0xFE)",
+            f"ARG = 0x{sync.arg:02X}")
+        chk(len(sync.data) == p.TIME_SYNC_LEN == 7,
+            "SET_TIME_SYNC ma 7 B: UNIX, MS, QUALITY",
+            f"dlugosc {len(sync.data)}, TIME_SYNC_LEN {p.TIME_SYNC_LEN}")
+        # Zamrozony prefiks: wezly sprzed 2.1 czytaja UNIX z offsetu 0.
+        chk(p.TIME_SYNC_OFF_UNIX == 0 and p.TIME_SYNC_OFF_MS == 4
+            and p.TIME_SYNC_LEN_BASE == 6,
+            "prefiks SET_TIME_SYNC zgodny z wezlami sprzed 2.1 (UNIX @0, MS @4, 6 B)")
+        src = codec.decode(codec.set_time_sync(1700000001, 0, source=0x20,
+                                               quality=p.TIME_SYNC_QUALITY_FIX
+                                               | p.TIME_SYNC_QUALITY_PPS))
+        ts = codec.decode_time_sync(src.arg, src.data)
+        chk(ts == {"source": 0x20, "unix": 1700000001, "ms": 0,
+                   "quality": 0x03, "legacy": False},
+            "ramka wzorca czasu: zrodlo, sekunda i jakosc przetrwaly round-trip",
+            f"{ts}")
+        old = codec.decode_time_sync(0x00, (1700000002).to_bytes(4, "little") + b"\x10\x00")
+        chk(old.get("legacy") and old.get("quality") == 0 and old.get("ms") == 16,
+            "ramka 6 B z ARG 0 (host sprzed 2.1) rozpoznana jako legacy, jakosc 0",
+            f"{old}")
+
+        ev_sync = codec.decode(codec.build_event(0x20, 0, p.EventCode.TIME_SYNC,
+                                                 bytes([7, 0x03])))
+        ev_fu = codec.decode(codec.build_event(
+            0x20, 0, p.EventCode.TIME_FOLLOW_UP,
+            bytes([7]) + (1700000003).to_bytes(4, "little")
+            + (999999).to_bytes(3, "little")))
+        chk(codec.is_time_sync_event(ev_sync) and codec.is_time_sync_event(ev_fu),
+            "zdarzenia TIME_SYNC / TIME_FOLLOW_UP rozpoznane jako synchronizacja, nie alarm")
+        hb = codec.decode(codec.build_event(node, 0, p.EventCode.HEARTBEAT, bytes(7)))
+        chk(not codec.is_time_sync_event(hb), "HEARTBEAT nie jest brany za synchronizacje")
+        fu = codec.decode_time_follow_up(ev_fu.data)
+        chk(fu == {"seq": 7, "unix": 1700000003, "usec": 999999},
+            "TIME_FOLLOW_UP: SEQ, UNIX i USEC (u24) przetrwaly round-trip", f"{fu}")
+        chk(p.EVENT_PAYLOADS["TIME_FOLLOW_UP"]["len"] == 8
+            and p.EVENT_PAYLOADS["TIME_SYNC"]["len"] == 2,
+            "uklady zdarzen synchronizacji z generatora: 2 B i 8 B")
+
+        st20 = codec.decode_status_ext(bytes(10))
+        st21 = codec.decode_status_ext(bytes(10) + bytes([0xFE]) + (42).to_bytes(2, "little"))
+        chk(st20.get("revision") == "2.0" and "time_source" not in st20,
+            "GET_STATUS_EXT 10 B rozpoznany jako rewizja 2.0, bez pol czasu")
+        chk(st21.get("revision") == "2.1" and st21.get("time_source") == 0xFE
+            and st21.get("time_age_s") == 42,
+            "GET_STATUS_EXT 13 B: zrodlo i wiek synchronizacji odczytane", f"{st21}")
+        chk(p.STATUS_EXT_LEN == 13 and p.STATUS_EXT_LEN_BASE == 10,
+            "STATUS_EXT_LEN 13 B, STATUS_EXT_LEN_BASE 10 B")
+        chk(p.BOOTLOADER_OPCODES.get(0x78, (None, None))[1] == "retired",
+            "opcode bootloadera 0x78 oznaczony jako wycofany")
+
         resp = codec.decode(codec.build_response(node, p.ReqOp.GET_STATUS, 0,
                                                  p.Status.OK, b"\x01\x02"))
         chk(resp.status == p.Status.OK and resp.data == b"\x01\x02",

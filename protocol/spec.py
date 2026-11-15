@@ -28,12 +28,26 @@ COMMON_ROOT = pathlib.Path(__file__).resolve().parent
 REGISTRY_DIR = COMMON_ROOT / "registry"
 
 # Rozmiary typow w bajtach — jedno zrodlo prawdy dla ukladow pol.
-CTYPE_SIZE = {"u8": 1, "u16": 2, "u32": 4, "i16": 2, "i32": 4, "f32": 4}
+# u24 (od rewizji 2.1): trzy bajty little-endian, wylacznie w ukladach ladunkow
+# (np. mikrosekundy w TIME_FOLLOW_UP). Nie jest typem parametru — kodowanie
+# typow parametrow (param_type_codes) jest zamrozone i go nie obejmuje.
+CTYPE_SIZE = {"u8": 1, "u16": 2, "u24": 3, "u32": 4, "i16": 2, "i32": 4, "f32": 4}
 
 C_TYPE = {
-    "u8": "uint8_t", "u16": "uint16_t", "u32": "uint32_t",
+    "u8": "uint8_t", "u16": "uint16_t", "u24": "uint32_t", "u32": "uint32_t",
     "i16": "int16_t", "i32": "int32_t", "f32": "float",
 }
+
+
+def layout_len(fields: list, base_only: bool = False) -> int:
+    """Dlugosc ukladu pol w bajtach.
+
+    base_only=True liczy wylacznie pola bez znacznika 'since', czyli dlugosc,
+    jaka uklad mial przed rewizja, ktora dopisala pola na koncu. Host i tester
+    rozpoznaja po niej wezel starszej rewizji zamiast brac go za uszkodzony.
+    """
+    return sum(CTYPE_SIZE[f["ctype"]] * f.get("len", 1) for f in fields
+               if not (base_only and f.get("since")))
 PY_STRUCT = {"u8": "B", "u16": "H", "u32": "I", "i16": "h", "i32": "i", "f32": "f"}
 
 
@@ -73,6 +87,11 @@ class Common:
     @property
     def proto_version(self) -> int:
         return int(self.common["meta"]["proto_version"])
+
+    @property
+    def revision(self) -> str:
+        """Rewizja standardu w obrebie profilu (meta.revision), np. '2.1'."""
+        return str(self.common["meta"].get("revision", f"{self.profile_version}.0"))
 
     def capability_bit(self, name: str) -> int:
         for cap in self.common["capabilities"]:
@@ -224,7 +243,17 @@ class DeviceSpec:
 
     @property
     def all_events(self) -> list[dict]:
-        return list(self.base.common["universal_events"]) + self.device_events
+        """Uniwersalne + powszechnej praktyki + wlasne urzadzenia.
+
+        Zdarzenia powszechnej praktyki wchodza w calosci, niezaleznie od
+        zdolnosci wezla — tak jak uniwersalne warunkowane capability. Wezel,
+        ktory ich nie nadaje, i tak musi umiec je ROZPOZNAC: synchronizacje
+        czasu nadaje wzorzec, a odbiera kazdy wezel deklarujacy
+        TIME_SYNC_PRECISE.
+        """
+        return (list(self.base.common["universal_events"])
+                + list(self.base.common.get("common_practice_events") or [])
+                + self.device_events)
 
     @property
     def all_params(self) -> list[dict]:

@@ -81,6 +81,7 @@ def banner(dev: spec_mod.DeviceSpec, comment: str) -> str:
         f"",
         f"Urzadzenie      : {dev.name} (DEVICE_TYPE 0x{dev.device_type:04X})",
         f"Profil wspolny  : {b.profile_version}",
+        f"Rewizja         : {b.revision}",
         f"Skrot bazy      : {b.base_hash}",
     ]
     if comment == "c":
@@ -101,6 +102,7 @@ def gen_h(dev: spec_mod.DeviceSpec) -> str:
     a = out.append
     a(f"#define {P}_PROFILE_VERSION   {b.profile_version}u")
     a(f"#define {P}_PROTO_VERSION     {b.proto_version}u")
+    a(f'#define {P}_STANDARD_REVISION "{b.revision}"')
     a(f'#define {P}_COMMON_BASE_HASH  "{b.base_hash}"')
     a(f"#define {P}_DEVICE_TYPE       0x{dev.device_type:04X}u")
     a(f'#define {P}_DEVICE_NAME       "{dev.name}"')
@@ -208,8 +210,15 @@ def gen_h(dev: spec_mod.DeviceSpec) -> str:
     # --- uklady pol ---------------------------------------------------------
     def layout(prefix: str, name: str, fields: list[dict], flags: list | None = None,
                flag_prefix: str = "") -> None:
-        total = sum(spec_mod.CTYPE_SIZE[f["ctype"]] * f.get("len", 1) for f in fields)
+        total = spec_mod.layout_len(fields)
         a(f"#define {P}_{prefix}_LEN {total}u")
+        # Uklad z polami dopisanymi w pozniejszej rewizji: dlugosc sprzed nich.
+        # Wezel starszej rewizji zwraca dokladnie tyle — odbiorca rozpoznaje
+        # go po dlugosci, zamiast brac krotszy uklad za uszkodzony.
+        if any(f.get("since") for f in fields):
+            base = spec_mod.layout_len(fields, base_only=True)
+            a(f"#define {P}_{prefix}_LEN_BASE {base}u  /* bez pol od rewizji "
+              f"{', '.join(sorted({f['since'] for f in fields if f.get('since')}))} */")
         for f in fields:
             a(f"#define {P}_{prefix}_OFF_{f['name']} {f['offset']}u")
         for fl in flags or []:
@@ -301,6 +310,27 @@ def gen_h(dev: spec_mod.DeviceSpec) -> str:
     if c.get("read_avg_layout"):
         a("/* ---- Odpowiedz READ_AVG ---- */")
         layout("READ_AVG", "read_avg", c["read_avg_layout"])
+
+    # Czas: GET_TIME / SET_TIME (pola binarne) i SET_TIME_SYNC (ADR 0007).
+    if c.get("time_layout"):
+        a("/* ---- Zegar: GET_TIME / SET_TIME (pola BINARNE, nie BCD) ---- */")
+        layout("TIME", "time", c["time_layout"])
+    if c.get("time_sync_layout"):
+        a("/* ---- Wspolna os czasu: ladunek SET_TIME_SYNC ---- */")
+        layout("TIME_SYNC", "time_sync", c["time_sync_layout"])
+        field_values("TIME_SYNC", c["time_sync_layout"])
+        a("")
+    ts = c.get("time_sync") or {}
+    if ts:
+        a("/* ARG ramki SET_TIME_SYNC = adres zrodla; wartosci szczegolne */")
+        for s in ts.get("source_arg") or []:
+            cm = f"  /* {s['desc']} */" if s.get("desc") else ""
+            a(f"#define {P}_TIME_SOURCE_{s['name']} 0x{s['value']:02X}u{cm}")
+        for key in ("legacy_min_len", "silence_periods", "valid_s",
+                    "follow_up_window_ms"):
+            if key in ts:
+                a(f"#define {P}_TIME_SYNC_{key.upper()} {int(ts[key])}u")
+        a("")
 
     a("/* ---- Rekordy transferow segmentowanych ---- */")
     a(f"#define {P}_STREAM_MAX_PAYLOAD {c['stream_header']['max_payload']}u")
@@ -479,6 +509,7 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
 
     a(f"PROFILE_VERSION = {b.profile_version}")
     a(f"PROTO_VERSION = {b.proto_version}")
+    a(f'STANDARD_REVISION = "{b.revision}"')
     a(f'COMMON_BASE_HASH = "{b.base_hash}"')
     a(f"DEVICE_TYPE = 0x{dev.device_type:04X}")
     a(f'DEVICE_NAME = "{dev.name}"')
@@ -609,12 +640,15 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
         ("COUNTERS", "counters_layout", []),
         ("INFO", "info_layout", [("FLAG", "info_build_flags")]),
         ("READ_AVG", "read_avg_layout", []),
+        ("TIME", "time_layout", []),
+        ("TIME_SYNC", "time_sync_layout", []),
     ):
         fields = c.get(key)
         if not fields:
             continue
-        total = sum(spec_mod.CTYPE_SIZE[f["ctype"]] * f.get("len", 1) for f in fields)
-        a(f"{label}_LEN = {total}")
+        a(f"{label}_LEN = {spec_mod.layout_len(fields)}")
+        if any(f.get("since") for f in fields):
+            a(f"{label}_LEN_BASE = {spec_mod.layout_len(fields, base_only=True)}")
         for f in fields:
             a(f"{label}_OFF_{f['name']} = {f['offset']}")
         for prefix, fkey in flagsets:
@@ -626,6 +660,23 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
     # Wraz z mapami opisow: interfejs uzytkownika pokazuje znaczenie flagi, a
     # opis pochodzi z tego samego zrodla co sama flaga, wiec nie moze sie z nia
     # rozjechac.
+    for f in c.get("time_sync_layout") or []:
+        for bt in f.get("bits") if isinstance(f.get("bits"), list) else []:
+            a(f"TIME_SYNC_{f['name']}_{bt['name']} = 1 << {bt['bit']}")
+    ts = c.get("time_sync") or {}
+    for s in ts.get("source_arg") or []:
+        a(f"TIME_SOURCE_{s['name']} = 0x{s['value']:02X}")
+    for key in ("legacy_min_len", "silence_periods", "valid_s", "follow_up_window_ms"):
+        if key in ts:
+            a(f"TIME_SYNC_{key.upper()} = {int(ts[key])}")
+    a("")
+    a("# Status kazdego numeru zakresu bootloadera (ADR 0006).")
+    a("BOOTLOADER_OPCODES = {")
+    for o in c.get("bootloader_opcodes") or []:
+        a(f"    0x{o['value']:02X}: ({o.get('name')!r}, {o['status']!r}),")
+    a("}")
+    a("")
+
     for cls, fkey, desc_name in (
         ("StatusSys",  "status_sys_flags",  "STATUS_SYS_DESC"),
         ("StatusErr",  "status_err_flags",  "STATUS_ERR_DESC"),

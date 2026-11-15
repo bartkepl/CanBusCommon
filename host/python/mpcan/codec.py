@@ -249,10 +249,11 @@ class Codec:
         return self.request(node, self.proto.ReqOp.GET_TIME)
 
     def set_time(self, node, sec, minute, hour, day, month, year, wday=1) -> Frame:
-        """RTC MCP79410: 7 B BCD-podobnych pol [s, min, h, dzien, mies, rok%100, dow].
+        """Zegar wezla: 7 B BINARNYCH pol [s, min, h, dzien, mies, rok%100, dow]
+        (common.yaml: time_layout).
 
-        UWAGA: wczesniejsza dokumentacja MPSWP podawala tu 'unix u32' — firmware
-        zawsze oczekiwal tych 7 bajtow.
+        UWAGA: wczesniejsza dokumentacja MPSWP podawala tu 'unix u32', a standard
+        do rewizji 2.0 — 'BCD'. Oba wezly od poczatku przesylaja pola binarnie.
         """
         data = bytes([sec & 0xFF, minute & 0xFF, hour & 0xFF, day & 0xFF,
                       month & 0xFF, (year % 100) & 0xFF, wday & 0x07])
@@ -288,15 +289,68 @@ class Codec:
     def get_counters(self, node) -> Frame:
         return self.request(node, self.proto.ReqOp.GET_COUNTERS)
 
-    def set_time_sync(self, unix_s: int, ms: int = 0) -> Frame:
-        """Broadcast wspolnej osi czasu. Wezly NIE odpowiadaja.
+    def set_time_sync(self, unix_s: int, ms: int = 0, source: int | None = None,
+                      quality: int = 0) -> Frame:
+        """Rozgloszenie wspolnej osi czasu (common.yaml: time_sync_layout).
+        Wezly NIE odpowiadaja.
 
-        Odpowiedz od kazdego wezla naraz zalalaby magistrale, a nadawca i tak
-        nie mialby jak ich rozroznic.
+        `source` trafia do ARG: domyslnie adres hosta (0xFE). Wzorzec czasu
+        podaje tu wlasny adres — dzieki temu kazde zrodlo ma inny identyfikator
+        i dwa zrodla nadajace jednoczesnie rozstrzyga zwykly arbitraz CAN.
+        Wezly sprzed rewizji 2.1 ARG pomijaja i czytaja tylko 4 B.
+
+        Przy protocol_gen sprzed rewizji 2.1 (brak TIME_SYNC_LEN) ramka ma 6 B,
+        tak jak dotad.
         """
+        p = self.proto
+        if source is None:
+            source = getattr(p, "TIME_SOURCE_HOST", p.NODE_HOST)
         data = int(unix_s).to_bytes(4, "little") + int(ms).to_bytes(2, "little")
-        return self.request(self.proto.NODE_BROADCAST,
-                            self.proto.ReqOp.SET_TIME_SYNC, 0, data)
+        if getattr(p, "TIME_SYNC_LEN", 6) >= 7:
+            data += bytes([int(quality) & 0xFF])
+        return self.request(p.NODE_BROADCAST, p.ReqOp.SET_TIME_SYNC, int(source), data)
+
+    def decode_time_sync(self, arg: int, data: bytes) -> dict:
+        """Ladunek SET_TIME_SYNC (zadanie hosta albo ramka wzorca czasu).
+
+        Ramka 6 B (sprzed rewizji 2.1) ma jakosc 0. `legacy` mowi, czy nadawca
+        nie podal zrodla (ARG = 0) — tak nadaja hosty sprzed 2.1.
+        """
+        p, d = self.proto, bytes(data)
+        if len(d) < 4:
+            return {}
+        return {
+            "source": int(arg),
+            "unix": int.from_bytes(d[0:4], "little"),
+            "ms": int.from_bytes(d[4:6], "little") if len(d) >= 6 else 0,
+            "quality": d[6] if len(d) >= 7 else 0,
+            "legacy": int(arg) == getattr(p, "TIME_SOURCE_UNSPECIFIED", 0x00),
+        }
+
+    def is_time_sync_event(self, ev) -> bool:
+        """Czy zdarzenie nalezy do synchronizacji precyzyjnej (TIME_SYNC,
+        TIME_FOLLOW_UP). Takie zdarzenia NIE sa alarmami — host nie wpisuje ich
+        do dziennika zdarzen, tylko przekazuje warstwie czasu."""
+        ec = getattr(self.proto, "EventCode", None)
+        codes = {getattr(ec, n, None) for n in ("TIME_SYNC", "TIME_FOLLOW_UP")} - {None}
+        return int(ev.code) in {int(c) for c in codes}
+
+    @staticmethod
+    def decode_time_sync_event(data: bytes) -> dict:
+        """Zdarzenie TIME_SYNC: [SEQ u8, QUALITY u8] (status: provisional)."""
+        d = bytes(data)
+        if len(d) < 2:
+            return {}
+        return {"seq": d[0], "quality": d[1]}
+
+    @staticmethod
+    def decode_time_follow_up(data: bytes) -> dict:
+        """Zdarzenie TIME_FOLLOW_UP: [SEQ u8, UNIX u32, USEC u24] (provisional)."""
+        d = bytes(data)
+        if len(d) < 8:
+            return {}
+        return {"seq": d[0], "unix": int.from_bytes(d[1:5], "little"),
+                "usec": int.from_bytes(d[5:8], "little")}
 
     # --- odpowiedzi i zdarzenia (symulatory, testy) --------------------------
     def build_response(self, node, opcode, arg, status, data: bytes = b"") -> Frame:
@@ -356,6 +410,26 @@ class Codec:
             sys_flags=[f.name for f in p.StatusSys if sys_b & f],
             err_flags=[f.name for f in p.StatusErr if err_b & f],
         )
+
+    def decode_status_ext(self, payload: bytes) -> dict:
+        """GET_STATUS_EXT. Rewizje rozpoznawane po dlugosci: 10 B (2.0) albo
+        13 B (2.1, dopisane TIME_SOURCE i TIME_AGE_S). Pole nieobecne w ukladzie
+        starszej rewizji nie trafia do wyniku — brak jest informacja, nie zerem.
+        """
+        p, d = self.proto, bytes(payload)
+        out: dict = {}
+        if len(d) < 10:
+            return out
+        sys2, err2, up, boots, last_fault, post = struct.unpack_from("<BBIHBB", d, 0)
+        out.update(sys2=sys2, err2=err2, uptime_s=up, boot_count=boots,
+                   last_fault=last_fault, post_mask=post, revision="2.0")
+        off_src = getattr(p, "STATUS_EXT_OFF_TIME_SOURCE", None)
+        off_age = getattr(p, "STATUS_EXT_OFF_TIME_AGE_S", None)
+        if off_src is not None and off_age is not None and len(d) >= off_age + 2:
+            out["time_source"] = d[off_src]
+            out["time_age_s"] = int.from_bytes(d[off_age:off_age + 2], "little")
+            out["revision"] = "2.1"
+        return out
 
     def decode_critical_alarm(self, data: bytes) -> DeviceStatus:
         """Ladunek EVENT CRITICAL_ALARM = [SYS, ERR] — bez bitmap czujnikow."""

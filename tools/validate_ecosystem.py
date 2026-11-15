@@ -143,6 +143,66 @@ def validate_common(base: spec_mod.Common, rep: Report) -> None:
               f"ponownie uzyte: {_hx(clash)}")
     rep.check(0x00 not in uev, "Kod zdarzenia 0x00 pozostaje nieuzywany")
 
+    # --- zdarzenia powszechnej praktyki (od rewizji 2.1) --------------------
+    cpe = c.get("common_practice_events") or []
+    ce_first, ce_last = base.range_for("event_codes", "common_practice")
+    poza = [e["value"] for e in cpe if not ce_first <= e["value"] <= ce_last]
+    rep.check(not poza,
+              f"Zdarzenia powszechnej praktyki w 0x{ce_first:02X}..0x{ce_last:02X}",
+              f"poza zakresem: {_hx(poza)}")
+    vals = [e["value"] for e in cpe]
+    kol = (set(vals) & (set(uev) | retired_e)) | set(_dups(vals))
+    rep.check(not kol,
+              "Zdarzenia powszechnej praktyki unikalne i bez kolizji z uniwersalnymi "
+              "i wycofanymi", f"kolizje: {_hx(kol)}")
+    opisane = set(c.get("event_payloads") or {}) | set(c.get("events_without_payload") or [])
+    bez = sorted({e["name"] for e in list(c["universal_events"]) + cpe} - opisane)
+    rep.check(not bez, "Kazde zdarzenie warstwy wspolnej ma rozstrzygniety uklad ladunku",
+              f"bez ukladu: {', '.join(bez)}")
+
+    # --- opcode'y bootloadera jako dana (ADR 0006) --------------------------
+    blo = c.get("bootloader_opcodes") or []
+    poza = [o["value"] for o in blo if not bl_first <= o["value"] <= bl_last]
+    dup = _dups([o["value"] for o in blo])
+    rep.check(not poza and not dup,
+              f"Opcode'y bootloadera unikalne i w 0x{bl_first:02X}..0x{bl_last:02X}",
+              f"poza zakresem: {_hx(poza)}; duplikaty: {_hx(dup)}")
+    zly_stat = [f"0x{o['value']:02X}={o.get('status')}" for o in blo
+                if o.get("status") not in ("in_service", "reserved", "retired")]
+    rep.check(not zly_stat, "Status opcode'ow bootloadera: in_service / reserved / retired",
+              ", ".join(zly_stat))
+    bl_h = spec_mod.COMMON_ROOT.parent / "bootloader" / "bl.h"
+    if blo and bl_h.is_file():
+        src = bl_h.read_text(encoding="utf-8", errors="replace")
+        w_zrodlach = {int(v, 16): n for n, v in
+                      re.findall(r"BL_OP_(\w+)\s*=\s*0x([0-9A-Fa-f]+)u", src)}
+        w_sluzbie = {o["value"]: o.get("name") for o in blo if o["status"] == "in_service"}
+        nadmiar = {v: n for v, n in w_zrodlach.items() if v not in w_sluzbie}
+        brak = {v: n for v, n in w_sluzbie.items() if v not in w_zrodlach}
+        inna = {v: (w_zrodlach[v], n) for v, n in w_sluzbie.items()
+                if v in w_zrodlach and w_zrodlach[v] != n}
+        rep.check(not (nadmiar or brak or inna),
+                  f"bootloader/bl.h zgodny z bootloader_opcodes ({len(w_sluzbie)} w sluzbie)",
+                  "; ".join(
+                      [f"w bl.h, a nie w sluzbie wg standardu: 0x{v:02X} {n}"
+                       for v, n in sorted(nadmiar.items())]
+                      + [f"w sluzbie wg standardu, brak w bl.h: 0x{v:02X} {n}"
+                         for v, n in sorted(brak.items())]
+                      + [f"0x{v:02X}: bl.h {a}, standard {b}"
+                         for v, (a, b) in sorted(inna.items())]))
+
+    # --- odwolania 'capability' wskazuja istniejace zdolnosci ---------------
+    znane = {cp["name"] for cp in c["capabilities"]}
+    odwolania = []
+    for sekcja in ("universal_opcodes", "common_practice_opcodes",
+                   "universal_events", "common_practice_events", "universal_params"):
+        for e in c.get(sekcja) or []:
+            cap = e.get("capability")
+            if cap is not None and cap not in znane:
+                odwolania.append(f"{sekcja}/{e['name']}: {cap}")
+    rep.check(not odwolania, "Kazde pole 'capability' wskazuje zdefiniowana zdolnosc",
+              "; ".join(odwolania))
+
     up = [p["id"] for p in c["universal_params"]]
     rep.check(not _dups(up), "Id parametrow uniwersalnych sa unikalne")
     pu_first, pu_last = base.range_for("param_ids", "universal")
@@ -154,7 +214,8 @@ def validate_common(base: spec_mod.Common, rep: Report) -> None:
 
     # Dziura albo nachodzenie pol = host czyta smieci pod wlasciwa nazwa.
     for layout_name in ("info_layout", "status_layout", "status_ext_layout",
-                        "counters_layout", "telemetry_payload"):
+                        "counters_layout", "telemetry_payload", "time_layout",
+                        "time_sync_layout", "read_avg_layout"):
         layout = c.get(layout_name)
         if not layout:
             continue
@@ -167,6 +228,53 @@ def validate_common(base: spec_mod.Common, rep: Report) -> None:
             off += size
         rep.check(bad is None, f"{layout_name}: pola bez dziur i nachodzenia ({off} B)",
                   bad or "")
+
+    # Pola dopisane w pozniejszej rewizji (znacznik 'since') musza lezec za
+    # wszystkimi polami starszymi. Inaczej wezel starszej rewizji zwraca
+    # krotszy uklad, w ktorym pod znanym offsetem lezy co innego, a host
+    # rozpoznajacy rewizje po dlugosci czyta smieci pod wlasciwa nazwa.
+    zle_since = []
+    for layout_name, layout in sorted(c.items()):
+        if not (isinstance(layout, list) and layout and isinstance(layout[0], dict)
+                and "offset" in layout[0]):
+            continue
+        widziane = False
+        for f in layout:
+            if f.get("since"):
+                widziane = True
+            elif widziane:
+                zle_since.append(f"{layout_name}.{f['name']}")
+    rep.check(not zle_since,
+              "Pola z nowszej rewizji ('since') dopisane wylacznie na koncu ukladu",
+              f"pole starsze za polem dopisanym: {', '.join(zle_since)}")
+
+    # GET_TIME/SET_TIME: wezly sprawdzaja dlugosc >= 7, uklad zamrozony w calosci.
+    if c.get("time_layout"):
+        tl = spec_mod.layout_len(c["time_layout"])
+        rep.check(tl == 7, f"Uklad zegara GET_TIME/SET_TIME ma 7 B ({tl} B)",
+                  "MPSWP i MPCC odrzucaja SET_TIME krotsze niz 7 B i zwracaja "
+                  "7 B w GET_TIME — zmiana dlugosci lamie oba wezly.")
+
+    # SET_TIME_SYNC: wezly sprzed 2.1 czytaja UNIX z offsetu 0 przy dlugosci
+    # >= 4 i pomijaja reszte. Przesuniecie UNIX albo MS ustawialoby im zegar
+    # na wartosc z innego pola — bez zadnego sygnalu bledu.
+    tsl = {f["name"]: f for f in c.get("time_sync_layout") or []}
+    if tsl:
+        prefiks = (tsl.get("UNIX", {}).get("offset") == 0
+                   and tsl.get("UNIX", {}).get("ctype") == "u32"
+                   and tsl.get("MS", {}).get("offset") == 4
+                   and tsl.get("MS", {}).get("ctype") == "u16")
+        rep.check(prefiks,
+                  "SET_TIME_SYNC zachowuje zamrozony prefiks UNIX u32 @0, MS u16 @4",
+                  "Wezly sprzed rewizji 2.1 czytaja sekundy z offsetu 0 — "
+                  "przesuniecie pola ustawiloby im zegar na wartosc innego pola.")
+        tlen = spec_mod.layout_len(c["time_sync_layout"])
+        rep.check(tlen <= c["meta"]["can"]["max_dlc"],
+                  f"Ladunek SET_TIME_SYNC miesci sie w jednej ramce ({tlen} B <= 8 B)",
+                  "Rozgloszenie nie jest segmentowane.")
+        lm = int((c.get("time_sync") or {}).get("legacy_min_len", 4))
+        rep.check(lm == 4, "time_sync.legacy_min_len odpowiada wezlom sprzed 2.1 (4 B)",
+                  f"podano {lm} — MPSWP i MPCC przyjmuja ramke od 4 B")
 
     tlm_len = sum(spec_mod.CTYPE_SIZE[f["ctype"]] for f in c["telemetry_payload"])
     rep.check(tlm_len <= c["meta"]["can"]["max_dlc"],
@@ -370,6 +478,28 @@ def validate_device(dev: spec_mod.DeviceSpec, rep: Report) -> None:
     rep.check(not clash, "Parametry device-specific nie koliduja z uniwersalnymi",
               f"kolizje: {_hx(clash)}")
 
+    # Parametry uniwersalne warunkowane zdolnoscia (od rewizji 2.1: parametry
+    # wzorca czasu). Wezel z TIME_SOURCE bez TIME_SYNC_PERIOD nie da sie
+    # skonfigurowac z hosta generycznego; wezel bez TIME_SOURCE z tym
+    # parametrem udaje wzorzec, ktorym nie jest.
+    declared_caps = set(dev.device.get("capabilities", []))
+    implemented = set(dev.device.get("universal_params_implemented", []))
+    zle = []
+    for prm in c["universal_params"]:
+        cap = prm.get("capability")
+        if not cap:
+            continue
+        if cap in declared_caps and prm["name"] not in implemented:
+            zle.append(f"{prm['name']}: wymagany przy {cap}, brak w universal_params_implemented")
+        if cap not in declared_caps and prm["name"] in implemented:
+            zle.append(f"{prm['name']}: wymaga zdolnosci {cap}, ktorej wezel nie deklaruje")
+    rep.check(not zle, "Parametry warunkowane zdolnoscia zgodne z CAPABILITIES",
+              "\n".join(zle))
+    rep.check(not ("TIME_SYNC_PRECISE" in declared_caps and "TIME_SYNC" not in declared_caps),
+              "TIME_SYNC_PRECISE deklarowane wraz z TIME_SYNC",
+              "Synchronizacja precyzyjna uzupelnia zgrubna, nie zastepuje jej — "
+              "bez SET_TIME_SYNC wezel nie zna sekundy, do ktorej odnosi poprawke.")
+
     mandatory = {p["name"] for p in c["universal_params"] if p.get("mandatory")}
     have = {p["name"] for p in dev.all_params}
     missing = mandatory - have
@@ -560,6 +690,7 @@ def main() -> int:
 
     base = spec_mod.load_common()
     print(f"\nProfil wspolnej bazy : {base.profile_version}")
+    print(f"Rewizja standardu    : {base.revision}")
     print(f"Wersja ukladu ID     : {base.proto_version}")
     print(f"Skrot warstwy wspolnej: {base.base_hash}")
 

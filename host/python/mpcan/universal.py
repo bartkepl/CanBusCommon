@@ -49,6 +49,7 @@ def _build() -> types.ModuleType:
 
     m.PROTO_VERSION = base.proto_version
     m.PROFILE_VERSION = base.profile_version
+    m.STANDARD_REVISION = base.revision
     m.COMMON_BASE_HASH = base.base_hash
     m.DEVICE_TYPE = None
     m.DEVICE_NAME = "uniwersalny"
@@ -99,7 +100,11 @@ def _build() -> types.ModuleType:
     # zwroci dla nich surowa liczbe.
     m.ReqOp = _enum("ReqOp", [(o["name"], o["value"]) for o in c["universal_opcodes"]]
                     + [(o["name"], o["value"]) for o in c["common_practice_opcodes"]])
-    m.EventCode = _enum("EventCode", [(e["name"], e["value"]) for e in c["universal_events"]])
+    # Zdarzenia powszechnej praktyki (od rewizji 2.1) maja jednoznaczne numery
+    # na calej magistrali, wiec naleza tu tak samo jak uniwersalne.
+    m.EventCode = _enum("EventCode", [(e["name"], e["value"]) for e in c["universal_events"]]
+                        + [(e["name"], e["value"])
+                           for e in c.get("common_practice_events") or []])
 
     for cls_name, key in (("StatusSys", "status_sys_flags"),
                           ("StatusErr", "status_err_flags"),
@@ -158,12 +163,27 @@ def _build() -> types.ModuleType:
 
     # --- uklady pol ----------------------------------------------------------
     for label, key in (("STATUS", "status_layout"), ("STATUS_EXT", "status_ext_layout"),
-                       ("COUNTERS", "counters_layout"), ("INFO", "info_layout")):
+                       ("COUNTERS", "counters_layout"), ("INFO", "info_layout"),
+                       ("TIME", "time_layout"), ("TIME_SYNC", "time_sync_layout")):
         fields = c.get(key) or []
-        total = sum(_spec.CTYPE_SIZE[f["ctype"]] * f.get("len", 1) for f in fields)
-        setattr(m, f"{label}_LEN", total)
+        setattr(m, f"{label}_LEN", _spec.layout_len(fields))
+        if any(f.get("since") for f in fields):
+            setattr(m, f"{label}_LEN_BASE", _spec.layout_len(fields, base_only=True))
         for f in fields:
             setattr(m, f"{label}_OFF_{f['name']}", f["offset"])
+
+    # --- wspolna os czasu (rewizja 2.1, ADR 0007) ---------------------------
+    for f in c.get("time_sync_layout") or []:
+        for bt in f.get("bits") if isinstance(f.get("bits"), list) else []:
+            setattr(m, f"TIME_SYNC_{f['name']}_{bt['name']}", 1 << bt["bit"])
+    ts = c.get("time_sync") or {}
+    for s in ts.get("source_arg") or []:
+        setattr(m, f"TIME_SOURCE_{s['name']}", s["value"])
+    for key in ("legacy_min_len", "silence_periods", "valid_s", "follow_up_window_ms"):
+        if key in ts:
+            setattr(m, f"TIME_SYNC_{key.upper()}", int(ts[key]))
+    m.BOOTLOADER_OPCODES = {o["value"]: (o.get("name"), o["status"])
+                            for o in c.get("bootloader_opcodes") or []}
 
     # --- rejestr globalny wielkosci -----------------------------------------
     # Sedno niezaleznosci od typu urzadzenia: ten sam numer kanalu oznacza te sama

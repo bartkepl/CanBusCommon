@@ -16,6 +16,7 @@ Kod wyjscia: 0 = kazde naruszenie wykryte, 1 = cos przeszlo niezauwazone.
 from __future__ import annotations
 
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -107,12 +108,71 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("Nazwa wartosci odczytana przez YAML jako logiczna",
      '{ name: "OFF", value: 0 }', "{ name: OFF, value: 0 }",
      "sa lancuchami"),
+
+    # --- wspolna os czasu (rewizja 2.1, ADR 0007) -------------------------
+    ("Wzorzec czasu bez parametrow TIME_SYNC_PERIOD i TIME_HOLDOVER",
+     "    - TELEMETRY\n", "    - TELEMETRY\n    - TIME_SOURCE\n",
+     "warunkowane zdolnoscia"),
+    ("Parametr wzorca czasu na wezle, ktory wzorcem nie jest",
+     "    - MEASURE_PERIOD\n", "    - MEASURE_PERIOD\n    - TIME_SYNC_PERIOD\n",
+     "warunkowane zdolnoscia"),
+    ("Synchronizacja precyzyjna bez zgrubnej",
+     "    - TIME_SYNC\n", "    - TIME_SYNC_PRECISE\n",
+     "TIME_SYNC_PRECISE deklarowane wraz z TIME_SYNC"),
+]
+
+# Naruszenia WARSTWY WSPOLNEJ. Walidator czyta common.yaml i bl.h z wlasnego
+# repozytorium, wiec mutacja dzieje sie na kopii tego repozytorium w katalogu
+# tymczasowym: (etykieta, plik wzgledem korzenia, podmiana, oczekiwany komunikat).
+COMMON_MUTATIONS: list[tuple[str, str, str, str, str]] = [
+    ("SET_TIME_SYNC: sekundy przestaja byc u32 pod offsetem 0",
+     "protocol/common.yaml",
+     "{ name: UNIX,    offset: 0, ctype: u32, desc: \"Sekundy UTC",
+     "{ name: UNIX,    offset: 0, ctype: i32, desc: \"Sekundy UTC",
+     "zamrozony prefiks"),
+    ("Pole starsze za polem dopisanym w nowszej rewizji",
+     "protocol/common.yaml",
+     "{ name: UNIX,    offset: 0, ctype: u32,",
+     "{ name: UNIX,    offset: 0, ctype: u32, since: \"2.1\",",
+     "dopisane wylacznie na koncu"),
+    ("Uklad zegara GET_TIME/SET_TIME dluzszy niz 7 B",
+     "protocol/common.yaml",
+     "{ name: WDAY,  offset: 6, ctype: u8,",
+     "{ name: WDAY,  offset: 6, ctype: u16,",
+     "ma 7 B"),
+    ("Minimalna dlugosc SET_TIME_SYNC niezgodna z wezlami sprzed 2.1",
+     "protocol/common.yaml",
+     "legacy_min_len: 4 ", "legacy_min_len: 6 ",
+     "legacy_min_len"),
+    ("Wycofany opcode bootloadera przywrocony do sluzby w standardzie",
+     "protocol/common.yaml",
+     "{ value: 0x78, name: PROG_BLOCK, status: retired,",
+     "{ value: 0x78, name: PROG_BLOCK, status: in_service,",
+     "zgodny z bootloader_opcodes"),
+    ("Wycofany opcode bootloadera wraca do zrodel bl.h",
+     "bootloader/bl.h",
+     "    BL_OP_GO         = 0x76u,",
+     "    BL_OP_GO         = 0x76u,\n    BL_OP_PROG_BLOCK = 0x78u,",
+     "zgodny z bootloader_opcodes"),
+    ("Zdarzenie powszechnej praktyki w zakresie uniwersalnym",
+     "protocol/common.yaml",
+     "{ name: TIME_SYNC,      value: 0x20,", "{ name: TIME_SYNC,      value: 0x10,",
+     "Zdarzenia powszechnej praktyki w"),
+    ("Zdarzenie warstwy wspolnej bez ukladu ladunku",
+     "protocol/common.yaml",
+     "  TIME_FOLLOW_UP:\n", "  TIME_FOLLOW_UP_LITEROWKA:\n",
+     "rozstrzygniety uklad ladunku"),
+    ("Pole 'capability' wskazuje nieistniejaca zdolnosc",
+     "protocol/common.yaml",
+     "capability: TIME_SYNC, layout: time_sync_layout",
+     "capability: TIME_SYNK, layout: time_sync_layout",
+     "wskazuje zdefiniowana"),
 ]
 
 
-def run_validator(path: pathlib.Path) -> tuple[int, str]:
+def run_validator(path: pathlib.Path, validator: pathlib.Path = VALIDATOR) -> tuple[int, str]:
     proc = subprocess.run(
-        [sys.executable, str(VALIDATOR), str(path)],
+        [sys.executable, str(validator), str(path)],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     return proc.returncode, proc.stdout + proc.stderr
@@ -164,14 +224,51 @@ def main() -> int:
             else:
                 print(f"  [WYKRYTE] {label}")
 
+    # --- naruszenia warstwy wspolnej, na kopii repozytorium ----------------
+    print("\nNaruszenia warstwy wspolnej (kopia repozytorium w katalogu tymczasowym)")
+    with tempfile.TemporaryDirectory() as tmp:
+        kopia = pathlib.Path(tmp) / "CanBusCommon"
+        for sub in ("protocol", "bootloader"):
+            shutil.copytree(ROOT / sub, kopia / sub,
+                            ignore=shutil.ignore_patterns("__pycache__"))
+        (kopia / "tools").mkdir()
+        shutil.copy2(VALIDATOR, kopia / "tools" / VALIDATOR.name)
+        oryginaly = {rel: (kopia / rel).read_text(encoding="utf-8")
+                     for rel in {m[1] for m in COMMON_MUTATIONS}}
+
+        rc, out = run_validator(device, kopia / "tools" / VALIDATOR.name)
+        if rc != 0:
+            print("  BLAD: niezmieniona kopia warstwy wspolnej nie przechodzi walidacji")
+            missed.append("kopia warstwy wspolnej (punkt wyjscia)")
+        for label, rel, old, new, expect in COMMON_MUTATIONS:
+            src = oryginaly[rel]
+            if old not in src:
+                print(f"  [POMIN] {label}")
+                print(f"          wzorzec nieobecny w {rel}: {old!r}")
+                missed.append(label + " (wzorzec nieobecny)")
+                continue
+            (kopia / rel).write_text(src.replace(old, new, 1), encoding="utf-8")
+            rc, out = run_validator(device, kopia / "tools" / VALIDATOR.name)
+            (kopia / rel).write_text(src, encoding="utf-8")
+            if rc == 0:
+                print(f"  [PRZEOCZONE] {label}")
+                missed.append(label)
+            elif expect.lower() not in out.lower():
+                print(f"  [ INNY ] {label}")
+                print(f"          odrzucone, ale bez komunikatu o {expect!r}")
+                missed.append(label + " (wykryte z innego powodu)")
+            else:
+                print(f"  [WYKRYTE] {label}")
+
+    total = len(MUTATIONS) + len(COMMON_MUTATIONS)
     print("\n" + "=" * 72)
     if missed:
-        print(f" WYNIK: {len(missed)} z {len(MUTATIONS)} naruszen NIE zostalo wykrytych:")
+        print(f" WYNIK: {len(missed)} z {total} naruszen NIE zostalo wykrytych:")
         for m in missed:
             print(f"   - {m}")
         print("=" * 72)
         return 1
-    print(f" WYNIK: wszystkie {len(MUTATIONS)} naruszen wykryte — walidator dziala")
+    print(f" WYNIK: wszystkie {total} naruszen wykryte — walidator dziala")
     print("=" * 72)
     return 0
 
