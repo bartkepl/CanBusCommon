@@ -52,6 +52,7 @@ nav:
       - Generator kodu: generator.md
       - Walidacja: walidacja.md
       - Biblioteka hosta (Python): host-python.md
+      - Wspólna baza firmware: firmware.md
   - Zgodność:
       - Tester zgodności: conformance-tester.md
       - Manual testów: conformance-tests.md
@@ -72,6 +73,7 @@ nav:
       - 0008 — Retransmisja CAN: adr/0008-retransmisja-can.md
       - 0009 — Taktowanie bitu CAN: adr/0009-taktowanie-bitu-can.md
       - 0010 — Kalibracja w węźle: adr/0010-kalibracja-w-wezle.md
+      - 0011 — Wspólna baza firmware: adr/0011-wspolna-baza-firmware.md
 
 markdown_extensions:
   - admonition

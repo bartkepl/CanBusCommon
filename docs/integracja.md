@@ -141,6 +141,11 @@ węzła — patrz [Walidacja](walidacja.md#usterki-wykryte-podczas-migracji).
     z porównaniem ze znakiem, więc przy takim ostrzeżeniu trzeba sprawdzić
     kopię w węźle.
 
+Moduły aplikacji (harmonogram, konfiguracja, NVM, transport CAN, status,
+autotest, odbiornik osi czasu, `CAL_POINT`) nie muszą powstawać od zera.
+Węzeł może je wziąć z [wspólnej bazy firmware](firmware.md) (`common/firmware`,
+ADR 0011) i skonfigurować dla płytki w jednym pliku `wsc_port.h`.
+
 Iterowanie po czujnikach i kanałach powinno odwoływać się do tablic
 generowanych (`mpc_sensor_ids`, `mpc_channel_ids`), a nie do kopii list
 w kodzie aplikacji.

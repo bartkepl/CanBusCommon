@@ -20,5 +20,6 @@ nie da się już zmienić.
 | [0008](0008-retransmisja-can.md) | Automatyczna retransmisja CAN obowiązkowa, wymuszona w bootloaderze | przyjęta |
 | [0009](0009-taktowanie-bitu-can.md) | Taktowanie bitu CAN z marginesem na zegar RC (tolerancja ≥ 0,9 %), wymuszone w bootloaderze | przyjęta |
 | [0010](0010-kalibracja-w-wezle.md) | Kalibracja torów liczona w węźle: `CAL_POINT` 0x23, `CAL_DATE` 0x0D, `calibration_channels` (rewizja 2.2) | przyjęta |
+| [0011](0011-wspolna-baza-firmware.md) | Wspólna baza firmware węzła: moduły `wsc_*` w `firmware/`, konfiguracja płytki w `wsc_port.h` | przyjęta |
 
 Decyzje dotyczące pojedynczego urządzenia zapisuje się w jego repozytorium.

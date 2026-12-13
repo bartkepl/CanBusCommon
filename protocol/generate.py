@@ -475,6 +475,7 @@ def gen_h(dev: spec_mod.DeviceSpec) -> str:
         a("  uint8_t qty;      /* id wielkosci = ARG komendy CAL_POINT */")
         a("  uint8_t c0_id;    /* parametr C0, f32, jednostka SI wielkosci */")
         a("  uint8_t c1_id;    /* parametr C1, f32, bez wymiaru */")
+        a("  float   scale;    /* jednostka SI na jednostke wielkosci (rejestr) */")
         a(f"}} {p}_cal_channel_t;")
         a(f"#define {P}_CAL_CHANNEL_COUNT {len(dev.calibration_channels)}u")
         a(f"extern const {p}_cal_channel_t {p}_cal_channels[{P}_CAL_CHANNEL_COUNT];")
@@ -524,7 +525,7 @@ def gen_c(dev: spec_mod.DeviceSpec) -> str:
         for cc in dev.calibration_channels:
             q = cc["quantity"]
             a(f"  {{ 0x{q['id']:02X}u /* {q['name']} */, {P}_PARAM_{cc['c0']}, "
-              f"{P}_PARAM_{cc['c1']} }},")
+              f"{P}_PARAM_{cc['c1']}, {cfloat(q['scale'])} }},")
         a("};")
         a("")
 

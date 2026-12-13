@@ -1,0 +1,63 @@
+# Urzadzenie TESTOWE dla testow modulow firmware na PC (tools/test_firmware.py).
+# Nie jest wezlem rodziny i nie wchodzi do rejestrow — generator buduje z niego
+# protocol_gen.h tylko do katalogu tymczasowego testu.
+extends: ../../../protocol/common.yaml
+
+device:
+  name: FwTest
+  device_type: 0x0004
+  display_name: "Wezel testowy modulow firmware"
+  mcu: STM32L432KCU6
+  node_default: 0x30
+  bootloader_node: 0x30
+  enter_bootloader_opcode: 0x0D
+  capabilities:
+    - TELEMETRY
+    - PARAMS_NV
+    - RTC
+    - TIME_SYNC
+    - LIST_PARAMS
+    - CAL_LOCK
+    - STATUS_EXT
+    - CAL_POINT
+  universal_params_implemented:
+    - CAL_LOCK
+    - CAL_DATE
+
+outputs:
+  h:  out/protocol_gen.h
+  c:  out/protocol_gen.c
+  py: out/protocol_gen.py
+
+info:
+  fw_version_major: 0
+  fw_version_minor: 1
+  hw_version_major: 1
+  hw_version_minor: 0
+  build_revision: 1
+
+telemetry_channels:
+  - SUPPLY_VOLTAGE
+
+device_params:
+  - { id: 0x20, name: ALARM_DOSE, type: u32, access: rw, storage: nv, min: 0, max: 4000000000, default: 100000, unit: "-",
+      desc: "Granica u32 powyzej INT32_MAX (zgloszenie CanGeigerProbe 2026-12-13)." }
+  - { id: 0x21, name: OFFSET_T, type: i16, access: rw, storage: nv, min: -500, max: 500, default: 0, unit: "-",
+      desc: "Typ ze znakiem." }
+  - { id: 0x22, name: GAIN, type: f32, access: rw, storage: nv, min: 0.5, max: 2.0, default: 1.0, unit: "-",
+      desc: "Typ f32." }
+  - { id: 0x34, name: CAL_VIN_C0, type: f32, access: rw, storage: nv, min: -1.0, max: 1.0, default: 0.0, unit: "V", calibration: true,
+      desc: "Przesuniecie toru VIN." }
+  - { id: 0x35, name: CAL_VIN_C1, type: f32, access: rw, storage: nv, min: 0.5, max: 1.5, default: 1.0, unit: "-", calibration: true,
+      desc: "Wzmocnienie toru VIN." }
+
+calibration_channels:
+  - { quantity: SUPPLY_VOLTAGE, c0: CAL_VIN_C0, c1: CAL_VIN_C1 }
+
+# Bity wymagane przez wsc_selftest (WSC_ST_* = MPC_EVT_BOOT_POST_MASK_*)
+universal_event_field_bits:
+  BOOT.POST_MASK:
+    - { name: RAM,   bit: 0, desc: "Test marszowy RAM" }
+    - { name: FLASH, bit: 1, desc: "Suma CRC obszaru programu" }
+    - { name: CPU,   bit: 2, desc: "Sciezka ALU i rejestry" }
+    - { name: CLOCK, bit: 3, desc: "Taktowanie rdzenia" }
