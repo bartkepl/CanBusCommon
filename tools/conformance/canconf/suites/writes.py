@@ -33,7 +33,7 @@ from ..verdict import Level
 TITLE = "Zapisy z przywroceniem"
 
 ALL = ("WR-001", "WR-002", "WR-003", "WR-004", "WR-005", "WR-006", "WR-007",
-       "WR-008", "WR-009")
+       "WR-008", "WR-009", "WR-010")
 
 PARAM_TELEMETRY_PERIOD = 0x02
 EVENT_CONFIG_CHANGED = 0x0E
@@ -49,7 +49,7 @@ def run(ctx: Context):
 
     if ctx.probe("WRITE_PARAM") != "present":
         for cid in ("WR-001", "WR-002", "WR-003", "WR-004", "WR-005", "WR-006",
-                    "WR-007"):
+                    "WR-007", "WR-010"):
             yield ctx.skip(cid, "komenda WRITE_PARAM nieobslugiwana przez wezel")
     else:
         restored: list = []
@@ -58,6 +58,7 @@ def run(ctx: Context):
         yield from _readonly(ctx)
         yield from _positive(ctx, restored)
         yield from _restore_check(ctx, restored)
+        yield from _rewrite_current(ctx)
 
     yield from _clear_counters(ctx)
     yield from _self_test(ctx)
@@ -295,6 +296,59 @@ def _restore_check(ctx: Context, restored: list):
                     "w pamieci nieulotnej",
         expected="kazdy zmieniony parametr wrocil do wartosci pierwotnej",
         observed="; ".join(problems) or "przywrocone")
+
+
+def _rewrite_current(ctx: Context):
+    """WR-010: zapis wartosci wlasnie odczytanej z kazdego parametru urzadzenia.
+
+    Wartosc pochodzi od samego wezla, wiec MUSI miescic sie w jego granicach.
+    Odmowa ERR_OUT_OF_RANGE oznacza granice zle porownywane — typowo u32
+    z granica > INT32_MAX porownany ze znakiem (zgloszenie CanGeigerProbe
+    2026-12-13). Zapis ta sama wartoscia nie zmienia nastaw.
+    """
+    lock = _entry(ctx, 0x09)
+    locked = bool(lock.get("value")) if lock else True
+    cand = [e for e in ctx.device.params
+            if e["id"] >= 0x10 and e["writable"] and e["type"]
+            and not (e["calibration"] and locked)]
+    if not cand:
+        yield ctx.skip("WR-010", "wezel nie zglasza zapisywalnych parametrow "
+                                 "urzadzenia (id >= 0x10) dostepnych do zapisu")
+        return
+
+    problems, done, evidence = [], [], []
+    for e in cand:
+        pid, ctype = e["id"], e["type"]
+        value, exr = _read(ctx, pid, ctype)
+        if value is None:
+            problems.append(f"0x{pid:02X}: nie odczytano wartosci "
+                            f"({exr.describe()})")
+            continue
+        ex = ctx.req("WRITE_PARAM", arg=pid, data=_pack(ctype, value),
+                     note=f"WRITE_PARAM 0x{pid:02X} = {value} (wartosc biezaca)")
+        back, _ = _read(ctx, pid, ctype)
+        if ex.status != 0x00:
+            hint = (" — granice porownywane ze znakiem? (u32 > INT32_MAX ma "
+                    "w tablicy C wzorzec ujemnej liczby int32)"
+                    if ex.status == 0x03 else "")
+            problems.append(f"0x{pid:02X} {ctype} = {value}: "
+                            f"{ctx.status_text(ex) if ex.answered else ex.describe()}"
+                            + hint)
+            evidence.append(ex)
+        elif back != value:
+            problems.append(f"0x{pid:02X}: po zapisie odczyt {back} zamiast {value}")
+            evidence.append(ex)
+        else:
+            done.append(f"0x{pid:02X}")
+    yield ctx.verdict(
+        "WR-010", not problems,
+        ok_detail=f"wartosc biezaca przyjeta: {', '.join(done)}",
+        fail_detail="; ".join(problems) + ". Wartosc odczytana z wezla musi "
+                    "byc przyjeta przy zapisie — inaczej parametr nie daje "
+                    "sie ustawic",
+        expected="OK i niezmieniony odczyt dla kazdego parametru",
+        observed="; ".join(problems) or "przyjete",
+        evidence=ctx.ev(*evidence[:4]) if evidence else None)
 
 
 def _clear_counters(ctx: Context):

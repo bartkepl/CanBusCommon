@@ -44,6 +44,10 @@ p = "mpc"      # prefiks typow i tablic w C
 # --------------------------------------------------------------------------- #
 #  Pomocnicze
 # --------------------------------------------------------------------------- #
+INT32_MAX = 0x7FFFFFFF
+UNSIGNED_TYPES = ("u8", "u16", "u24", "u32")
+
+
 def f32_bits(x) -> int:
     """Wzorzec bitowy int32 liczby float — tak f32 trafia do tablicy C."""
     return struct.unpack("<i", struct.pack("<f", float(x)))[0]
@@ -57,7 +61,20 @@ def cfloat(x) -> str:
 
 
 def param_c(prm, key) -> str:
-    return str(f32_bits(prm[key]) if prm["type"] == "f32" else int(prm[key]))
+    """Wartosc min/max/def parametru jako literal pola int32_t tablicy C.
+
+    f32 trafia tam jako wzorzec bitowy. Typ bez znaku z wartoscia powyzej
+    INT32_MAX (u32: np. 4000000000) nie miesci sie w int32_t jako liczba —
+    emitujemy jawny wzorzec bitowy (int32_t)0x...u, zeby nikt nie wzial
+    ujemnej liczby w tablicy za granice. Wezel porownuje typy bez znaku jako
+    uint32_t (docs/integracja.md §6).
+    """
+    if prm["type"] == "f32":
+        return str(f32_bits(prm[key]))
+    v = int(prm[key])
+    if prm["type"] in UNSIGNED_TYPES and v > INT32_MAX:
+        return f"(int32_t)0x{v & 0xFFFFFFFF:08X}u"
+    return str(v)
 
 
 def param_py(prm, key):
@@ -416,7 +433,12 @@ def gen_h(dev: spec_mod.DeviceSpec) -> str:
     a(f"  uint8_t access;   /* {p}_access_t  */")
     a(f"  uint8_t storage;  /* {p}_storage_t */")
     a(f"  uint8_t flags;    /* {P}_PFLAG_*   */")
-    a("  int32_t min;      /* f32: wzorzec bitowy */")
+    a("  /* Granice i wartosc domyslna w polu int32_t. Interpretacja wg typu:")
+    a("   *   u8/u16/u32 - porownywac jako uint32_t (u32 > INT32_MAX ma tu")
+    a("   *                wzorzec (int32_t)0x...u, czyli wartosc ujemna),")
+    a("   *   i16/i32    - ze znakiem,")
+    a("   *   f32        - wzorzec bitowy float (memcpy). */")
+    a("  int32_t min;")
     a("  int32_t max;")
     a("  int32_t def;")
     a(f"}} {p}_param_desc_t;")

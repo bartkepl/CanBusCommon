@@ -48,6 +48,8 @@ FAULTS = {
     "param_range":    ("TELEMETRY_PERIOD poza zakresem standardu", "PAR-008"),
     "param_type":     ("TELEMETRY_PERIOD zgloszony jako u8", "PAR-004"),
     "param_synth":    ("TELEMETRY_SYNTH ustawiony na 1", "PAR-011"),
+    "u32_signed":     ("granice u32 > INT32_MAX porownywane ze znakiem — "
+                       "kazdy zapis odrzucony", "WR-010"),
     "sensor_id":      ("LIST_SENSORS podaje czujnik spoza rejestru", "SEN-002"),
     "sensor_bitmap":  ("bitmapa PRESENT niezgodna z LIST_SENSORS", "SEN-004"),
     "sensor_qty":     ("READ_SENSOR zwraca wielkosc spoza rejestru", "SEN-006"),
@@ -135,7 +137,12 @@ class ReferenceNode:
             0x0B: [1, "u16", 0b011],                   # TIME_SYNC_PERIOD [s]
             0x0C: [600, "u16", 0b011],                 # TIME_HOLDOVER [s]
             0x10: [2500, "u16", 0b111],                # device-specific, kalibracyjny
+            # device-specific u32 z granica > INT32_MAX (jak ALARM_DOSE
+            # CanGeigerProbe) — pole int32_t tablicy C ma tu wzorzec ujemny.
+            0x11: [100_000, "u32", 0b011],
         }
+        # Granice parametrow urzadzenia (uniwersalne bierze ze standardu).
+        self.device_ranges = {0x10: (0, 10_000), 0x11: (0, 4_000_000_000)}
         caps = ["TELEMETRY", "SENSORS", "PARAMS_NV", "RTC", "BOOTLOADER",
                 "TIME_SYNC", "LIST_PARAMS", "LIST_CHANNELS", "COUNTERS",
                 "SELF_TEST", "CAL_LOCK", "STATUS_EXT", "TIME_SOURCE"]
@@ -482,6 +489,17 @@ class ReferenceNode:
         std_param = self.std.universal_params.get(arg)
         if std_param and not (int(std_param["min"]) <= new <= int(std_param["max"])):
             return self._respond(op, arg, 0x03)
+        if arg in self.device_ranges:
+            lo, hi = self.device_ranges[arg]
+            if self.fault == "u32_signed" and ctype == "u32":
+                # Blad z wsc_config_set(): granice z pola int32_t porownywane
+                # ze znakiem — 4000000000 staje sie -294967296.
+                to_i32 = lambda v: v - (1 << 32) if v > 0x7FFFFFFF else v
+                lo, hi, new_cmp = to_i32(lo), to_i32(hi), to_i32(new)
+            else:
+                new_cmp = new
+            if not lo <= new_cmp <= hi:
+                return self._respond(op, arg, 0x03)
         entry[0] = new
         self._respond(op, arg, 0x00)
         self._emit_event(0x0E, bytes([arg, 0]))             # CONFIG_CHANGED

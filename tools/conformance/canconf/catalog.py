@@ -883,6 +883,18 @@ _WR = [
        "Autotest może chwilowo wstrzymać pomiary, więc węzeł ma prawo odmówić "
        "w trakcie operacji krytycznej — ale musi odpowiedzieć.",
        "Odpowiedzią jest OK z maską wyników albo ERR_BUSY."),
+    _c("WR-010",
+       "Zapis bieżącej wartości parametru urządzenia jest przyjmowany",
+       Level.WRITE, ["docs/integracja.md#6-aplikacja-firmware",
+                     "common.yaml: universal_opcodes/WRITE_PARAM"],
+       "Wartość, którą węzeł sam podał, mieści się w jego granicach. Odmowa "
+       "oznacza błędnie porównywane granice — typowo u32 z granicą powyżej "
+       "INT32_MAX porównany ze znakiem, przez co parametru nie da się ustawić "
+       "żadną wartością. Tester zapisuje wartość właśnie odczytaną, więc "
+       "nastawy się nie zmieniają.",
+       "Dla każdego zapisywalnego parametru o id ≥ 0x10 (kalibracyjnych tylko "
+       "przy CAL_LOCK = 0) zapis wartości bieżącej daje OK, a odczyt jej nie "
+       "zmienia."),
 ]
 
 # --------------------------------------------------------------------------- #

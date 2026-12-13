@@ -1185,6 +1185,14 @@ Autotest może chwilowo wstrzymać pomiary, więc węzeł ma prawo odmówić w t
 
 Źródło wymagania: `common.yaml: common_practice_opcodes/SELF_TEST`
 
+#### `WR-010` Zapis bieżącej wartości parametru urządzenia jest przyjmowany
+
+**Poziom:** zapis &nbsp;&nbsp; **Kryterium:** Dla każdego zapisywalnego parametru o id ≥ 0x10 (kalibracyjnych tylko przy CAL_LOCK = 0) zapis wartości bieżącej daje OK, a odczyt jej nie zmienia.
+
+Wartość, którą węzeł sam podał, mieści się w jego granicach. Odmowa oznacza błędnie porównywane granice — typowo u32 z granicą powyżej INT32_MAX porównany ze znakiem, przez co parametru nie da się ustawić żadną wartością. Tester zapisuje wartość właśnie odczytaną, więc nastawy się nie zmieniają.
+
+Źródło wymagania: `docs/integracja.md#6-aplikacja-firmware`, `common.yaml: universal_opcodes/WRITE_PARAM`
+
 
 ### DIS — Operacje nieodwracalne
 
@@ -1245,7 +1253,7 @@ Rozgłoszenie z DIS-001 niesie w ARG adres hosta (0xFE). Węzeł rewizji 2.1 odn
 Źródło wymagania: `common.yaml: universal_opcodes/SET_TIME_SYNC`, `common.yaml: status_ext_layout`, `docs/czas.md`
 
 
-**Razem 121 kontroli.**
+**Razem 122 kontroli.**
 
 ### Polityka sondowania komend
 

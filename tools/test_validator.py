@@ -62,6 +62,16 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("Parametr device-specific w zakresie uniwersalnym",
      "{ id: 0x10, name: EN_STS31", "{ id: 0x02, name: EN_STS31",
      "device-specific"),
+    # Zgloszenie CanGeigerProbe 2026-12-13: granica spoza typu trafia do
+    # tablicy C po cichu jako inna liczba i parametr przestaje dac sie zapisac.
+    ("Granica parametru spoza zakresu typu",
+     "name: EN_STS31,     type: u8, access: rw, storage: nv, min: 0, max: 1,",
+     "name: EN_STS31,     type: u8, access: rw, storage: nv, min: 0, max: 300,",
+     "mieszcza sie w typie"),
+    ("Wartosc domyslna parametru poza [min, max]",
+     "name: EN_STS31,     type: u8, access: rw, storage: nv, min: 0, max: 1, default: 1,",
+     "name: EN_STS31,     type: u8, access: rw, storage: nv, min: 0, max: 1, default: 2,",
+     "min <= default <= max"),
     ("Zdarzenie device-specific kolidujace z uniwersalnym",
      "{ name: BUTTON,         value: 0x80", "{ name: BUTTON,         value: 0x07",
      "device-specific"),

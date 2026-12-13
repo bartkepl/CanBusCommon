@@ -41,6 +41,10 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
       `ERR_BAD_PARAM`, gdy brakuje właściwego bajtu zabezpieczającego.
 - [ ] `WRITE_PARAM` na parametr oznaczony jako kalibracyjny zwraca
       `ERR_READONLY`, dopóki `CAL_LOCK` ma wartość 1.
+- [ ] `WRITE_PARAM` porównuje granice w dziedzinie typu parametru: u8/u16/u32
+      jako `uint32_t`, i16/i32 ze znakiem, f32 jako `float`. Zapis wartości
+      właśnie odczytanej z węzła jest przyjmowany (canconf `WR-010`; granica
+      u32 powyżej `INT32_MAX` porównana ze znakiem odrzuca każdy zapis).
 - [ ] Węzeł **nie odpowiada** na rozgłoszeniowe `SET_TIME_SYNC`.
 - [ ] *(rewizja 2.1)* `GET_STATUS_EXT` ma 13 B, a pola `TIME_SOURCE`
       i `TIME_AGE_S` są **wypełnione jawnie** — nie zerami z bufora

@@ -19,6 +19,7 @@ Kod wyjscia: 0 = wszystko zgodne, 1 = wykryto naruszenia.
 """
 from __future__ import annotations
 
+import math
 import pathlib
 import re
 import sys
@@ -72,6 +73,15 @@ class Report:
     def section(self, title: str) -> None:
         print(f"\n{title}")
         print("-" * len(title))
+
+
+# Zakresy typow parametrow (param_type_codes). f32 sprawdzane osobno.
+PARAM_TYPE_RANGE = {
+    "u8": (0, 0xFF), "u16": (0, 0xFFFF), "u32": (0, 0xFFFFFFFF),
+    "i16": (-0x8000, 0x7FFF), "i32": (-0x80000000, 0x7FFFFFFF),
+}
+INT32_MAX = 0x7FFFFFFF
+F32_MAX = 3.4028234663852886e38
 
 
 def _dups(values) -> list:
@@ -525,6 +535,50 @@ def validate_device(dev: spec_mod.DeviceSpec, rep: Report) -> None:
                 why.append(f"'{frozen}' jest zamrozone w warstwie uniwersalnej")
         rep.check(not why, f"Nadpisanie parametru '{name}' tylko zaweza zakres",
                   "\n".join(why))
+
+    # --- granice parametrow wzgledem typu -----------------------------------
+    # Tablica parametrow w C trzyma min/max/def w polu int32_t. Granica spoza
+    # zakresu typu albo default poza [min, max] daje parametr, ktorego nie da
+    # sie poprawnie zapisac (zgloszenie CanGeigerProbe 2026-12-13: u32 max
+    # 4000000000 jako int32 = -294967296, kazdy WRITE_PARAM odrzucony).
+    bad: list[str] = []
+    wide: list[str] = []
+    for prm in dev.all_params:
+        typ = prm.get("type")
+        vals = {k: prm.get(k) for k in ("min", "max", "default")}
+        if typ not in PARAM_TYPE_RANGE and typ != "f32":
+            bad.append(f"{prm['name']}: nieznany typ {typ!r}")
+            continue
+        if any(v is None for v in vals.values()):
+            bad.append(f"{prm['name']}: brak min/max/default")
+            continue
+        if typ == "f32":
+            fv = {k: float(v) for k, v in vals.items()}
+            if not all(math.isfinite(v) and abs(v) <= F32_MAX for v in fv.values()):
+                bad.append(f"{prm['name']} (f32): wartosc nieskonczona "
+                           f"albo poza zakresem float")
+            elif not fv["min"] <= fv["default"] <= fv["max"]:
+                bad.append(f"{prm['name']}: nie zachodzi min <= default <= max "
+                           f"({fv['min']} / {fv['default']} / {fv['max']})")
+            continue
+        lo, hi = PARAM_TYPE_RANGE[typ]
+        iv = {k: int(v) for k, v in vals.items()}
+        out_of_type = [f"{k} {v}" for k, v in iv.items() if not lo <= v <= hi]
+        if out_of_type:
+            bad.append(f"{prm['name']} ({typ}, {lo}..{hi}): "
+                       + ", ".join(out_of_type))
+        elif not iv["min"] <= iv["default"] <= iv["max"]:
+            bad.append(f"{prm['name']}: nie zachodzi min <= default <= max "
+                       f"({iv['min']} / {iv['default']} / {iv['max']})")
+        if typ.startswith("u") and max(iv.values()) > INT32_MAX:
+            wide.append(f"{prm['name']} ({typ}): {max(iv.values())}")
+    rep.check(not bad, "Granice i wartosci domyslne parametrow mieszcza sie "
+                       "w typie, min <= default <= max", "\n".join(bad))
+    rep.warn(not wide,
+             "Parametry bez znaku nie przekraczaja INT32_MAX",
+             "\n".join(wide) + "\nW tablicy C granica ma wzorzec bitowy ujemnej "
+             "liczby int32 - wezel MUSI porownywac typy bez znaku jako "
+             "uint32_t (docs/integracja.md §6, canconf WR-010)")
 
     # --- telemetria ---------------------------------------------------------
     ch_ids = [q["id"] for q in dev.telemetry]

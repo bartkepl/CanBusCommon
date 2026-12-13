@@ -83,6 +83,12 @@ implementacja bywa pomijana, a które są wymagane:
 - ramka identyfikacyjna **28 B z jawnie wyzerowanym buforem**;
 - bajty zabezpieczające dla `RESET`, `ENTER_BOOTLOADER` i `LOAD_DEFAULTS`;
 - egzekwowanie `CAL_LOCK` przy zapisie parametrów kalibracyjnych;
+- porównanie granic `WRITE_PARAM` **w dziedzinie typu parametru** (u8, u16
+  i u32 bez znaku; i16 i i32 ze znakiem; f32 jako `float`). Pole `int32_t`
+  tablicy `mpc_param_table` przechowuje granicę u32 powyżej `INT32_MAX`
+  jako wzorzec bitowy `(int32_t)0x…u`, który jako liczba ze znakiem jest
+  ujemny. Porównanie ze znakiem odrzuca wtedy każdy zapis (sprawdza to
+  kontrola canconf `WR-010`; szczegóły w ramce poniżej);
 - nadawanie segmentów **z oczekiwaniem na miejsce w kolejce**;
 - `TransmitFifoPriority` włączone w konfiguracji peryferium CAN;
 - automatyczna retransmisja sprzętowa włączona (`AutoRetransmission =
@@ -102,6 +108,29 @@ implementacja bywa pomijana, a które są wymagane:
 Każdy z tych punktów (poza retransmisją, wykrytą przeglądem konfiguracji
 w 2026-11) odpowiada usterce wykrytej podczas migracji pierwszego
 węzła — patrz [Walidacja](walidacja.md#usterki-wykryte-podczas-migracji).
+
+!!! example "Porównanie granic parametru w dziedzinie typu"
+    ```c
+    const mpc_param_desc_t *pd = &mpc_param_table[idx];
+    if (pd->type == MPC_PTYPE_F32) {
+        float v, lo, hi;
+        memcpy(&v, &val, 4); memcpy(&lo, &pd->min, 4); memcpy(&hi, &pd->max, 4);
+        if (v < lo || v > hi) { return MPC_ERR_OUT_OF_RANGE; }
+    } else if (pd->type == MPC_PTYPE_U8 || pd->type == MPC_PTYPE_U16 ||
+               pd->type == MPC_PTYPE_U32) {
+        const uint32_t u = (uint32_t)val;
+        if (u < (uint32_t)pd->min || u > (uint32_t)pd->max) {
+            return MPC_ERR_OUT_OF_RANGE;
+        }
+    } else if (val < pd->min || val > pd->max) {      /* i16, i32 */
+        return MPC_ERR_OUT_OF_RANGE;
+    }
+    ```
+
+    Walidator ostrzega o każdym parametrze bez znaku z granicą powyżej
+    `INT32_MAX`. Węzły rodziny skopiowały wcześniej `wsc_config_set()`
+    z porównaniem ze znakiem, więc przy takim ostrzeżeniu trzeba sprawdzić
+    kopię w węźle.
 
 Iterowanie po czujnikach i kanałach powinno odwoływać się do tablic
 generowanych (`mpc_sensor_ids`, `mpc_channel_ids`), a nie do kopii list
