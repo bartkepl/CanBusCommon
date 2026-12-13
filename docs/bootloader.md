@@ -180,3 +180,10 @@ w CubeMX żadnego USART.
 `bl_can_setup()` włącza automatyczną retransmisję CAN (czyści `NART`)
 przed `HAL_CAN_Start()`, niezależnie od ustawienia w `.ioc`
 ([ADR 0008](adr/0008-retransmisja-can.md)).
+
+Ta sama funkcja wpisuje do `CAN_BTR` układ bitu BS1 5 / BS2 2 / SJW 2
+(punkt próbkowania 75 %, tolerancja zegara ok. 0,98 %), gdy PCLK1 jest
+wielokrotnością 4 MHz. Bootloader pracuje na MSI bez korekty z LSE, a układ
+domyślny CubeMX (BS1 6 / BS2 1 / SJW 1) toleruje tylko ok. 0,48 %, czyli
+tyle, ile wynosi dokładność samego MSI
+([ADR 0009](adr/0009-taktowanie-bitu-can.md)).

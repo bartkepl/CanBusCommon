@@ -96,8 +96,10 @@ i problem przestaje móc się powtórzyć w którymkolwiek węźle.
    ```
    Do rewizji 2.0 funkcja przyjmowała też uchwyt UART. Stare wywołanie
    kończy się błędem kompilacji — celowo. Projekt bootloadera nie potrzebuje
-   w CubeMX żadnego USART. Automatyczną retransmisję CAN wspólne źródła
-   włączają same (ADR 0008).
+   w CubeMX żadnego USART. Automatyczną retransmisję CAN (ADR 0008) i układ
+   bitu z marginesem na niekorygowany MSI, BS1 5 / BS2 2 / SJW 2 przy PCLK1
+   = N × 4 MHz (ADR 0009), wspólne źródła ustawiają same, niezależnie
+   od `.ioc`.
 
 ### Zajętość
 

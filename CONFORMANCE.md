@@ -103,6 +103,11 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
       wywołanie `bl_core_run(&hcan1)`, żadnego USART w projekcie
       bootloadera, żadnej lokalnej zaślepki
       ([ADR 0006](docs/adr/0006-bootloader-wylacznie-can.md)).
+- [ ] *[przegląd ręczny]* Węzeł taktowany oscylatorem RC bez korekty
+      (bootloader na MSI, aplikacja bez LSE) ma układ bitu CAN o tolerancji
+      zegara ≥ 0,9 %, np. BS1 5 / BS2 2 / SJW 2 przy 4 MHz. Wspólne źródła
+      bootloadera wymuszają go same
+      ([ADR 0009](docs/adr/0009-taktowanie-bitu-can.md)).
 - [ ] Rozpoznaniem trybu programowania (okno „knock”) jest wyłącznie opcode
       należący do zakresu `0x70`–`0x7F` — nie każdy odebrany opcode.
 - [ ] Długość obrazu aplikacji jest wielokrotnością 8 B.

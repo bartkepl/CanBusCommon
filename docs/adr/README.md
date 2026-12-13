@@ -18,5 +18,6 @@ nie da się już zmienić.
 | [0006](0006-bootloader-wylacznie-can.md) | Bootloader wyłącznie CAN — transport UART usunięty, opcode 0x78 wycofany | przyjęta |
 | [0007](0007-wspolna-os-czasu.md) | Wspólna oś czasu i węzeł wzorcowy czasu (rewizja 2.1) | przyjęta; poziom precyzyjny provisional |
 | [0008](0008-retransmisja-can.md) | Automatyczna retransmisja CAN obowiązkowa, wymuszona w bootloaderze | przyjęta |
+| [0009](0009-taktowanie-bitu-can.md) | Taktowanie bitu CAN z marginesem na zegar RC (tolerancja ≥ 0,9 %), wymuszone w bootloaderze | przyjęta |
 
 Decyzje dotyczące pojedynczego urządzenia zapisuje się w jego repozytorium.

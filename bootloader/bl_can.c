@@ -24,6 +24,39 @@ static uint8_t  s_blk_frames;
 static uint64_t s_blk_seen;
 static uint8_t  s_prog_active;
 
+/* Uklad bitu o tolerancji zegara ~0,98 % (ADR 0009), niezaleznie od .ioc.
+ *
+ * Bootloader pracuje na MSI bez korekty z LSE (MCP79410 nie jest w nim
+ * konfigurowany). Uklad CubeMX BS1 6 / BS2 1 / SJW 1 ma tolerancje
+ * min(SJW/(20*NBT), min(PS1,PS2)/(2*(13*NBT-PS2))) = 1/206 ~ 0,48 % — tyle,
+ * ile dokladnosc samego MSI, a caly margines przypada na wezel, bo adapter
+ * hosta ma kwarc. BS1 5 / BS2 2 / SJW 2 (probkowanie 75 %) daje 2/204 ~ 0,98 %.
+ *
+ * Wymuszenie tylko wtedy, gdy PCLK1 jest calkowita wielokrotnoscia 4 MHz
+ * (8 TQ x 500 kbit/s, bitrate standardu). W innym razie zostaje .ioc.
+ * Wolane przed HAL_CAN_Start(): INRQ jest jeszcze ustawiony, zapis BTR
+ * dozwolony. Bity trybu testowego (SILM, LBKM) zostaja nietkniete. */
+#define BL_CAN_TQ_HZ  (8u * 500000u)
+
+static void bl_can_bit_timing(void)
+{
+    const uint32_t pclk = HAL_RCC_GetPCLK1Freq();
+    if (pclk == 0u || (pclk % BL_CAN_TQ_HZ) != 0u) {
+        return;
+    }
+    const uint32_t presc = pclk / BL_CAN_TQ_HZ;
+    if (presc > 1024u) {           /* pole BRP ma 10 bitow */
+        return;
+    }
+    const uint32_t keep = g->Instance->BTR & (CAN_BTR_SILM | CAN_BTR_LBKM);
+    g->Instance->BTR = keep | CAN_SJW_2TQ | CAN_BS1_5TQ | CAN_BS2_2TQ |
+                       (presc - 1u);
+    g->Init.Prescaler     = presc;
+    g->Init.SyncJumpWidth = CAN_SJW_2TQ;
+    g->Init.TimeSeg1      = CAN_BS1_5TQ;
+    g->Init.TimeSeg2      = CAN_BS2_2TQ;
+}
+
 void bl_can_setup(CAN_HandleTypeDef *hcan)
 {
     g = hcan;
@@ -47,6 +80,8 @@ void bl_can_setup(CAN_HandleTypeDef *hcan)
      * (INRQ zdejmuje dopiero HAL_CAN_Start), wiec zapis MCR jest dozwolony. */
     CLEAR_BIT(g->Instance->MCR, CAN_MCR_NART);
     g->Init.AutoRetransmission = ENABLE;
+
+    bl_can_bit_timing();
 
     (void)HAL_CAN_Start(g);          /* bez ActivateNotification — polling */
     s_prog_active = 0;

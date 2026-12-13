@@ -70,6 +70,7 @@ nav:
       - 0006 — Bootloader wyłącznie CAN: adr/0006-bootloader-wylacznie-can.md
       - 0007 — Wspólna oś czasu: adr/0007-wspolna-os-czasu.md
       - 0008 — Retransmisja CAN: adr/0008-retransmisja-can.md
+      - 0009 — Taktowanie bitu CAN: adr/0009-taktowanie-bitu-can.md
 
 markdown_extensions:
   - admonition

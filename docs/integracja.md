@@ -73,7 +73,8 @@ Bootloader pracuje **wyłącznie po CAN** ([ADR 0006](adr/0006-bootloader-wylacz
 Projekt bootloadera nie konfiguruje w CubeMX żadnego USART, a w `USER CODE 2`
 wywołuje `bl_core_run(&hcan1);`. Drogą odzysku poza CAN jest SWD.
 Automatyczną retransmisję CAN bootloader włącza sam, niezależnie od `.ioc`
-([ADR 0008](adr/0008-retransmisja-can.md)).
+([ADR 0008](adr/0008-retransmisja-can.md)). Tak samo ustawia układ bitu
+z marginesem na niekorygowany MSI ([ADR 0009](adr/0009-taktowanie-bitu-can.md)).
 
 ## 6. Aplikacja firmware
 
@@ -94,6 +95,10 @@ implementacja bywa pomijana, a które są wymagane:
 - automatyczna retransmisja sprzętowa włączona (`AutoRetransmission =
   ENABLE`, `NART = 0`) — w aplikacji i w bootloaderze; wspólne źródła
   bootloadera wymuszają ją same ([ADR 0008](adr/0008-retransmisja-can.md));
+- układ bitu CAN o tolerancji zegara **≥ 0,9 %**, jeśli aplikacja może
+  pracować na MSI bez korekty z LSE (brak LSE, awaria MCP79410). Przy
+  4 MHz zalecany jest Prescaler 1, BS1 5, BS2 2, SJW 2
+  ([ADR 0009](adr/0009-taktowanie-bitu-can.md));
 - licznik sekwencji telemetrii indeksowany **pozycją kanału**, nie
   identyfikatorem wielkości;
 - brak odpowiedzi na rozgłoszeniowe `SET_TIME_SYNC`;
