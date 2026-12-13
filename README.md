@@ -131,11 +131,14 @@ Profil węzła rozpoznaje się po długości odpowiedzi `GET_INFO`:
 | 28 B | 2 | pełna zgodność z tą bazą |
 
 W obrębie profilu 2 standard ma **rewizje** (`meta.revision`, obecnie
-**2.1**). Rewizja zmienia wyłącznie dodatki — pola dopisane na końcu i numery
+**2.2**). Rewizja zmienia wyłącznie dodatki — pola dopisane na końcu i numery
 dotąd wolne — więc węzeł starszej rewizji działa na magistrali bez zmian.
 Rewizja 2.1: bootloader wyłącznie CAN ([ADR 0006](docs/adr/0006-bootloader-wylacznie-can.md))
 oraz wspólna oś czasu z węzłem wzorcowym czasu
 ([ADR 0007](docs/adr/0007-wspolna-os-czasu.md), [`docs/czas.md`](docs/czas.md)).
+Rewizja 2.2: kalibracja torów liczona w węźle — komenda `CAL_POINT` (0x23),
+parametr `CAL_DATE` (0x0D), sekcja `calibration_channels`
+([ADR 0010](docs/adr/0010-kalibracja-w-wezle.md)).
 
 Hosty obsługują wszystkie trzy. `legacy_opcode_map` i `legacy_event_map`
 w `common.yaml` mówią, co dany numer znaczył w starszym profilu — bez tego

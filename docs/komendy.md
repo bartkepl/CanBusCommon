@@ -182,6 +182,46 @@ a obecność zgłasza w `CAPABILITIES`.
 | 0x20 | `GET_STATUS_EXT` | `STATUS_EXT` | status rozszerzony, `STREAM` |
 | 0x21 | `SELF_TEST` | `SELF_TEST` | wymuszenie autotestu; `ERR_BUSY` w trakcie operacji krytycznej |
 | 0x22 | `CLEAR_COUNTERS` | `COUNTERS` | zerowanie liczników diagnostycznych |
+| 0x23 | `CAL_POINT` | `CAL_POINT` | punkt kalibracji dwupunktowej toru, liczonej w węźle (od rewizji 2.2) |
+
+### `CAL_POINT` (0x23, od rewizji 2.2)
+
+Kalibracja toru pomiarowego liczona w węźle
+([ADR 0010](adr/0010-kalibracja-w-wezle.md)). `ARG` to id wielkości toru
+z sekcji `calibration_channels` w `device.yaml`.
+
+| Kierunek | Bajty | Pola |
+|---|---|---|
+| żądanie | 5 | `POINT` u8 (0 = A, 1 = B), `REF` i32: wskazanie wzorca w jednostkach wielkości |
+| odpowiedź OK | 4 albo 6 | `X` i32: średnia nominalna okna bez korekcji; opcjonalnie `SPREAD` u16: rozrzut okna |
+
+Po punkcie B węzeł:
+
+1. liczy `C1 = (REF_B − REF_A)/(X_B − X_A)` i `C0 = REF_A − C1·X_A`;
+2. wpisuje C1, C0 i `CAL_DATE`, a dla każdego z nich nadaje
+   `CONFIG_CHANGED`.
+
+Zmiany są trwałe po `SAVE_CONFIG`.
+
+Kolejność kontroli jest **normatywna**:
+
+| Kolejność | Kod | Kiedy |
+|---|---|---|
+| 1 | `ERR_BAD_PARAM` | `ARG` spoza torów kalibrowanych, długość ≠ 5 B, `POINT` > 1 |
+| 2 | `ERR_READONLY` | `CAL_LOCK` = 1 |
+| 3 | `ERR_NOT_READY` | okno niepełne albo nasycone, punkt B bez A |
+| 4 | `ERR_OUT_OF_RANGE` | punkty za blisko, współczynnik poza zakresem; nic nie jest zapisywane |
+
+Konwencja współczynników toru:
+
+- model `y = C1 · y_nom + C0`;
+- C0 to f32 w jednostce SI wielkości;
+- C1 to f32 bez wymiaru, zakres w 0,5–1,5 obejmujący 1,0;
+- oba są parametrami urządzenia z flagą `calibration`, rw, nv.
+
+Sekcja `calibration_channels` wiąże wielkość z parą parametrów, np.
+`- { quantity: SUPPLY_VOLTAGE, c0: CAL_VIN_C0, c1: CAL_VIN_C1 }`, a generator
+emituje z niej `mpc_cal_channels[]` i `CAL_CHANNELS`.
 
 ## Komendy specyficzne (`OBJ` 0x80–0xFF)
 
@@ -218,10 +258,14 @@ obowiązkowe zawsze. Parametry specyficzne zajmują 0x10–0xFF.
 | 0x0A | `HEARTBEAT_PERIOD` | u16 | 1000–60000 | 10000 | ms | okres zdarzenia `HEARTBEAT` |
 | 0x0B | `TIME_SYNC_PERIOD` | u16 | 0–3600 | 10 | s | okres nadawania `SET_TIME_SYNC` przez wzorzec czasu; 0 = wyłączony |
 | 0x0C | `TIME_HOLDOVER` | u16 | 0–65535 | 600 | s | jak długo po utracie wzorca źródło nadaje z flagą `HOLDOVER` |
+| 0x0D | `CAL_DATE` | u32 | 0–4294967295 | 0 | s | czas UNIX ostatniej kalibracji torów; kalibracyjny (od rewizji 2.2) |
 
 Parametry 0x0B i 0x0C (od rewizji 2.1) są **obowiązkowe dla węzła z
 `TIME_SOURCE` i niedozwolone dla innych** — pilnuje tego walidator ekosystemu.
-Identyfikatory 0x0D–0x0F pozostają rezerwą warstwy uniwersalnej.
+Parametr 0x0D (od rewizji 2.2) jest **obowiązkowy dla węzła z `CAL_POINT`
+i niedozwolony dla innych**. Węzeł wpisuje go przy punkcie B z RTC, a 0, gdy
+zegar nie był ustawiany od startu. Identyfikatory 0x0E–0x0F pozostają
+rezerwą warstwy uniwersalnej.
 
 !!! note "`CAL_LOCK` jest domyślnie włączony"
     Metrologia węzła nie może zostać zmieniona jedną przypadkową ramką.

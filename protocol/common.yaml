@@ -39,7 +39,10 @@ meta:
   #   2.1  bootloader wylacznie CAN (ADR 0006), wspolna os czasu i wezel
   #        wzorcowy czasu (ADR 0007), pole 'capability' przy komendach
   #        uniwersalnych, sprostowanie formatu GET_TIME/SET_TIME
-  revision: "2.1"
+  #   2.2  kalibracja torow pomiarowych liczona w wezle: komenda CAL_POINT,
+  #        zdolnosc CAL_POINT, parametr uniwersalny CAL_DATE, sekcja
+  #        calibration_channels w device.yaml (ADR 0010)
+  revision: "2.2"
   # Wersja UKLADU 29-bitowego ID. Podnosic TYLKO przy zmianie znaczenia pol ID.
   proto_version: 1
   endianness: little
@@ -267,6 +270,21 @@ common_practice_opcodes:
   - { name: CLEAR_COUNTERS, value: 0x22, arg: none, response: RESPONSE,
       capability: COUNTERS,
       desc: "Zerowanie licznikow diagnostycznych z GET_COUNTERS." }
+  # --- od rewizji 2.2 (ADR 0010) ---
+  - { name: CAL_POINT,      value: 0x23, arg: quantity, response: RESPONSE,
+      capability: CAL_POINT, since: "2.2",
+      request_layout: cal_point_request_layout,
+      layout: cal_point_response_layout,
+      desc: "Punkt kalibracji dwupunktowej toru pomiarowego, liczonej w wezle.
+             ARG = id wielkosci z calibration_channels. Wezel paruje wskazanie
+             wzorca REF ze srednia nominalna X (bez korekcji) i po punkcie B
+             wpisuje C1 = (REF_B - REF_A)/(X_B - X_A), C0 = REF_A - C1*X_A
+             oraz CAL_DATE, nadajac CONFIG_CHANGED dla kazdego. Kolejnosc
+             kontroli NORMATYWNA: ERR_BAD_PARAM (ARG spoza calibration_channels,
+             dlugosc != 5 B, POINT > 1) -> ERR_READONLY (CAL_LOCK = 1) ->
+             ERR_NOT_READY (okno niepelne/nasycone, B bez A) ->
+             ERR_OUT_OF_RANGE (punkty za blisko, wspolczynnik poza zakresem;
+             nic nie jest zapisywane). Trwale po SAVE_CONFIG." }
 
 # =============================================================================
 #  KODY STATUSU (byte0 ramki RESPONSE) — ZAMROZONE
@@ -586,6 +604,34 @@ read_avg_layout:
       desc: "Wartosc skalowana wg quantity, jak w telemetrii" }
 
 # =============================================================================
+#  CAL_POINT (rewizja 2.2, ADR 0010)
+# =============================================================================
+#  Zadanie 5 B. Odpowiedz OK: X i32 obowiazkowo, SPREAD u16 opcjonalnie
+#  ('optional: true' — host przyjmuje 4 albo 6 B). Pole opcjonalne lezy na
+#  koncu ukladu, tak jak pola 'since'.
+cal_point_request_layout:
+  - { name: POINT, offset: 0, ctype: u8,
+      values: [ { name: A, value: 0 }, { name: B, value: 1 } ],
+      desc: "Numer punktu: 0 = A, 1 = B" }
+  - { name: REF,   offset: 1, ctype: i32,
+      desc: "Wskazanie wzorca w jednostkach wielkosci (skala z quantities)" }
+
+cal_point_response_layout:
+  - { name: X,      offset: 0, ctype: i32,
+      desc: "Srednia nominalna okna kalibracyjnego, bez korekcji, w jednostkach
+             wielkosci" }
+  - { name: SPREAD, offset: 4, ctype: u16, optional: true,
+      desc: "Rozrzut okna (max - min) w jednostkach wielkosci; pokazuje
+             operatorowi, czy punkt byl stabilny" }
+
+# Konwencja wspolczynnikow toru (sekcja calibration_channels w device.yaml):
+#   y = C1 * y_nom + C0;  C0 f32 w jednostce SI wielkosci, C1 f32 bez wymiaru.
+#   Oba parametry device-specific z flaga 'calibration'.
+cal_coefficients:
+  c1_range: [0.5, 1.5]
+  pair_expiry_s: 600
+
+# =============================================================================
 #  UKLADY REKORDOW W TRANSFERACH SEGMENTOWANYCH
 # =============================================================================
 #  Ta sama klasa luki co przy zdarzeniach: rozmiary rekordow zyly wylacznie
@@ -791,6 +837,10 @@ capabilities:
              parametry TIME_SYNC_PERIOD i TIME_HOLDOVER" }
   - { name: TIME_SYNC_PRECISE,    bit: 21, status: provisional,
       desc: "Przyjmuje synchronizacje precyzyjna TIME_SYNC / TIME_FOLLOW_UP" }
+  # --- od rewizji 2.2 (ADR 0010) ---
+  - { name: CAL_POINT,            bit: 22,
+      desc: "Kalibracja torow liczona w wezle: CAL_POINT, parametr CAL_DATE,
+             calibration_channels w device.yaml" }
 
 # =============================================================================
 #  PARAMETRY UNIWERSALNE (id 0x01..0x0F) — ZAMROZONE id, typ i znaczenie
@@ -854,5 +904,14 @@ universal_params:
       desc: "Jak dlugo po utracie wzorca (fix, PPS) zrodlo nadaje dalej
              z flaga HOLDOVER. Po tym czasie milknie. 0 = milknie od razu." }
 
+  # --- od rewizji 2.2 (ADR 0010): data kalibracji. Obowiazkowy dla wezla
+  #     deklarujacego CAL_POINT, niedozwolony dla innych.
+  - { id: 0x0D, name: CAL_DATE,         type: u32, access: rw, storage: nv,
+      min: 0, max: 4294967295, default: 0, unit: "s", calibration: true,
+      capability: CAL_POINT, since: "2.2",
+      desc: "Czas UNIX ostatniej kalibracji torow. Wpisywany przez wezel przy
+             CAL_POINT B z RTC; 0, gdy zegar nie byl ustawiany od startu
+             (SET_TIME ani przyjete SET_TIME_SYNC). Recznie przy CAL_LOCK = 0." }
+
 reserved_universal_params:
-  - { first: 0x0D, last: 0x0F, desc: "Rezerwa warstwy uniwersalnej" }
+  - { first: 0x0E, last: 0x0F, desc: "Rezerwa warstwy uniwersalnej" }

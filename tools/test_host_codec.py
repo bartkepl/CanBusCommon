@@ -48,6 +48,33 @@ class Check:
         return ok
 
 
+def _common_revision() -> str:
+    sys.path.insert(0, str(ROOT / "protocol"))
+    import spec  # noqa: E402
+    return spec.load_common().revision
+
+
+def check_cal_point(chk) -> None:
+    """CAL_POINT (rewizja 2.2) na warstwie niezaleznej od urzadzenia."""
+    from mpcan.universal import protocol as u
+    print("\nKalibracja torow CAL_POINT (rewizja 2.2)")
+    codec = Codec(u)
+    fr = codec.decode(codec.cal_point(0x30, 0x12, 1, 24000))
+    chk(int(fr.opcode) == 0x23 and fr.arg == 0x12 and fr.data == bytes([1])
+        + (24000).to_bytes(4, "little", signed=True),
+        "CAL_POINT: opcode 0x23, ARG = wielkosc, 5 B: POINT, REF i32",
+        f"opcode 0x{int(fr.opcode):02X} arg 0x{fr.arg:02X} data {fr.data.hex()}")
+    r4 = codec.decode_cal_point((-1234).to_bytes(4, "little", signed=True))
+    r6 = codec.decode_cal_point((5000).to_bytes(4, "little", signed=True)
+                                + (17).to_bytes(2, "little"))
+    chk(r4 == {"x": -1234}, "odpowiedz 4 B: X bez SPREAD", f"{r4}")
+    chk(r6 == {"x": 5000, "spread": 17}, "odpowiedz 6 B: X i SPREAD", f"{r6}")
+    chk(codec.decode_cal_point(b"\x01\x02") == {},
+        "odpowiedz krotsza niz 4 B odrzucona")
+    chk(u.CAL_POINT_RESP_LEN == 6 and u.CAL_POINT_RESP_LEN_MIN == 4
+        and u.CAL_POINT_REQ_LEN == 5, "dlugosci ukladow CAL_POINT: 5 / 4..6 B")
+
+
 def load_proto(device_yaml: pathlib.Path, workdir: pathlib.Path):
     """Generuje protocol_gen do katalogu tymczasowego i importuje go."""
     proto_dir = workdir / "protocol"
@@ -136,8 +163,9 @@ def main() -> int:
 
         # --- wspolna os czasu (rewizja 2.1, ADR 0007) -----------------------
         print("\nWspolna os czasu (rewizja 2.1)")
-        chk(getattr(p, "STANDARD_REVISION", None) == "2.1",
-            "protocol_gen stempluje rewizje standardu 2.1",
+        rev = _common_revision()
+        chk(getattr(p, "STANDARD_REVISION", None) == rev,
+            f"protocol_gen stempluje rewizje standardu z common.yaml ({rev})",
             f"STANDARD_REVISION = {getattr(p, 'STANDARD_REVISION', None)!r}")
         chk(sync.arg == p.TIME_SOURCE_HOST,
             "SET_TIME_SYNC od hosta niesie w ARG adres hosta (0xFE)",
@@ -318,6 +346,8 @@ def main() -> int:
 
         cal = [x for x in p.PARAMS if x.calibration]
         chk(bool(cal), f"parametry kalibracyjne oznaczone flaga ({len(cal)} szt.)")
+
+    check_cal_point(chk)
 
     print("\n" + "=" * 72)
     if chk.failed:

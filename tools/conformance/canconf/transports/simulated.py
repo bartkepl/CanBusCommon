@@ -48,6 +48,10 @@ FAULTS = {
     "param_range":    ("TELEMETRY_PERIOD poza zakresem standardu", "PAR-008"),
     "param_type":     ("TELEMETRY_PERIOD zgloszony jako u8", "PAR-004"),
     "param_synth":    ("TELEMETRY_SYNTH ustawiony na 1", "PAR-011"),
+    "cal_date_missing": ("zgloszone CAL_POINT bez parametru CAL_DATE", "CAL-001"),
+    "cal_lock_ignored": ("CAL_POINT przyjety mimo CAL_LOCK = 1", "CAL-002"),
+    "cal_order":      ("CAL_POINT sprawdza CAL_LOCK przed ARG — nieznana "
+                       "wielkosc dostaje ERR_READONLY", "CAL-003"),
     "u32_signed":     ("granice u32 > INT32_MAX porownywane ze znakiem — "
                        "kazdy zapis odrzucony", "WR-010"),
     "sensor_id":      ("LIST_SENSORS podaje czujnik spoza rejestru", "SEN-002"),
@@ -140,12 +144,22 @@ class ReferenceNode:
             # device-specific u32 z granica > INT32_MAX (jak ALARM_DOSE
             # CanGeigerProbe) — pole int32_t tablicy C ma tu wzorzec ujemny.
             0x11: [100_000, "u32", 0b011],
+            # Kalibracja w wezle (rewizja 2.2): CAL_DATE uniwersalny i para
+            # wspolczynnikow toru VDDA (f32, kalibracyjne).
+            0x0D: [0, "u32", 0b111],                   # CAL_DATE
+            0x12: [0.0, "f32", 0b111],                 # CAL_VDDA_C0
+            0x13: [1.0, "f32", 0b111],                 # CAL_VDDA_C1
         }
+        if fault == "cal_date_missing":
+            del self.params[0x0D]
+        # Tory kalibrowane: id wielkosci -> (id C0, id C1).
+        self.cal_channels = {int(q["VDDA"]["id"]): (0x12, 0x13)}
+        self._cal_a: dict = {}
         # Granice parametrow urzadzenia (uniwersalne bierze ze standardu).
         self.device_ranges = {0x10: (0, 10_000), 0x11: (0, 4_000_000_000)}
         caps = ["TELEMETRY", "SENSORS", "PARAMS_NV", "RTC", "BOOTLOADER",
                 "TIME_SYNC", "LIST_PARAMS", "LIST_CHANNELS", "COUNTERS",
-                "SELF_TEST", "CAL_LOCK", "STATUS_EXT", "TIME_SOURCE"]
+                "SELF_TEST", "CAL_LOCK", "STATUS_EXT", "TIME_SOURCE", "CAL_POINT"]
         if fault == "caps_silent":
             caps.remove("COUNTERS")
         if fault == "sync_undeclared":
@@ -408,6 +422,9 @@ class ReferenceNode:
         if name == "WRITE_PARAM":
             return self._write_param(op, arg, data)
 
+        if name == "CAL_POINT":
+            return self._cal_point(op, arg, data)
+
         if name == "READ_AVG":
             if arg not in self.channels:
                 return self._respond(op, arg, 0x02)
@@ -503,6 +520,35 @@ class ReferenceNode:
         entry[0] = new
         self._respond(op, arg, 0x00)
         self._emit_event(0x0E, bytes([arg, 0]))             # CONFIG_CHANGED
+
+    def _cal_point(self, op: int, arg: int, data: bytes) -> None:
+        """CAL_POINT w kolejnosci kontroli normatywnej (rewizja 2.2, ADR 0010)."""
+        lock = bool(self.params[0x09][0])
+        if self.fault == "cal_order" and lock:
+            return self._respond(op, arg, 0x07)            # lock przed ARG
+        if arg not in self.cal_channels or len(data) != 5 or data[0] > 1:
+            return self._respond(op, arg, 0x02)
+        if lock and self.fault != "cal_lock_ignored":
+            return self._respond(op, arg, 0x07)
+        point = data[0]
+        ref = struct.unpack_from("<i", data, 1)[0]
+        x = 3300                                            # srednia nominalna, mV
+        if point == 0:
+            self._cal_a[arg] = (ref, x)
+            return self._respond(op, arg, 0x00, struct.pack("<iH", x, 4))
+        if arg not in self._cal_a:
+            return self._respond(op, arg, 0x08)
+        ref_a, x_a = self._cal_a.pop(arg)
+        if x == x_a:
+            return self._respond(op, arg, 0x03)
+        c1 = (ref - ref_a) / (x - x_a)
+        c0 = (ref_a - c1 * x_a) / 1000.0
+        c0_id, c1_id = self.cal_channels[arg]
+        self.params[c0_id][0], self.params[c1_id][0] = c0, c1
+        self.params[0x0D][0] = int(time.time())
+        self._respond(op, arg, 0x00, struct.pack("<iH", x, 4))
+        for pid in (c1_id, c0_id, 0x0D):
+            self._emit_event(0x0E, bytes([pid, 0]))
 
     def _read_sensor(self, op: int, arg: int) -> None:
         status = dict(self.sensors).get(arg)

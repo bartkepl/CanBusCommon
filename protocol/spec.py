@@ -48,6 +48,16 @@ def layout_len(fields: list, base_only: bool = False) -> int:
     """
     return sum(CTYPE_SIZE[f["ctype"]] * f.get("len", 1) for f in fields
                if not (base_only and f.get("since")))
+
+
+def layout_min_len(fields: list) -> int:
+    """Dlugosc ukladu bez pol opcjonalnych ('optional: true', od rewizji 2.2).
+
+    Pole opcjonalne lezy na koncu ukladu; wezel moze je pominac, a odbiorca
+    przyjmuje kazda dlugosc od layout_min_len do layout_len.
+    """
+    return sum(CTYPE_SIZE[f["ctype"]] * f.get("len", 1) for f in fields
+               if not f.get("optional"))
 PY_STRUCT = {"u8": "B", "u16": "H", "u32": "I", "i16": "h", "i32": "i", "f32": "f"}
 
 
@@ -163,6 +173,9 @@ class DeviceSpec:
     quantities: list[dict] = field(default_factory=list)
     # Czujniki rozwiazane z nazw na wpisy rejestru typow czujnikow.
     sensors: list[dict] = field(default_factory=list)
+    # Tory kalibrowane przez CAL_POINT (rewizja 2.2): wpis rejestru wielkosci
+    # + nazwy parametrow C0/C1 z device_params.
+    calibration_channels: list[dict] = field(default_factory=list)
 
     @property
     def name(self) -> str:
@@ -329,6 +342,20 @@ def load_device(device_yaml: pathlib.Path, base: Common | None = None) -> Device
                 )
             used.setdefault(qname, base.quantities[qname])
     spec.quantities = sorted(used.values(), key=lambda q: q["id"])
+
+    # Tory kalibrowane (rewizja 2.2, ADR 0010): wielkosc z rejestru, wspolczynniki
+    # jako NAZWY parametrow urzadzenia. Spojnosc (typ, flaga, zakres) sprawdza
+    # walidator — tu tylko rozwiazanie nazw.
+    for ent in raw.get("calibration_channels") or []:
+        qname = ent.get("quantity")
+        if qname not in base.quantities:
+            raise SystemExit(
+                f"{device_yaml}: calibration_channels: wielkosc '{qname}' nie "
+                f"istnieje w registry/quantities.yaml"
+            )
+        spec.calibration_channels.append(
+            {"quantity": base.quantities[qname], "c0": ent.get("c0"),
+             "c1": ent.get("c1")})
 
     return spec
 

@@ -114,6 +114,10 @@ PROBE_POLICY: dict = {
     "WRITE_PARAM": ProbePolicy(
         Level.READONLY,
         "pusty ladunek nie niesie wartosci do zapisania — wezel musi odrzucic"),
+    "CAL_POINT": ProbePolicy(
+        Level.READONLY,
+        "pusty ladunek (wymagane 5 B) — wezel musi odrzucic kodem "
+        "ERR_BAD_PARAM, zanim sprawdzi cokolwiek innego (rewizja 2.2)"),
     "SET_TIME": ProbePolicy(
         Level.READONLY,
         "pusty ladunek nie niesie chwili do ustawienia — wezel musi odrzucic"),

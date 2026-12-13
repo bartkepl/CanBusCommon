@@ -108,7 +108,11 @@ implementacja bywa pomijana, a które są wymagane:
   wypełnione jawnie (nie zerami z bufora) oraz bit `TIME_SYNCED` w
   `HEARTBEAT`;
 - węzeł deklarujący `TIME_SOURCE` implementuje parametry `TIME_SYNC_PERIOD`
-  i `TIME_HOLDOVER` oraz wymagania [wzorca czasu](czas.md#wzorzec-czasu).
+  i `TIME_HOLDOVER` oraz wymagania [wzorca czasu](czas.md#wzorzec-czasu);
+- od rewizji 2.2 węzeł kalibrujący tory w sobie deklaruje `CAL_POINT`,
+  sekcję `calibration_channels` i parametr `CAL_DATE` (0x0D). Komendę
+  obsługuje w [normatywnej kolejności kontroli](komendy.md#cal_point-0x23-od-rewizji-22)
+  ([ADR 0010](adr/0010-kalibracja-w-wezle.md)).
 
 Każdy z tych punktów (poza retransmisją, wykrytą przeglądem konfiguracji
 w 2026-11) odpowiada usterce wykrytej podczas migracji pierwszego

@@ -71,6 +71,7 @@ GROUPS = {
     "SYN": "Wspólna oś czasu",
     "TIM": "Czasy",
     "WR": "Zapisy z przywróceniem",
+    "CAL": "Kalibracja torów (CAL_POINT, rewizja 2.2)",
     "DIS": "Operacje nieodwracalne",
 }
 
@@ -952,9 +953,42 @@ _DIS = [
        "czasu albo węzeł jest wcześniejszej rewizji."),
 ]
 
+# --------------------------------------------------------------------------- #
+#  CAL — kalibracja torow liczona w wezle (rewizja 2.2, ADR 0010)
+# --------------------------------------------------------------------------- #
+_CAL = [
+    _c("CAL-001", "Węzeł z CAL_POINT ma parametr CAL_DATE", Level.READONLY,
+       ["common.yaml: universal_params/CAL_DATE", "docs/adr/0010-kalibracja-w-wezle.md"],
+       "Data ostatniej kalibracji jest dla hosta generycznego jedynym śladem, "
+       "czy i kiedy tor kalibrowano. Bez wspólnego numeru każdy węzeł chowa ją "
+       "pod innym identyfikatorem.",
+       "LIST_PARAMS zawiera 0x0D typu u32, zapisywalny, z flagą kalibracyjną."),
+    _c("CAL-002", "CAL_POINT przy CAL_LOCK = 1 jest odrzucany", Level.WRITE,
+       ["common.yaml: common_practice_opcodes/CAL_POINT",
+        "common.yaml: universal_params/CAL_LOCK"],
+       "Kalibracja zmienia metrologię węzła tak samo jak zapis współczynnika, "
+       "więc podlega tej samej blokadzie. Tester wysyła tylko punkt A, który "
+       "niczego nie zapisuje.",
+       "Dla kanałów z LIST_CHANNELS punkt A daje ERR_READONLY (tor kalibrowany) "
+       "albo ERR_BAD_PARAM (pozostałe), co najmniej raz ERR_READONLY."),
+    _c("CAL-003", "CAL_POINT dla wielkości spoza torów daje ERR_BAD_PARAM",
+       Level.WRITE, ["common.yaml: common_practice_opcodes/CAL_POINT"],
+       "Kolejność kontroli jest normatywna: błędny argument rozpoznaje się "
+       "przed blokadą. Dzięki temu host odróżnia „nie ten tor” od „zablokowane” "
+       "niezależnie od stanu CAL_LOCK.",
+       "Punkt A z ARG 0x00 (wielkość zarezerwowana) daje ERR_BAD_PARAM."),
+    _c("CAL-004", "Punkt B bez punktu A jest odrzucany", Level.FULL,
+       ["common.yaml: common_practice_opcodes/CAL_POINT"],
+       "Punkt B bez A policzyłby współczynniki z przypadkowej pary. Kontrola "
+       "wymaga CAL_LOCK = 0 ustawionego przez operatora; tester robi migawkę "
+       "parametrów kalibracyjnych i przywraca je po próbie.",
+       "Punkt B pierwszego toru kalibrowanego daje ERR_NOT_READY, a parametry "
+       "kalibracyjne się nie zmieniają."),
+]
+
 CHECKS: dict = {}
 for _group in (_ID, _CAP, _CMD, _PAR, _SEN, _CHN, _ERR, _STR, _ADR, _TLM,
-               _EVT, _SYN, _TIM, _WR, _DIS):
+               _EVT, _SYN, _TIM, _WR, _CAL, _DIS):
     for _chk in _group:
         if _chk.id in CHECKS:
             raise AssertionError(f"Zduplikowany identyfikator kontroli: {_chk.id}")

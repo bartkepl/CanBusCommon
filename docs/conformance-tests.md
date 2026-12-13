@@ -1194,6 +1194,41 @@ Wartość, którą węzeł sam podał, mieści się w jego granicach. Odmowa ozn
 Źródło wymagania: `docs/integracja.md#6-aplikacja-firmware`, `common.yaml: universal_opcodes/WRITE_PARAM`
 
 
+### CAL — Kalibracja torów (CAL_POINT, rewizja 2.2)
+
+#### `CAL-001` Węzeł z CAL_POINT ma parametr CAL_DATE
+
+**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** LIST_PARAMS zawiera 0x0D typu u32, zapisywalny, z flagą kalibracyjną.
+
+Data ostatniej kalibracji jest dla hosta generycznego jedynym śladem, czy i kiedy tor kalibrowano. Bez wspólnego numeru każdy węzeł chowa ją pod innym identyfikatorem.
+
+Źródło wymagania: `common.yaml: universal_params/CAL_DATE`, `docs/adr/0010-kalibracja-w-wezle.md`
+
+#### `CAL-002` CAL_POINT przy CAL_LOCK = 1 jest odrzucany
+
+**Poziom:** zapis &nbsp;&nbsp; **Kryterium:** Dla kanałów z LIST_CHANNELS punkt A daje ERR_READONLY (tor kalibrowany) albo ERR_BAD_PARAM (pozostałe), co najmniej raz ERR_READONLY.
+
+Kalibracja zmienia metrologię węzła tak samo jak zapis współczynnika, więc podlega tej samej blokadzie. Tester wysyła tylko punkt A, który niczego nie zapisuje.
+
+Źródło wymagania: `common.yaml: common_practice_opcodes/CAL_POINT`, `common.yaml: universal_params/CAL_LOCK`
+
+#### `CAL-003` CAL_POINT dla wielkości spoza torów daje ERR_BAD_PARAM
+
+**Poziom:** zapis &nbsp;&nbsp; **Kryterium:** Punkt A z ARG 0x00 (wielkość zarezerwowana) daje ERR_BAD_PARAM.
+
+Kolejność kontroli jest normatywna: błędny argument rozpoznaje się przed blokadą. Dzięki temu host odróżnia „nie ten tor” od „zablokowane” niezależnie od stanu CAL_LOCK.
+
+Źródło wymagania: `common.yaml: common_practice_opcodes/CAL_POINT`
+
+#### `CAL-004` Punkt B bez punktu A jest odrzucany
+
+**Poziom:** pelny &nbsp;&nbsp; **Kryterium:** Punkt B pierwszego toru kalibrowanego daje ERR_NOT_READY, a parametry kalibracyjne się nie zmieniają.
+
+Punkt B bez A policzyłby współczynniki z przypadkowej pary. Kontrola wymaga CAL_LOCK = 0 ustawionego przez operatora; tester robi migawkę parametrów kalibracyjnych i przywraca je po próbie.
+
+Źródło wymagania: `common.yaml: common_practice_opcodes/CAL_POINT`
+
+
 ### DIS — Operacje nieodwracalne
 
 #### `DIS-001` Węzeł nie odpowiada na rozgłoszeniowe SET_TIME_SYNC
@@ -1253,7 +1288,7 @@ Rozgłoszenie z DIS-001 niesie w ARG adres hosta (0xFE). Węzeł rewizji 2.1 odn
 Źródło wymagania: `common.yaml: universal_opcodes/SET_TIME_SYNC`, `common.yaml: status_ext_layout`, `docs/czas.md`
 
 
-**Razem 122 kontroli.**
+**Razem 126 kontroli.**
 
 ### Polityka sondowania komend
 
@@ -1283,6 +1318,7 @@ Obecność komendy ustala się, wysyłając ją z **pustym ładunkiem** i patrz�
 | `0x20` GET_STATUS_EXT | odczyt | odczyt bez skutkow ubocznych |
 | `0x21` SELF_TEST | zapis | brak bajtu zabezpieczajacego: sonda JEST uruchomieniem autotestu, ktory moze wstrzymac pomiary |
 | `0x22` CLEAR_COUNTERS | zapis | brak bajtu zabezpieczajacego: sonda JEST wyzerowaniem licznikow |
+| `0x23` CAL_POINT | odczyt | pusty ladunek (wymagane 5 B) — wezel musi odrzucic kodem ERR_BAD_PARAM, zanim sprawdzi cokolwiek innego (rewizja 2.2) |
 
 ### Pokrycie bitów CAPABILITIES
 
@@ -1312,6 +1348,7 @@ Kontrole `CAP-010` i `CAP-011` zestawiają każdy bit bitmapy z tym, co węzeł 
 | 19 | `LIGHTNING` | —nierozstrzygalne: funkcja device-specific |
 | 20 | `TIME_SOURCE` | parametry `0x0B` |
 | 21 | `TIME_SYNC_PRECISE` | —nierozstrzygalne: odbior synchronizacji precyzyjnej nie ma objawu na magistrali; zdolnosc ma status provisional |
+| 22 | `CAL_POINT` | komendy `CAL_POINT` |
 
 ### Poza zasięgiem testu automatycznego
 

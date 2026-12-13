@@ -164,11 +164,15 @@ def _build() -> types.ModuleType:
     # --- uklady pol ----------------------------------------------------------
     for label, key in (("STATUS", "status_layout"), ("STATUS_EXT", "status_ext_layout"),
                        ("COUNTERS", "counters_layout"), ("INFO", "info_layout"),
-                       ("TIME", "time_layout"), ("TIME_SYNC", "time_sync_layout")):
+                       ("TIME", "time_layout"), ("TIME_SYNC", "time_sync_layout"),
+                       ("CAL_POINT_REQ", "cal_point_request_layout"),
+                       ("CAL_POINT_RESP", "cal_point_response_layout")):
         fields = c.get(key) or []
         setattr(m, f"{label}_LEN", _spec.layout_len(fields))
         if any(f.get("since") for f in fields):
             setattr(m, f"{label}_LEN_BASE", _spec.layout_len(fields, base_only=True))
+        if any(f.get("optional") for f in fields):
+            setattr(m, f"{label}_LEN_MIN", _spec.layout_min_len(fields))
         for f in fields:
             setattr(m, f"{label}_OFF_{f['name']}", f["offset"])
 

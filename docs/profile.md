@@ -93,6 +93,7 @@ wkompilowanej wiedzy o typie urządzenia.
 | 19 | `LIGHTNING` | |
 | 20 | `TIME_SOURCE` | wzorzec czasu: nadaje `SET_TIME_SYNC` z własnym adresem w `ARG`; parametry `TIME_SYNC_PERIOD`, `TIME_HOLDOVER` (od 2.1) |
 | 21 | `TIME_SYNC_PRECISE` | przyjmuje synchronizację precyzyjną `TIME_SYNC` / `TIME_FOLLOW_UP` — **provisional** (od 2.1) |
+| 22 | `CAL_POINT` | kalibracja torów liczona w węźle: komenda `CAL_POINT` (0x23), parametr `CAL_DATE` (0x0D), `calibration_channels` (od 2.2) |
 
 Przypisanie bitu do komend jest od rewizji 2.1 daną: pole `capability:` przy
 wpisie komendy w `common.yaml`. Tester zgodności czyta je stamtąd, zamiast

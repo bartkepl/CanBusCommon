@@ -58,6 +58,12 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
       `TIME_SYNC_PERIOD` i `TIME_HOLDOVER`, nadaje `SET_TIME_SYNC` z własnym
       adresem w `ARG` i pełnym ładunkiem 7 B, milczy bez wzorca i milknie,
       słysząc lepsze źródło.
+- [ ] *(rewizja 2.2, tylko węzeł z `CAL_POINT`)* `CAL_POINT` (0x23)
+      sprawdza w kolejności `ERR_BAD_PARAM` → `ERR_READONLY` →
+      `ERR_NOT_READY` → `ERR_OUT_OF_RANGE`, a po punkcie B wpisuje C1, C0
+      i `CAL_DATE` (0x0D) z `CONFIG_CHANGED`. `calibration_channels`
+      w `device.yaml` wskazuje parametry kalibracyjne f32
+      (canconf `CAL-001`–`CAL-004`, ADR 0010).
 - [ ] Identyfikatory kanałów telemetrii są identyfikatorami wielkości
       z `protocol/registry/quantities.yaml` — żaden kanał nie ma numeru
       nadanego lokalnie, poza rejestrem.

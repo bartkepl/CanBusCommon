@@ -225,7 +225,8 @@ def validate_common(base: spec_mod.Common, rep: Report) -> None:
     # Dziura albo nachodzenie pol = host czyta smieci pod wlasciwa nazwa.
     for layout_name in ("info_layout", "status_layout", "status_ext_layout",
                         "counters_layout", "telemetry_payload", "time_layout",
-                        "time_sync_layout", "read_avg_layout"):
+                        "time_sync_layout", "read_avg_layout",
+                        "cal_point_request_layout", "cal_point_response_layout"):
         layout = c.get(layout_name)
         if not layout:
             continue
@@ -257,6 +258,33 @@ def validate_common(base: spec_mod.Common, rep: Report) -> None:
     rep.check(not zle_since,
               "Pola z nowszej rewizji ('since') dopisane wylacznie na koncu ukladu",
               f"pole starsze za polem dopisanym: {', '.join(zle_since)}")
+
+    # Pola opcjonalne (od rewizji 2.2) tak samo: wylacznie na koncu. Odbiorca
+    # rozpoznaje ich brak po dlugosci, wiec pole obowiazkowe za opcjonalnym
+    # nie mialoby stalego offsetu.
+    zle_opt = []
+    for layout_name, layout in sorted(c.items()):
+        if not (isinstance(layout, list) and layout and isinstance(layout[0], dict)
+                and "offset" in layout[0]):
+            continue
+        widziane = False
+        for f in layout:
+            if f.get("optional"):
+                widziane = True
+            elif widziane:
+                zle_opt.append(f"{layout_name}.{f['name']}")
+    rep.check(not zle_opt,
+              "Pola opcjonalne leza wylacznie na koncu ukladu",
+              f"pole obowiazkowe za opcjonalnym: {', '.join(zle_opt)}")
+
+    # CAL_POINT (rewizja 2.2): zadanie i odpowiedz w jednej ramce.
+    if c.get("cal_point_request_layout"):
+        rq = spec_mod.layout_len(c["cal_point_request_layout"])
+        rs = spec_mod.layout_len(c["cal_point_response_layout"])
+        rep.check(rq <= c["meta"]["can"]["max_dlc"]
+                  and rs <= int(c["response_max_data"]),
+                  f"CAL_POINT miesci sie w jednej ramce (zadanie {rq} B, "
+                  f"odpowiedz {rs} B <= {c['response_max_data']} B)")
 
     # GET_TIME/SET_TIME: wezly sprawdzaja dlugosc >= 7, uklad zamrozony w calosci.
     if c.get("time_layout"):
@@ -580,6 +608,50 @@ def validate_device(dev: spec_mod.DeviceSpec, rep: Report) -> None:
              "liczby int32 - wezel MUSI porownywac typy bez znaku jako "
              "uint32_t (docs/integracja.md §6, canconf WR-010)")
 
+    # --- tory kalibrowane (rewizja 2.2, ADR 0010) ----------------------------
+    # CAL_POINT bez listy torow = host nie wie, co wolno kalibrowac; lista bez
+    # zdolnosci = deklaracja martwa. Wspolczynniki musza byc parametrami
+    # kalibracyjnymi f32 — inaczej CAL_LOCK ich nie chroni, a host generyczny
+    # zapisze je jako liczby calkowite.
+    has_cal = "CAL_POINT" in declared_caps
+    chans = dev.calibration_channels
+    rep.check(has_cal == bool(chans),
+              "CAL_POINT w CAPABILITIES wtedy i tylko wtedy, gdy jest "
+              "sekcja calibration_channels",
+              "zdolnosc bez torow" if has_cal else "tory bez zdolnosci CAL_POINT")
+    if chans:
+        byname = {p_["name"]: p_ for p_ in dev.device_params}
+        lo_c1, hi_c1 = (c.get("cal_coefficients") or {}).get("c1_range", [0.5, 1.5])
+        zle_cal, szer = [], []
+        qs = [ch["quantity"]["id"] for ch in chans]
+        if _dups(qs):
+            zle_cal.append(f"powtorzona wielkosc: {_hx(_dups(qs))}")
+        for ch in chans:
+            qn = ch["quantity"]["name"]
+            for role in ("c0", "c1"):
+                pn = ch.get(role)
+                prm = byname.get(pn)
+                if prm is None:
+                    zle_cal.append(f"{qn}.{role}: parametr '{pn}' nie istnieje "
+                                   f"w device_params")
+                    continue
+                if prm.get("type") != "f32":
+                    zle_cal.append(f"{qn}.{role} = {pn}: typ {prm.get('type')}, "
+                                   f"wymagany f32")
+                if not prm.get("calibration"):
+                    zle_cal.append(f"{qn}.{role} = {pn}: brak flagi calibration")
+                if prm.get("access") != "rw" or prm.get("storage") != "nv":
+                    zle_cal.append(f"{qn}.{role} = {pn}: wymagane rw i nv")
+                if role == "c1" and prm.get("type") == "f32" and not (
+                        lo_c1 <= float(prm["min"]) and float(prm["max"]) <= hi_c1
+                        and float(prm["min"]) <= 1.0 <= float(prm["max"])):
+                    szer.append(f"{pn}: {prm['min']}..{prm['max']} "
+                                f"(konwencja {lo_c1}..{hi_c1}, z 1,0)")
+        rep.check(not zle_cal, "Tory kalibrowane wskazuja parametry kalibracyjne "
+                               "f32 rw/nv", "\n".join(zle_cal))
+        rep.warn(not szer, "Zakres C1 torow kalibrowanych zgodny z konwencja",
+                 "\n".join(szer))
+
     # --- telemetria ---------------------------------------------------------
     ch_ids = [q["id"] for q in dev.telemetry]
     rep.check(not _dups(ch_ids), "Kanaly telemetrii sa unikalne",
@@ -659,13 +731,30 @@ def validate_csharp_host(devices: list[spec_mod.DeviceSpec], rep: Report) -> Non
                 cs_bits[_norm_cap(name)] = int(shift)
         yaml_bits = {c["name"]: c["bit"]
                      for c in (devices[0].base.common.get("capabilities") or [])}
-        rozjazd = sorted(f"{n}: YAML bit {b}, C# bit {cs_bits.get(_norm_cap(n))}"
-                         for n, b in yaml_bits.items()
-                         if cs_bits.get(_norm_cap(n)) != b)
+        # Zly numer bitu myli dekodowanie zawsze. Brak wpisu szkodzi dopiero,
+        # gdy zdolnosc deklaruje jakis wezel (symulator nie zbuduje jego maski,
+        # co i tak wykazuje kontrola 2). Zdolnosc nowej rewizji, ktorej nie
+        # uzywa jeszcze zaden wezel, moze poczekac na host — ostrzezenie.
+        uzywane = {_norm_cap(cp) for d in devices
+                   for cp in d.device.get("capabilities", [])}
+        rozjazd, czeka = [], []
+        for n, b in sorted(yaml_bits.items()):
+            cb = cs_bits.get(_norm_cap(n))
+            if cb == b:
+                continue
+            if cb is None and _norm_cap(n) not in uzywane:
+                czeka.append(f"{n} (bit {b})")
+            else:
+                rozjazd.append(f"{n}: YAML bit {b}, C# bit {cb}")
         rep.check(not rozjazd,
                   f"Wyliczenie DeviceCapability zgodne z warstwa wspolna "
                   f"({len(yaml_bits)} zdolnosci)",
                   "; ".join(rozjazd))
+        rep.warn(not czeka,
+                 "DeviceCapability zna wszystkie zdolnosci warstwy wspolnej",
+                 "brak w C#: " + ", ".join(czeka) + " — zadna z nich nie jest "
+                 "jeszcze deklarowana przez wezel; dopisac w CanSensorHub przed "
+                 "pierwszym wezlem, ktory ja zadeklaruje")
 
     # 2. Maski per-wezel wobec 'capabilities' w device.yaml danego wezla.
     for dev in devices:

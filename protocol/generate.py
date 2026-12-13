@@ -236,6 +236,11 @@ def gen_h(dev: spec_mod.DeviceSpec) -> str:
             base = spec_mod.layout_len(fields, base_only=True)
             a(f"#define {P}_{prefix}_LEN_BASE {base}u  /* bez pol od rewizji "
               f"{', '.join(sorted({f['since'] for f in fields if f.get('since')}))} */")
+        # Uklad z polem opcjonalnym (od rewizji 2.2): najkrotsza dopuszczalna
+        # dlugosc. Odbiorca przyjmuje kazda od _LEN_MIN do _LEN.
+        if any(f.get("optional") for f in fields):
+            a(f"#define {P}_{prefix}_LEN_MIN {spec_mod.layout_min_len(fields)}u"
+              f"  /* bez pol opcjonalnych */")
         for f in fields:
             a(f"#define {P}_{prefix}_OFF_{f['name']} {f['offset']}u")
         for fl in flags or []:
@@ -349,6 +354,16 @@ def gen_h(dev: spec_mod.DeviceSpec) -> str:
                 a(f"#define {P}_TIME_SYNC_{key.upper()} {int(ts[key])}u")
         a("")
 
+    if "CAL_POINT" in dev.device.get("capabilities", []):
+        a("/* ---- CAL_POINT: kalibracja torow liczona w wezle (rewizja 2.2) ---- */")
+        layout("CAL_POINT_REQ", "cal_point_request", c["cal_point_request_layout"])
+        field_values("CAL_POINT_REQ", c["cal_point_request_layout"])
+        layout("CAL_POINT_RESP", "cal_point_response", c["cal_point_response_layout"])
+        cc = c.get("cal_coefficients") or {}
+        if "pair_expiry_s" in cc:
+            a(f"#define {P}_CAL_PAIR_EXPIRY_S {int(cc['pair_expiry_s'])}u")
+        a("")
+
     a("/* ---- Rekordy transferow segmentowanych ---- */")
     a(f"#define {P}_STREAM_MAX_PAYLOAD {c['stream_header']['max_payload']}u")
     for rec_name, fields in (c.get("record_layouts") or {}).items():
@@ -454,6 +469,16 @@ def gen_h(dev: spec_mod.DeviceSpec) -> str:
         a(f"#define {P}_CHANNEL_COUNT {len(dev.telemetry)}u")
         a(f"extern const uint8_t {p}_channel_ids[{P}_CHANNEL_COUNT];")
         a("")
+    if dev.calibration_channels:
+        a("/* Tory kalibrowane przez CAL_POINT: y = C1 * y_nom + C0 (ADR 0010). */")
+        a("typedef struct {")
+        a("  uint8_t qty;      /* id wielkosci = ARG komendy CAL_POINT */")
+        a("  uint8_t c0_id;    /* parametr C0, f32, jednostka SI wielkosci */")
+        a("  uint8_t c1_id;    /* parametr C1, f32, bez wymiaru */")
+        a(f"}} {p}_cal_channel_t;")
+        a(f"#define {P}_CAL_CHANNEL_COUNT {len(dev.calibration_channels)}u")
+        a(f"extern const {p}_cal_channel_t {p}_cal_channels[{P}_CAL_CHANNEL_COUNT];")
+        a("")
 
     a("#ifdef __cplusplus")
     a("}")
@@ -493,6 +518,14 @@ def gen_c(dev: spec_mod.DeviceSpec) -> str:
     if dev.telemetry:
         ids = ", ".join(f"{P}_CH_{q['name']}" for q in dev.telemetry)
         a(f"const uint8_t {p}_channel_ids[{P}_CHANNEL_COUNT] = {{ {ids} }};")
+        a("")
+    if dev.calibration_channels:
+        a(f"const {p}_cal_channel_t {p}_cal_channels[{P}_CAL_CHANNEL_COUNT] = {{")
+        for cc in dev.calibration_channels:
+            q = cc["quantity"]
+            a(f"  {{ 0x{q['id']:02X}u /* {q['name']} */, {P}_PARAM_{cc['c0']}, "
+              f"{P}_PARAM_{cc['c1']} }},")
+        a("};")
         a("")
 
     scales = {q["name"]: q["scale"] for q in dev.quantities}
@@ -664,6 +697,8 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
         ("READ_AVG", "read_avg_layout", []),
         ("TIME", "time_layout", []),
         ("TIME_SYNC", "time_sync_layout", []),
+        ("CAL_POINT_REQ", "cal_point_request_layout", []),
+        ("CAL_POINT_RESP", "cal_point_response_layout", []),
     ):
         fields = c.get(key)
         if not fields:
@@ -671,6 +706,8 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
         a(f"{label}_LEN = {spec_mod.layout_len(fields)}")
         if any(f.get("since") for f in fields):
             a(f"{label}_LEN_BASE = {spec_mod.layout_len(fields, base_only=True)}")
+        if any(f.get("optional") for f in fields):
+            a(f"{label}_LEN_MIN = {spec_mod.layout_min_len(fields)}")
         for f in fields:
             a(f"{label}_OFF_{f['name']} = {f['offset']}")
         for prefix, fkey in flagsets:
@@ -691,6 +728,13 @@ def gen_py(dev: spec_mod.DeviceSpec) -> str:
     for key in ("legacy_min_len", "silence_periods", "valid_s", "follow_up_window_ms"):
         if key in ts:
             a(f"TIME_SYNC_{key.upper()} = {int(ts[key])}")
+    a("")
+    a("# Tory kalibrowane przez CAL_POINT (rewizja 2.2): id wielkosci -> (C0, C1).")
+    a("CAL_CHANNELS = {")
+    for cc in dev.calibration_channels:
+        q = cc["quantity"]
+        a(f"    0x{q['id']:02X}: ({cc['c0']!r}, {cc['c1']!r}),   # {q['name']}")
+    a("}")
     a("")
     a("# Status kazdego numeru zakresu bootloadera (ADR 0006).")
     a("BOOTLOADER_OPCODES = {")

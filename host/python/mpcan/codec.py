@@ -289,6 +289,32 @@ class Codec:
     def get_counters(self, node) -> Frame:
         return self.request(node, self.proto.ReqOp.GET_COUNTERS)
 
+    # --- kalibracja torow (rewizja 2.2, ADR 0010) ----------------------------
+    def cal_point(self, node, quantity, point, ref) -> Frame:
+        """CAL_POINT: punkt A (0) albo B (1) toru `quantity`; `ref` = wskazanie
+        wzorca w jednostkach wielkosci (wartosc skalowana, i32).
+
+        Komenda powszechnej praktyki — wysylac tylko do wezla, ktory deklaruje
+        zdolnosc CAL_POINT. Wezel starszej rewizji odpowie ERR_UNKNOWN_CMD.
+        """
+        p = self.proto
+        data = bytearray(p.CAL_POINT_REQ_LEN)
+        data[p.CAL_POINT_REQ_OFF_POINT] = int(point) & 0xFF
+        struct.pack_into("<i", data, p.CAL_POINT_REQ_OFF_REF, int(ref))
+        return self.request(node, p.ReqOp.CAL_POINT, int(quantity), bytes(data))
+
+    def decode_cal_point(self, data: bytes) -> dict:
+        """Odpowiedz OK na CAL_POINT: X i32 zawsze, SPREAD u16 opcjonalnie
+        (4 albo 6 B). Brak SPREAD to brak klucza w wyniku, nie zero."""
+        p, d = self.proto, bytes(data)
+        if len(d) < p.CAL_POINT_RESP_LEN_MIN:
+            return {}
+        out = {"x": struct.unpack_from("<i", d, p.CAL_POINT_RESP_OFF_X)[0]}
+        off = p.CAL_POINT_RESP_OFF_SPREAD
+        if len(d) >= off + 2:
+            out["spread"] = struct.unpack_from("<H", d, off)[0]
+        return out
+
     def set_time_sync(self, unix_s: int, ms: int = 0, source: int | None = None,
                       quality: int = 0) -> Frame:
         """Rozgloszenie wspolnej osi czasu (common.yaml: time_sync_layout).

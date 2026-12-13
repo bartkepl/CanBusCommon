@@ -57,6 +57,13 @@ Od rewizji 2.1 dochodzą:
 | `is_time_sync_event(ev)` | czy zdarzenie należy do synchronizacji precyzyjnej — takie zdarzenia nie trafiają do dziennika alarmów |
 | `decode_time_sync_event`, `decode_time_follow_up` | ładunki `TIME_SYNC` i `TIME_FOLLOW_UP` (status provisional) |
 
+Od rewizji 2.2 ([ADR 0010](adr/0010-kalibracja-w-wezle.md)):
+
+| Metoda | Co robi |
+|---|---|
+| `cal_point(node, quantity, point, ref)` | żądanie `CAL_POINT` (0x23): punkt A (0) albo B (1), `ref` w jednostkach wielkości |
+| `decode_cal_point(data)` | odpowiedź OK: `x` zawsze, `spread` tylko w odpowiedzi 6 B |
+
 Węzeł wzorcowy czasu nadaje `SET_TIME_SYNC` jako `REQUEST` — `decode()`
 zwraca je jako `Request` z `node = 0xFF` i adresem źródła w `arg`.
 

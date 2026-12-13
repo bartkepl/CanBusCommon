@@ -71,6 +71,7 @@ nav:
       - 0007 — Wspólna oś czasu: adr/0007-wspolna-os-czasu.md
       - 0008 — Retransmisja CAN: adr/0008-retransmisja-can.md
       - 0009 — Taktowanie bitu CAN: adr/0009-taktowanie-bitu-can.md
+      - 0010 — Kalibracja w węźle: adr/0010-kalibracja-w-wezle.md
 
 markdown_extensions:
   - admonition

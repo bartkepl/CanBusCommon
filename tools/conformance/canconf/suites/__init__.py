@@ -17,6 +17,7 @@ przez poprzednie:
     stream        postac transferow i zachowanie pod obciazeniem
     addressing    filtracja adresu i wykrywanie konfliktu
     writes        zapisy z przywroceniem (poziom WRITE)
+    calibration   CAL_POINT i CAL_DATE (rewizja 2.2), tylko przy zdolnosci
     disruptive    operacje nieodwracalne (poziom FULL)
     passive       telemetria, zdarzenia i czasy — na materiale zebranym przez
                   CALY przebieg, uzupelnionym oknem obserwacji na koncu
@@ -27,8 +28,9 @@ wiecej materialu ma czesc bierna — bez wydluzania calosci.
 """
 from __future__ import annotations
 
-from . import (addressing, capabilities, channels, commands, disruptive,
-               errors, identity, params, passive, sensors, stream, writes)
+from . import (addressing, calibration, capabilities, channels, commands,
+               disruptive, errors, identity, params, passive, sensors, stream,
+               writes)
 
 SUITES = [
     identity,
@@ -41,6 +43,7 @@ SUITES = [
     stream,
     addressing,
     writes,
+    calibration,
     disruptive,
 ]
 
