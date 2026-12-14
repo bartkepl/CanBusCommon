@@ -24,7 +24,7 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 | 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg [`TODO.md`](../TODO.md) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
 | R2.1 | Rewizja 2.1 standardu: bootloader wyłącznie CAN, wspólna oś czasu i węzeł wzorcowy czasu | **warstwa wspólna gotowa** (2026-11-15) — węzły według [Rewizja 2.1](#rewizja-21-standardu-2026-11-15) |
 | R2.2 | Rewizja 2.2: granice u32, taktowanie bitu CAN, `CAL_POINT`/`CAL_DATE` wspólne, wspólna baza firmware `firmware/` | **warstwa wspólna gotowa** (2026-12-14) — węzły według [Rewizja 2.2](#rewizja-22-standardu-2026-12-14) |
-| P | Standard niezależny od platformy, wydzielenie `wsc_*`, publikacja repozytorium | **odłożone** (2026-12-14) — możliwości i kwestie: [Odłożone](#odłożone-standard-niezależny-od-platformy-i-publikacja-repozytorium-2026-12-14) |
+| P | Standard niezależny od platformy, podział na standard i `platforms/<producent>/<rodzina>/`, publikacja repozytorium | **odłożone** (2026-12-14) — kierunek wybrany, [ADR 0012](docs/adr/0012-standard-i-realizacje-platformowe.md) proponowana, czeka na akceptację; [Odłożone](#odłożone-standard-niezależny-od-platformy-i-publikacja-repozytorium-2026-12-14) |
 
 ## Odłożone: standard niezależny od platformy i publikacja repozytorium (2026-12-14)
 
@@ -55,7 +55,30 @@ na linii. Warunek: zmiany nie mogą zepsuć istniejącego ekosystemu.
   daje nieaktualne `generate --check` w węzłach po podbiciu (kod bez zmian,
   wystarcza regeneracja).
 
-### Wspólna baza firmware `wsc_*` (ADR 0011) poza standard
+### Wybrany kierunek: ADR 0012 (proponowana, 2026-12-14)
+
+Operator wybrał kierunek, ale **nie przyjął go jeszcze do realizacji**.
+Szczegóły są w
+[ADR 0012](docs/adr/0012-standard-i-realizacje-platformowe.md).
+
+- Jedno repozytorium. Standard zostaje w korzeniu: `protocol/`, `host/`,
+  `tools/`, `docs/` normatywne; ścieżki bez zmian.
+- Realizacje nienormatywne leżą w `platforms/<producent>/<rodzina>/`,
+  np. `platforms/st/stm32l4/` (bootloader, `wsc_*`, testy, dokumentacja),
+  później `st/stm32g4`, `ti/msp430`, `ti/mspm0`, `nxp/lpc`.
+- Zależność biegnie tylko od platformy do standardu.
+- Przeniesienie przez `git mv` ze stubami README w starych katalogach, bez
+  kopii i dowiązań. Węzły przypięte do starych commitów działają, a przy
+  podbiciu poprawiają 1–3 ścieżki w `.project`.
+- `base_hash` i ramki bez zmian.
+- Dwie serie: najpierw kod, potem treść dokumentów normatywnych.
+
+Ten kierunek **zastępuje wariant 1 z tabeli niżej** (osobne repozytorium
+tylko dla `wsc_*`). Tabela zostaje jako zapis rozważanych możliwości.
+Pozostałe punkty sekcji (treść standardu, rewizja 2.3, publikacja) są nadal
+aktualne.
+
+### Wspólna baza firmware `wsc_*` (ADR 0011) poza standard — możliwości rozważane wcześniej
 
 Z rewizji 2.2 poza zakres wychodzi tylko część D:
 
@@ -193,11 +216,8 @@ Do zrobienia przed albo zaraz po zmianie widoczności:
 
 ### Otwarte pytania do operatora
 
-- Nazwa nowego repozytorium bazy (roboczo `CanNodeBase-STM32L4`, publiczne)
-  i kto je zakłada. Sesja CanBusCommon ma zgodę tylko na zmiany
-  w CanBusCommon.
-- Czy `firmware/` zostaje zamrożony do przełączenia węzłów (zalecane),
-  czy znika od razu.
+- Akceptacja ADR 0012. Nazewnictwo `platforms/<producent>/<rodzina>/`
+  i podział na dwie serie operator już potwierdził (2026-12-14).
 - Kiedy rewizja 2.3, do której trafiają zmiany ruszające `base_hash`.
 
 ## Rewizja 2.2 standardu (2026-12-14)
