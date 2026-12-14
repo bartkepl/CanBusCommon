@@ -82,6 +82,11 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
       (`AutoRetransmission = ENABLE`, bit `NART` = 0) w aplikacji
       i w bootloaderze — ramka po przegranym arbitrażu albo błędzie
       transmisji jest ponawiana, nie porzucana (ADR 0008).
+- [ ] *[przegląd ręczny]* Aplikacja węzła sama na magistrali (brak ACK
+      w stanie error-passive) nie retransmituje bez końca: porzuca zaległe
+      ramki autonomiczne (`TX_DROPPED`), nadaje najwyżej jedną sondę na
+      `HEARTBEAT_PERIOD` i wraca do pracy po ramce potwierdzonej albo
+      odebranej; liczniki SEQ rosną dalej (ADR 0013). Bootloader zwolniony.
 - [ ] *[przegląd ręczny]* Asembler transferów segmentowanych po stronie hosta jest odporny na
       odbiór w kolejności innej niż nadana.
 - [ ] *[przegląd ręczny]* Asembler **nigdy** nie skleja transferu niekompletnego w krótszy,

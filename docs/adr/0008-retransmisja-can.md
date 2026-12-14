@@ -77,7 +77,10 @@ w odbiorniku.
 - **Zgodność:** bez wpływu na format ramek i interoperacyjność; węzeł
   z `NART = 0` współpracuje z węzłem z `NART = 1`. Na magistrali różnica to
   wyłącznie ponowienie ramki nieudanej.
-- **Węzeł sam na magistrali** (host odłączony): ramka bez ACK jest
+- **Węzeł sam na magistrali** (host odłączony) — **zastąpione przez
+  [ADR 0013](0013-wezel-bez-potwierdzen.md)** (2026-12-15): opis niżej był
+  stanem pierwotnym, uznanym potem za błędny (prąd, zajęta magistrala,
+  nieaktualne dane po powrocie odbiorcy): ramka bez ACK jest
   ponawiana do skutku; TEC rośnie do stanu error-passive, bez bus-off (brak
   ACK nie podnosi TEC powyżej 128). Kolejka nadawcza się zapełnia,
   a `wsc_can_send_wait()` po swoim limicie porzuca ramkę z `TX_DROPPED`,

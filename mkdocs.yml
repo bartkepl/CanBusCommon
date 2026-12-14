@@ -75,6 +75,7 @@ nav:
       - 0010 — Kalibracja w węźle: adr/0010-kalibracja-w-wezle.md
       - 0011 — Wspólna baza firmware: adr/0011-wspolna-baza-firmware.md
       - 0012 — Standard i realizacje platformowe (proponowana): adr/0012-standard-i-realizacje-platformowe.md
+      - 0013 — Węzeł bez potwierdzeń: adr/0013-wezel-bez-potwierdzen.md
 
 markdown_extensions:
   - admonition
