@@ -1,6 +1,6 @@
 # 0011. Wspólna baza firmware węzła (`firmware/`, moduły `wsc_*`)
 
-**Stan:** przyjęta · **Data:** 2026-12-14
+**Stan:** przyjęta; umiejscowienie zastąpione przez [ADR 0012](0012-standard-i-realizacje-platformowe.md) (`firmware/` → `platforms/st/stm32l4/firmware/`, 2026-12-15) · **Data:** 2026-12-14
 **Dotyczy:** CanBusCommon, MPCC, MPSWP, CanGnssNode, CanGeigerProbe
 
 ## Kontekst

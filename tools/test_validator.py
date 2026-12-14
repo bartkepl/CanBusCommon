@@ -167,7 +167,7 @@ COMMON_MUTATIONS: list[tuple[str, str, str, str, str]] = [
      "{ value: 0x78, name: PROG_BLOCK, status: in_service,",
      "zgodny z bootloader_opcodes"),
     ("Wycofany opcode bootloadera wraca do zrodel bl.h",
-     "bootloader/bl.h",
+     "platforms/st/stm32l4/bootloader/bl.h",
      "    BL_OP_GO         = 0x76u,",
      "    BL_OP_GO         = 0x76u,\n    BL_OP_PROG_BLOCK = 0x78u,",
      "zgodny z bootloader_opcodes"),
@@ -250,7 +250,7 @@ def main() -> int:
     print("\nNaruszenia warstwy wspolnej (kopia repozytorium w katalogu tymczasowym)")
     with tempfile.TemporaryDirectory() as tmp:
         kopia = pathlib.Path(tmp) / "CanBusCommon"
-        for sub in ("protocol", "bootloader"):
+        for sub in ("protocol", "platforms/st/stm32l4/bootloader"):
             shutil.copytree(ROOT / sub, kopia / sub,
                             ignore=shutil.ignore_patterns("__pycache__"))
         (kopia / "tools").mkdir()

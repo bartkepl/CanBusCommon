@@ -181,8 +181,13 @@ def validate_common(base: spec_mod.Common, rep: Report) -> None:
                 if o.get("status") not in ("in_service", "reserved", "retired")]
     rep.check(not zly_stat, "Status opcode'ow bootloadera: in_service / reserved / retired",
               ", ".join(zly_stat))
-    bl_h = spec_mod.COMMON_ROOT.parent / "bootloader" / "bl.h"
-    if blo and bl_h.is_file():
+    # Kazda realizacja platformowa z bootloaderem (ADR 0012): platforms/
+    # <producent>/<rodzina>/bootloader/bl.h ma byc zgodna z kontraktem na linii.
+    platforms = spec_mod.COMMON_ROOT.parent / "platforms"
+    for bl_h in sorted(platforms.glob("*/*/bootloader/bl.h")):
+        bl_rel = bl_h.relative_to(platforms.parent).as_posix()
+        if not blo:
+            continue
         src = bl_h.read_text(encoding="utf-8", errors="replace")
         w_zrodlach = {int(v, 16): n for n, v in
                       re.findall(r"BL_OP_(\w+)\s*=\s*0x([0-9A-Fa-f]+)u", src)}
@@ -192,7 +197,7 @@ def validate_common(base: spec_mod.Common, rep: Report) -> None:
         inna = {v: (w_zrodlach[v], n) for v, n in w_sluzbie.items()
                 if v in w_zrodlach and w_zrodlach[v] != n}
         rep.check(not (nadmiar or brak or inna),
-                  f"bootloader/bl.h zgodny z bootloader_opcodes ({len(w_sluzbie)} w sluzbie)",
+                  f"{bl_rel} zgodny z bootloader_opcodes ({len(w_sluzbie)} w sluzbie)",
                   "; ".join(
                       [f"w bl.h, a nie w sluzbie wg standardu: 0x{v:02X} {n}"
                        for v, n in sorted(nadmiar.items())]

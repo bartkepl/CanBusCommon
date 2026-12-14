@@ -60,7 +60,7 @@ Repozytorium takie miejsce ustanawia.
 | [`protocol/spec.py`](generator.md#specpy-scalanie) | scalanie warstwy wspólnej ze specyfikacją urządzenia |
 | [`protocol/generate.py`](generator.md) | emisja `protocol_gen.{h,c,py}` |
 | [`tools/`](walidacja.md) | walidator ekosystemu, testy negatywne, kontrakt kodeka, archiwizacja obrazów |
-| [`bootloader/`](bootloader.md) | wspólne źródła bootloadera CAN |
+| [`platforms/st/stm32l4/bootloader/`](bootloader.md) | wspólne źródła bootloadera CAN |
 | [`host/python/mpcan/`](host-python.md) | biblioteka hosta: ramka, transport, kodek, rozpoznawanie profilu |
 | [`tools/conformance/`](conformance-tester.md) | tester zgodności węzła: 121 kontroli, raport HTML/JSON/Markdown |
 

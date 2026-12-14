@@ -24,7 +24,7 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 | 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg [`TODO.md`](../TODO.md) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
 | R2.1 | Rewizja 2.1 standardu: bootloader wyłącznie CAN, wspólna oś czasu i węzeł wzorcowy czasu | **warstwa wspólna gotowa** (2026-11-15) — węzły według [Rewizja 2.1](#rewizja-21-standardu-2026-11-15) |
 | R2.2 | Rewizja 2.2: granice u32, taktowanie bitu CAN, `CAL_POINT`/`CAL_DATE` wspólne, wspólna baza firmware `firmware/` | **warstwa wspólna gotowa** (2026-12-14) — węzły według [Rewizja 2.2](#rewizja-22-standardu-2026-12-14) |
-| P | Standard niezależny od platformy, podział na standard i `platforms/<producent>/<rodzina>/`, publikacja repozytorium | **odłożone** (2026-12-14) — kierunek wybrany, [ADR 0012](docs/adr/0012-standard-i-realizacje-platformowe.md) proponowana, czeka na akceptację; [Odłożone](#odłożone-standard-niezależny-od-platformy-i-publikacja-repozytorium-2026-12-14) |
+| P | Standard niezależny od platformy, podział na standard i `platforms/<producent>/<rodzina>/`, publikacja repozytorium | **seria 1 gotowa** (2026-12-15): kod w `platforms/st/stm32l4/`, [ADR 0012](docs/adr/0012-standard-i-realizacje-platformowe.md) przyjęta; seria 2 (treść dokumentów) i publikacja czekają — [Odłożone](#odłożone-standard-niezależny-od-platformy-i-publikacja-repozytorium-2026-12-14) |
 
 ## Odłożone: standard niezależny od platformy i publikacja repozytorium (2026-12-14)
 
@@ -55,7 +55,18 @@ na linii. Warunek: zmiany nie mogą zepsuć istniejącego ekosystemu.
   daje nieaktualne `generate --check` w węzłach po podbiciu (kod bez zmian,
   wystarcza regeneracja).
 
-### Wybrany kierunek: ADR 0012 (proponowana, 2026-12-14)
+### ADR 0012: seria 1 zrealizowana (2026-12-15)
+
+- Realizacja STM32L4 jest w `platforms/st/stm32l4/` (bootloader, `wsc_*`,
+  `test_firmware.py`), a w starych `bootloader/` i `firmware/` zostały
+  stuby README.
+- Obiekty są bajtowo identyczne.
+- Ścieżki opisuje [`CHANGELOG.md`](CHANGELOG.md).
+- Węzły przy podbiciu `common/` poprawiają ścieżki w `.project`:
+  CanGnssNode, CanGeigerProbe (aplikacja i BL), MPCC (BL).
+- Czeka seria 2 (treść dokumentów normatywnych) i publikacja.
+
+### Wybrany kierunek: ADR 0012 (2026-12-14, przyjęta 2026-12-15)
 
 Operator wybrał kierunek, ale **nie przyjął go jeszcze do realizacji**.
 Szczegóły są w
@@ -216,8 +227,7 @@ Do zrobienia przed albo zaraz po zmianie widoczności:
 
 ### Otwarte pytania do operatora
 
-- Akceptacja ADR 0012. Nazewnictwo `platforms/<producent>/<rodzina>/`
-  i podział na dwie serie operator już potwierdził (2026-12-14).
+- Termin serii 2 ADR 0012 (treść dokumentów normatywnych).
 - Kiedy rewizja 2.3, do której trafiają zmiany ruszające `base_hash`.
 
 ## Rewizja 2.2 standardu (2026-12-14)
@@ -776,7 +786,7 @@ Specyfikacja — czy opis jest spójny:
 python tools/validate_ecosystem.py            # zgodność całej magistrali
 python tools/test_validator.py                # test negatywny walidatora
 python tools/test_host_codec.py               # kontrakt generator ↔ kodek
-python tools/test_firmware.py                 # moduły firmware/: PC + kompilacja krzyżowa
+python platforms/st/stm32l4/tools/test_firmware.py                 # moduły firmware/: PC + kompilacja krzyżowa
 python protocol/generate.py <device.yaml>     # generacja
 python protocol/generate.py --check <...>     # CI: aktualność plików
 ```

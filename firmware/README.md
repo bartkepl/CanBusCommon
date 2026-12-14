@@ -1,17 +1,14 @@
-# Wspólna baza firmware węzła (`wsc_*`)
+# Przeniesione: `platforms/st/stm32l4/firmware/`
 
-Jedno źródło modułów aplikacji dla węzłów rodziny (STM32L432KC):
-[ADR 0011](../docs/adr/0011-wspolna-baza-firmware.md). Opis modułów, sposób
-włączenia do węzła i porty: [docs/firmware.md](../docs/firmware.md).
+Wspólna baza firmware STM32L4 (moduły `wsc_*`, szablon `wsc_port.h`) jest od
+2026-12-15 w [`platforms/st/stm32l4/firmware/`](../platforms/st/stm32l4/firmware/)
+([ADR 0012](../docs/adr/0012-standard-i-realizacje-platformowe.md)).
 
-| Ścieżka | Zawartość |
-|---|---|
-| `Inc/`, `Src/` | moduły `wsc_*`; **nie edytować kopii w węzłach** |
-| `wsc_port.h.template` | konfiguracja płytki, kopiowana do `Core/Inc/wsc_port.h` węzła |
-| `tests/` | testy na PC i testowy `device.yaml` (urządzenie FwTest, poza rejestrem) |
+Ten katalog celowo nie zawiera źródeł. Projekt węzła z folderami połączonymi
+`common/firmware/Inc` i `common/firmware/Src` po podbiciu podmodułu nie
+zbuduje się. Ścieżki trzeba zmienić na
+`common/platforms/st/stm32l4/firmware/Inc` i `.../Src`. Obraz wychodzi
+identyczny.
 
-Testy uruchamia się z katalogu głównego repozytorium:
-
-```
-python tools/test_firmware.py
-```
+Węzły przypięte do commitów sprzed przeniesienia działają bez zmian.
+Tabela ścieżek: [`CHANGELOG.md`](../CHANGELOG.md).

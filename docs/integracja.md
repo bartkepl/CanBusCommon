@@ -57,7 +57,7 @@ wykryje kolizję znaczeń z urządzeniem już istniejącym.
 
 ## 5. Bootloader
 
-Skopiować `common/bootloader/bl_board.h.template` do projektu jako
+Skopiować `common/platforms/st/stm32l4/bootloader/bl_board.h.template` do projektu jako
 `bl_board.h` i uzupełnić:
 
 | Stała | Znaczenie |
@@ -143,7 +143,7 @@ węzła — patrz [Walidacja](walidacja.md#usterki-wykryte-podczas-migracji).
 
 Moduły aplikacji (harmonogram, konfiguracja, NVM, transport CAN, status,
 autotest, odbiornik osi czasu, `CAL_POINT`) nie muszą powstawać od zera.
-Węzeł może je wziąć z [wspólnej bazy firmware](firmware.md) (`common/firmware`,
+Węzeł może je wziąć z [wspólnej bazy firmware](firmware.md) (`common/platforms/st/stm32l4/firmware`,
 ADR 0011) i skonfigurować dla płytki w jednym pliku `wsc_port.h`.
 
 Iterowanie po czujnikach i kanałach powinno odwoływać się do tablic

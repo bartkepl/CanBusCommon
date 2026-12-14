@@ -42,7 +42,7 @@ Walidator nie przepuści opcode'u aplikacji, który by w niego wszedł.
 
 Status każdego numeru z tego zakresu jest daną w `common.yaml` (sekcja
 `bootloader_opcodes`), a walidator porównuje ją z wyliczeniem opcode'ów
-w `bootloader/bl.h`. Numer obecny w źródłach bez wpisu w standardzie — albo
+w `platforms/st/stm32l4/bootloader/bl.h`. Numer obecny w źródłach bez wpisu w standardzie — albo
 wycofany w standardzie, a obecny w źródłach — zatrzymuje walidację.
 
 ## Mapa pamięci

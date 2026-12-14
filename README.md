@@ -46,16 +46,22 @@ protocol/
     opcode_ranges.yaml     alokacja przestrzeni nazw (egzekwowana przez walidator)
   spec.py                  scalanie warstwy wspólnej ze specyfikacją urządzenia
   generate.py              generator protocol_gen.{h,c,py}
-bootloader/                wspólne źródła BL (wyłącznie CAN) + szablon bl_board.h
-firmware/                  wspólne moduły aplikacji wsc_* + szablon wsc_port.h (ADR 0011)
 host/python/mpcan/         wspólna biblioteka hosta (frame, codec, profile, transport)
 tools/
   validate_ecosystem.py    kontrola zgodności całej magistrali
   test_validator.py        test negatywny walidatora
   test_host_codec.py       test kontraktu generator <-> kodek
-  test_firmware.py         testy modułów firmware/ (PC + kompilacja krzyżowa)
   conformance/             tester zgodności węzła (canconf)
+platforms/                 realizacje platformowe — NIENORMATYWNE (ADR 0012)
+  st/stm32l4/
+    bootloader/            źródła BL (wyłącznie CAN) + szablon bl_board.h
+    firmware/              moduły aplikacji wsc_* + szablon wsc_port.h (ADR 0011)
+    tools/test_firmware.py testy modułów (PC + kompilacja krzyżowa)
 ```
+
+Standard to korzeń repozytorium bez `platforms/`. Realizacje w `platforms/`
+korzystają ze standardu, nigdy odwrotnie. Przeniesienie z `bootloader/`
+i `firmware/` (2026-12-15) opisuje [`CHANGELOG.md`](CHANGELOG.md).
 
 Trzy karty referencyjne w korzeniu repozytorium — jednoekranowe zestawienia do
 wglądu bez budowania strony dokumentacji, pochodne wobec YAML i `docs/`:
@@ -155,7 +161,7 @@ Specyfikacja — czy opis jest spójny:
 python tools/validate_ecosystem.py    # zgodność przestrzeni nazw i adresów
 python tools/test_validator.py        # czy walidator faktycznie odrzuca błędy
 python tools/test_host_codec.py       # kontrakt generator <-> kodek
-python tools/test_firmware.py         # moduły firmware/: testy na PC + kompilacja krzyżowa
+python platforms/st/stm32l4/tools/test_firmware.py   # realizacja STM32L4: testy na PC + kompilacja krzyżowa
 ```
 
 Węzeł — czy firmware faktycznie zachowuje się tak, jak opisuje standard:

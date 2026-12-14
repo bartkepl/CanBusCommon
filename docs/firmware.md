@@ -1,6 +1,6 @@
-# Wspólna baza firmware (`firmware/`)
+# Wspólna baza firmware (`platforms/st/stm32l4/firmware/`)
 
-Katalog `firmware/` zawiera wspólne moduły aplikacji węzła (`wsc_*`).
+Katalog `platforms/st/stm32l4/firmware/` (do 2026-12-15 `firmware/`, ADR 0012) zawiera wspólne moduły aplikacji węzła (`wsc_*`).
 Wcześniej każdy węzeł trzymał własne kopie tych modułów. Decyzja:
 [ADR 0011](adr/0011-wspolna-baza-firmware.md).
 
@@ -36,11 +36,11 @@ Każdy moduł ma w nagłówku `Inc/wsc_*.h` pełny opis API. Moduły oznaczone
 ## Włączenie do węzła
 
 1. Podmoduł `common/` wskazuje na CanBusCommon. W projekcie CubeIDE dodaj:
-    - ścieżkę nagłówków `common/firmware/Inc`;
-    - folder połączony (linked folder) `common/firmware/Src` jako źródła.
+    - ścieżkę nagłówków `common/platforms/st/stm32l4/firmware/Inc`;
+    - folder połączony (linked folder) `common/platforms/st/stm32l4/firmware/Src` jako źródła.
 
     Lokalne kopie `wsc_*` usuń z `Core/`.
-2. Skopiuj `common/firmware/wsc_port.h.template` do `Core/Inc/wsc_port.h`
+2. Skopiuj `common/platforms/st/stm32l4/firmware/wsc_port.h.template` do `Core/Inc/wsc_port.h`
    i uzupełnij:
 
     | Makro | Znaczenie |
@@ -81,11 +81,11 @@ Wiedzę o czujnikach i sprzęcie moduły dostają przez wywołania zwrotne:
 ## Testy
 
 ```
-python tools/test_firmware.py
+python platforms/st/stm32l4/tools/test_firmware.py
 ```
 
 1. **Testy na PC.** Moduły bez HAL i `protocol_gen` z testowego
-   `firmware/tests/protocol/device.yaml` są kompilowane gcc hosta
+   `platforms/st/stm32l4/firmware/tests/protocol/device.yaml` są kompilowane gcc hosta
    z `-Wall -Wextra -Werror`, a potem uruchamiane. Na Windows bez gcc
    w PATH skrypt używa `wsl gcc`. Testy obejmują:
     - granice u32 powyżej `INT32_MAX`, typy ze znakiem i f32;

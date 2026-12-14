@@ -1,10 +1,10 @@
 # 0012. Podział repozytorium: standard i realizacje platformowe (`platforms/<producent>/<rodzina>/`)
 
-**Stan:** proponowana (do akceptacji operatora, niezrealizowana) · **Data:** 2026-12-14
+**Stan:** przyjęta (2026-12-15); seria 1 (kod) zrealizowana 2026-12-15, seria 2 (treść dokumentów normatywnych) czeka · **Data:** 2026-12-14
 **Dotyczy:** CanBusCommon, CanGnssNode, CanGeigerProbe, MPCC, MPSWP
 **Zmienia:** ADR 0011 (umiejscowienie `firmware/`), ADR 0002 (umiejscowienie
-źródeł bootloadera). Po akceptacji ADR 0011 dostaje stan „zastąpiona w części
-dotyczącej umiejscowienia”.
+źródeł bootloadera). ADR 0011 ma stan „zastąpiona w części dotyczącej
+umiejscowienia”.
 
 ## Kontekst
 
@@ -143,3 +143,24 @@ Węzły korzystają z podmodułu `common/` w takich ścieżkach:
 - **Dowiązania symboliczne.** Windows i STM32CubeIDE.
 - **Stan bez zmian.** Przy publikacji miesza kontrakt z realizacją
   i utrwala kod platformy w standardzie.
+
+## Realizacja
+
+**Seria 1 (2026-12-15).**
+
+- `bootloader/`, `firmware/` i `tools/test_firmware.py` przeniesione przez
+  `git mv` do `platforms/st/stm32l4/`.
+- W starych katalogach zostały stuby `README.md`.
+- Nowe pliki: `platforms/README.md`, `platforms/st/stm32l4/README.md`,
+  `CHANGELOG.md` (tabela ścieżek).
+- Walidator sprawdza `platforms/*/*/bootloader/bl.h`.
+- Ścieżki w README, w odnośnikach dokumentacji i w nagłówkach źródeł
+  poprawione mechanicznie.
+- Weryfikacja: 15 obiektów (12 `wsc_*`, 3 bootloadera) skompilowanych
+  z nowych ścieżek jest bajtowo identycznych z poprzednimi.
+- Wyjątek: komentarze w `protocol/common.yaml` dalej wspominają
+  `bootloader/bl.h`. Ich edycja zmieniłaby `base_hash`, więc poprawka idzie
+  do rewizji 2.3.
+
+**Seria 2** (treść dokumentów normatywnych, przeniesienie `docs/firmware.md`
+i `docs/UPDATE_SEALED.md`, sekcje nawigacji) czeka.
