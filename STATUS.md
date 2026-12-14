@@ -24,6 +24,181 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 | 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg [`TODO.md`](../TODO.md) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
 | R2.1 | Rewizja 2.1 standardu: bootloader wyłącznie CAN, wspólna oś czasu i węzeł wzorcowy czasu | **warstwa wspólna gotowa** (2026-11-15) — węzły według [Rewizja 2.1](#rewizja-21-standardu-2026-11-15) |
 | R2.2 | Rewizja 2.2: granice u32, taktowanie bitu CAN, `CAL_POINT`/`CAL_DATE` wspólne, wspólna baza firmware `firmware/` | **warstwa wspólna gotowa** (2026-12-14) — węzły według [Rewizja 2.2](#rewizja-22-standardu-2026-12-14) |
+| P | Standard niezależny od platformy, wydzielenie `wsc_*`, publikacja repozytorium | **odłożone** (2026-12-14) — możliwości i kwestie: [Odłożone](#odłożone-standard-niezależny-od-platformy-i-publikacja-repozytorium-2026-12-14) |
+
+## Odłożone: standard niezależny od platformy i publikacja repozytorium (2026-12-14)
+
+Analiza z 2026-12-14, **odłożona decyzją operatora**. Nic nie zostało
+zmienione. Zasada operatora: CanBusCommon opisuje to, co przesyłane jest po
+magistrali (warstwy powyżej 2), tak żeby standard dał się zrealizować na
+dowolnej platformie (STM32, NXP, MSP430). Narzędzia (generator, walidator,
+`mpcan`, canconf) należą do repozytorium. Bootloader STM32L4 zostaje jako
+**przykład realizacji (nienormatywny)**. Normatywny jest protokół bootloadera
+na linii. Warunek: zmiany nie mogą zepsuć istniejącego ekosystemu.
+
+### Stan wyjściowy, który ogranicza zmiany
+
+- CanGnssNode i CanGeigerProbe (publiczne) budują się z `common/firmware`
+  (podmoduł na `5bae98f`):
+  - foldery połączone `Core/WscInc` i `Core/WscSrc` oraz własny `wsc_port.h`;
+  - wydania `app-v0.2-build4` (CanGnssNode) i `app-v0.0-build7`
+    (CanGeigerProbe);
+  - CanGnssNode (commit `7f2267f`, ADR 0007 węzła) uznał tę zależność za
+    tymczasową, ograniczoną do tych trzech miejsc.
+- MPSWP, MPCC i CanSensorLoggerPi wskazują starsze commity (`327196a`,
+  `2235910`) i nie dotyczą ich zmiany z tej sekcji.
+- CanBusCommon jest **prywatny**, a publiczne CanGnssNode, CanGeigerProbe
+  i CanSensorHub mają go jako podmoduł. Z zewnątrz tych węzłów nie da się
+  zbudować, więc publikacja jest pilna niezależnie od reszty.
+- `base_hash` liczy się z **surowych bajtów** `common.yaml` i wszystkich
+  plików `registry/`, także z komentarzy i `desc`. Każda edycja tych plików
+  daje nieaktualne `generate --check` w węzłach po podbiciu (kod bez zmian,
+  wystarcza regeneracja).
+
+### Wspólna baza firmware `wsc_*` (ADR 0011) poza standard
+
+Z rewizji 2.2 poza zakres wychodzi tylko część D:
+
+- `firmware/`, `tools/test_firmware.py`, `docs/firmware.md`, ADR 0011;
+- odnośnik w `docs/integracja.md` §6, wpisy w README i `mkdocs.yml`.
+
+Pozostaje, bo jest platformowo neutralne:
+
+- A: granice u32 i WR-010;
+- B: wymaganie tolerancji zegara z ADR 0009;
+- C: ADR 0010 i tablica `mpc_cal_channels[]` z polem `scale`.
+
+Możliwości:
+
+| Wariant | Opis | Uwagi |
+|---|---|---|
+| **1 (zalecany)** | Osobne publiczne repozytorium (roboczo `CanNodeBase-STM32L4`) z historią plików (`git filter-repo --path firmware/ …`). CanBusCommon w nim jako podmoduł, tylko dla generatora w testach | zależność baza → standard, nigdy odwrotnie |
+| 2 | Katalog przykładu realizacji w CanBusCommon, obok bootloadera | najtańsze, ale baza aplikacji to nie kontrakt na linii, więc zasada operatora jest naruszona |
+| 3 | Kopie w węzłach (stan sprzed ADR 0011) | wraca rozjazd kopii, który był powodem zgłoszenia |
+
+Kolejność bez psucia ekosystemu (wariant 1):
+
+1. Nowe repozytorium, w którym testy przechodzą na miejscu.
+2. W CanBusCommon:
+   - ADR 0012 (szkic niżej), a ADR 0011 dostaje stan „zastąpiona”;
+   - `firmware/` **zamrożony**, z banerem;
+   - w `integracja.md` odnośnik do nowego repozytorium;
+   - w `bootloader/README.md` dopisek „przykład realizacji”;
+   - dopisek do zamkniętego zgłoszenia CanGnssNode.
+
+   `base_hash` się nie zmienia.
+3. CanGnssNode i CanGeigerProbe przełączają trzy miejsca (robią to sesje
+   węzłów). Kontrola: `app_len` i CRC obrazu przed i po są identyczne.
+4. Usunięcie `firmware/`, `test_firmware.py` i `docs/firmware.md`
+   z CanBusCommon, dopiero gdy podmoduły obu węzłów wskazują nowe
+   repozytorium. Węzły przypięte do starszych commitów działają zawsze.
+
+Szkic **ADR 0012 „Wspólna baza firmware poza standardem”** (proponowana):
+
+- moduły `wsc_*` przechodzą do osobnego repozytorium;
+- ADR 0011 zostaje zastąpiona;
+- okres przejściowy z zamrożonym `firmware/`;
+- bootloader pozostaje nienormatywnym przykładem realizacji;
+- ramki, `base_hash` i kod generowany bez zmian.
+
+### Niezależność od platformy w treści standardu
+
+Tylko dokumentacja, bez wpływu na `base_hash`:
+
+- `docs/index.md`: wstęp „węzły STM32L432KCU6” zastąpić opisem rodziny
+  jako przykładu realizacji;
+- `CONFORMANCE.md`, `docs/integracja.md` §5/§6, ADR 0008/0009: wymagania
+  sformułować ogólnie (retransmisja, tolerancja zegara wg ISO 11898-1,
+  punkt próbkowania), a `NART`, BTR, MSI/LSE, CubeMX i `.ioc` podać jako
+  przykład STM32;
+- `docs/czas.md` (bxCAN TTCM, „Dla STM32L432”), `docs/telemetria.md`
+  (bxCAN, `TransmitFifoPriority`), `docs/walidacja.md` i
+  `tools/archive_release.py` (`arm-none-eabi-objcopy`): oznaczyć jako
+  przykład realizacji.
+
+Zmiany ruszające `base_hash` warto zrobić razem, w najbliższej rewizji
+protokołu (2.3). Wartości bitów i identyfikatory zostają, bo działa na nich
+zalany MPSWP.
+
+- Opisy pól na linii z nazwami STM32 zastąpić semantyką ogólną:
+  - `BOOT.RESET_CAUSE` „Bitmapa RCC_CSR” (`LPWR`, `WWDG`, `IWDG`, `OBL`);
+  - flaga HEARTBEAT `LSE` i `LSE_ACTIVE` w STATUS („zewnętrzny wzorzec
+    zegara”);
+  - `I2C_ERR` („błędy lokalnej magistrali czujników”);
+  - `UID` „96-bit UID STM32” („unikalny identyfikator układu, do 12 B,
+    dopełniany zerami”);
+  - `ENTER_BOOTLOADER` („magic w SRAM2”);
+  - `mcu:` w `device_types.yaml` i czujnik `MCU` w `sensor_types.yaml`.
+
+  Odwzorowanie na rejestry MCU przechodzi do przykładu realizacji.
+  Ewentualne aliasy identyfikatorów tylko dodatkowo, bez usuwania starych
+  nazw.
+- Geometria Flash bootloadera (wyrównanie 8 B, strona 2 KB, adres
+  aplikacji) to cechy STM32L4. Jednostka zapisu i wyrównanie mają być
+  parametrem typu urządzenia w rejestrze; MPSWP BL v1.0 = 8 B, więc pozostaje
+  zgodny. Normatywna jest ramka: 8 B danych, CRC32, kolejność kroków.
+- Do rozważenia: `base_hash` liczony z treści semantycznej, bez
+  komentarzy i `desc`. Zmienia skrót jeden raz, a potem poprawki opisów nie
+  ruszają `--check` w węzłach.
+
+### Publikacja repozytorium
+
+Ustalenia operatora:
+
+- e-mail autora w historii jest publiczny, więc historia zostaje bez
+  przepisywania;
+- język dokumentacji zostaje (głównie polski), przepisanie później;
+- część węzłów jest już publiczna.
+
+Skan drzewa i historii (klucze, hasła, tokeny, ścieżki lokalne, IP) nic
+nie znalazł.
+
+Do zrobienia przed albo zaraz po zmianie widoczności:
+
+1. **Testy samodzielne.** `tools/test_validator.py` i
+   `tools/test_host_codec.py` czytają `../MPCC/protocol/device.yaml`
+   (prywatne):
+   - dodać `examples/devices/` z 1–2 przykładowymi `device.yaml` jako
+     domyślne wejście, z MPCC jako opcją;
+   - `firmware/tests/protocol/device.yaml` odejdzie z bazą `wsc_*`;
+   - `validate_ecosystem.py` bez repozytoriów obok pomija te części
+     z komunikatem.
+2. **Martwe odnośniki publicznie:**
+   - `repo:` MPSWP i CanSensorLoggerPi (prywatne) w `device_types.yaml`
+     (rusza `base_hash`, do rewizji 2.3);
+   - `../TODO.md` w tabeli etapów;
+   - `MPSWP/releases/...` w `docs/zgloszenia-zgodnosci.md`.
+3. **Obieg wewnętrzny.** Wzmianki o `.local/zgloszenia` są w README
+   (sekcja zgłoszeń), w ADR 0011 i w `docs/firmware.md`. Obieg zostaje,
+   ale opis z publicznego README trafia do `CONTRIBUTING.md` (issues
+   i skrzynka sesji).
+4. **Porządek dokumentów:**
+   - `CHANGELOG.md` rewizji 2.0 / 2.1 / 2.2 jako punkt wejścia;
+   - `STATUS.md` zostaje jako dziennik;
+   - `docs/zgloszenia-zgodnosci.md` i `docs/UPDATE_SEALED.md` (procedura
+     dla egzemplarza MPSWP #1 z UID) do sekcji „Historia/egzemplarze” albo
+     do MPSWP;
+   - ewidencja egzemplarzy (`assignments` z UID w `node_addresses.yaml`)
+     może zostać, bo UID nie jest tajny.
+5. **Drobne:** `COM5` w przykładach canconf zastąpić `<port>`.
+6. **CI (GitHub Actions), opcjonalnie:**
+   - walidator na `examples/`;
+   - test negatywny walidatora;
+   - kontrakt kodeka;
+   - `canconf selftest`;
+   - `mkdocs build --strict`.
+7. **Kolejność:** zmiana widoczności CanBusCommon jest pilna, bo publiczne
+   węzły go potrzebują. Można ją zrobić po kroku 2 wydzielenia `wsc_*`,
+   a porządki dokumentów dokończyć później.
+
+### Otwarte pytania do operatora
+
+- Nazwa nowego repozytorium bazy (roboczo `CanNodeBase-STM32L4`, publiczne)
+  i kto je zakłada. Sesja CanBusCommon ma zgodę tylko na zmiany
+  w CanBusCommon.
+- Czy `firmware/` zostaje zamrożony do przełączenia węzłów (zalecane),
+  czy znika od razu.
+- Kiedy rewizja 2.3, do której trafiają zmiany ruszające `base_hash`.
 
 ## Rewizja 2.2 standardu (2026-12-14)
 
