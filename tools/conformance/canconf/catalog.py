@@ -476,12 +476,15 @@ _CHN = [
        "Kanał spoza listy węzła musi zostać odrzucony jawnym kodem, nie "
        "wartością domyślną.",
        "Odpowiedzią jest ERR_BAD_PARAM albo ERR_SENSOR_ABSENT."),
-    _c("CHN-005", "READ_AVG zgadza się z ostatnią telemetrią kanału",
+    _c("CHN-005", "READ_AVG zgadza się z telemetrią nadaną wokół odczytu",
        Level.READONLY, ["docs/telemetria.md"],
-       "Dwie drogi do tej samej wielkości. Trwała rozbieżność oznacza, że "
-       "telemetria i odczyt na żądanie sięgają do różnych źródeł.",
-       "Wartości są równe albo różnica daje się wyjaśnić upływem czasu między "
-       "pomiarami (kontrola ostrzegawcza)."),
+       "Dwie drogi do tej samej wielkości. Wartość READ_AVG porównuje się "
+       "z ramkami telemetrii kanału nadanymi tuż przed odczytem i tuż po nim, "
+       "a nie z ostatnią ramką sesji — wielkość zmienna w czasie po kilku "
+       "minutach ma już inną wartość. Brak równości z obiema ramkami oznacza, "
+       "że telemetria i odczyt na żądanie sięgają do różnych źródeł.",
+       "READ_AVG jest równy ramce telemetrii nadanej tuż przed odczytem albo "
+       "tuż po nim (kontrola ostrzegawcza)."),
 ]
 
 # --------------------------------------------------------------------------- #
@@ -971,7 +974,7 @@ _CAL = [
        "Kalibracja zmienia metrologię węzła tak samo jak zapis współczynnika, "
        "więc podlega tej samej blokadzie. Tester wysyła tylko punkt A, który "
        "niczego nie zapisuje.",
-       "Dla kanałów z LIST_CHANNELS punkt A daje ERR_READONLY (tor kalibrowany) "
+       "Dla wszystkich kanałów z LIST_CHANNELS punkt A daje ERR_READONLY (tor kalibrowany) "
        "albo ERR_BAD_PARAM (pozostałe), co najmniej raz ERR_READONLY."),
     _c("CAL-003", "CAL_POINT dla wielkości spoza torów daje ERR_BAD_PARAM",
        Level.WRITE, ["common.yaml: common_practice_opcodes/CAL_POINT"],

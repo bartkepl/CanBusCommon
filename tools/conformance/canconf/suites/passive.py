@@ -437,7 +437,7 @@ def _addr_conflict(ctx: Context):
 
 
 def _read_avg_vs_telemetry(ctx: Context):
-    """CHN-005 — zestawienie odczytu na zadanie z ostatnia telemetria."""
+    """CHN-005 — zestawienie odczytu na zadanie z telemetria wokol odczytu."""
     std, dev = ctx.std, ctx.device
     by_ch = ctx.s.telemetry_by_channel()
     pairs = [(c, c.get("read_avg"), by_ch.get(c["id"]))
@@ -448,24 +448,42 @@ def _read_avg_vs_telemetry(ctx: Context):
                                   "odczyt READ_AVG i telemetrie")
         return
 
+    # Porownanie z ramkami telemetrii OTACZAJACYMI chwile odczytu (ostatnia
+    # przed i pierwsza po), a nie z ostatnia ramka sesji: wielkosc zmienna
+    # w czasie po kilku minutach ma inna wartosc (zgloszenie CanGeigerProbe
+    # 2026-12-15). Wynik pomiaru mogl sie odswiezyc miedzy ramkami, wiec
+    # wystarcza rownosc z ktorakolwiek z nich.
     diffs = []
     for c, read_avg, items in pairs:
-        last = items[-1]
-        if not (last.flags & 0x01):
+        valid = [t for t in items if t.flags & 0x01]
+        if not valid:
             continue
-        if last.raw != read_avg:
-            scale = c["scale"] or 1.0
-            diffs.append(f"0x{c['id']:02X} {c['name']}: READ_AVG {read_avg} "
-                         f"({read_avg * scale:.3g} {c['unit']}), telemetria "
-                         f"{last.raw} ({last.raw * scale:.3g} {c['unit']})")
+        t_read = c.get("read_avg_t_ms")
+        if t_read is None:
+            around = [valid[-1]]
+        else:
+            before = [t for t in valid if t.t_ms <= t_read]
+            after = [t for t in valid if t.t_ms > t_read]
+            around = ([before[-1]] if before else []) + ([after[0]] if after else [])
+        if any(t.raw == read_avg for t in around):
+            continue
+        scale = c["scale"] or 1.0
+        when = (f" przy {t_read / 1000:.2f} s" if t_read is not None else "")
+        tl = ", ".join(f"{t.raw} ({t.raw * scale:.3g} {c['unit']}) przy "
+                       f"{t.t_ms / 1000:.2f} s" for t in around)
+        diffs.append(f"0x{c['id']:02X} {c['name']}: READ_AVG {read_avg} "
+                     f"({read_avg * scale:.3g} {c['unit']}){when}, telemetria "
+                     f"otaczajaca odczyt: {tl}")
     yield ctx.verdict(
         "CHN-005", not diffs, soft=True,
         ok_detail=f"wartosci zgodne na {len(pairs)} kanalach",
         fail_detail="; ".join(diffs[:6])
-                    + ". Roznica moze wynikac z uplywu czasu miedzy pomiarami; "
-                      "trwala rozbieznosc oznacza, ze telemetria i odczyt na "
-                      "zadanie siegaja do roznych zrodel",
-        expected="wartosci rowne albo roznica wyjasniona uplywem czasu",
+                    + ". READ_AVG nie jest rowny zadnej z ramek telemetrii "
+                      "nadanych tuz przed odczytem i tuz po nim — telemetria "
+                      "i odczyt na zadanie siegaja prawdopodobnie do roznych "
+                      "zrodel",
+        expected="READ_AVG rowny ramce telemetrii tuz przed albo tuz po "
+                 "odczycie",
         observed=f"{len(diffs)} rozbieznosci na {len(pairs)} kanalach")
 
 

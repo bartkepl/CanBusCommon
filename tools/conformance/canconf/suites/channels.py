@@ -125,6 +125,7 @@ def run(ctx: Context):
                 c["read_avg"] = struct.unpack_from(
                     "<i", exr.data, avg["offsets"]["VALUE"])[0]
                 c["read_avg_valid"] = bool(c["read_avg_flags"] & 0x01)
+                c["read_avg_t_ms"] = exr.t_send_ms + (exr.latency_ms or 0.0)
         layout_txt = (", ".join(f"{n}@{o} {t}" for n, o, t in avg["fields"])
                       if avg else "brak ukladu w standardzie")
         yield ctx.verdict(

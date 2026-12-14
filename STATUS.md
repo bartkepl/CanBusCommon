@@ -315,6 +315,18 @@ ponad 12 mA zamiast 3 mA, a po powrocie hosta oddała telemetrię sprzed ok.
 | MPCC | ta sama reguła w aplikacji (własny transport albo przejście na `common/firmware`) |
 | MPSWP | ta sama reguła w aplikacji przy najbliższym wydaniu; bootloader bez zmian |
 
+### Poprawki testera: canconf 1.3.1 (2026-12-15)
+
+Dwa zgłoszenia błędów testera. Standard i węzły bez zmian.
+
+- **CAL-002** (CanGnssNode): sprawdza **wszystkie** kanały z `LIST_CHANNELS`,
+  a nie tylko 8 pierwszych. Tory kalibrowane 0x12/0x13 stały na pozycjach
+  13–14 i dawały fałszywy FAIL.
+- **CHN-005** (CanGeigerProbe): READ_AVG jest porównywany z ramkami telemetrii
+  tuż przed odczytem i tuż po nim, a nie z ostatnią ramką sesji (wielkość
+  zmienna w czasie dawała WARN). Nowy warunek symulatora `tlm_drift`
+  w teście własnym.
+
 ## Rewizja 2.1 standardu (2026-11-15)
 
 Rewizja wywołana notatkami z repozytoriów nowych węzłów (`NOTATKA_BOOTLOADER_UART.md`,

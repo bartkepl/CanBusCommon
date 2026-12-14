@@ -37,6 +37,8 @@ from ..standard import Codec, Frame, Standard, VirtualBus
 CONDITIONS = {
     "tlm_backlog":    "zaleglosci telemetrii sprzed sesji (wezel byl sam na "
                       "magistrali, ADR 0013)",
+    "tlm_drift":      "wielkosc zmienna w czasie: kazdy pomiar inny, READ_AVG "
+                      "zwraca ostatni wynik (zgloszenie CanGeigerProbe, CHN-005)",
 }
 
 FAULTS = {
@@ -280,6 +282,8 @@ class ReferenceNode:
                     seq = self._seq[ch]
                     self._seq[ch] = (seq + 1) & 0xFF
                 value = 2000 + i * 17
+                if self.fault == "tlm_drift":
+                    value += seq * 3          # pomiar nadawany = biezacy
                 self._last_value[ch] = value
                 payload = self.p.telemetry_pack(seq, value, n_sensors=1,
                                                 valid=True, qual=0)

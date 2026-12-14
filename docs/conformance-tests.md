@@ -733,11 +733,11 @@ Kanał spoza listy węzła musi zostać odrzucony jawnym kodem, nie wartością 
 
 Źródło wymagania: `common.yaml: status_codes`
 
-#### `CHN-005` READ_AVG zgadza się z ostatnią telemetrią kanału
+#### `CHN-005` READ_AVG zgadza się z telemetrią nadaną wokół odczytu
 
-**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Wartości są równe albo różnica daje się wyjaśnić upływem czasu między pomiarami (kontrola ostrzegawcza).
+**Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** READ_AVG jest równy ramce telemetrii nadanej tuż przed odczytem albo tuż po nim (kontrola ostrzegawcza).
 
-Dwie drogi do tej samej wielkości. Trwała rozbieżność oznacza, że telemetria i odczyt na żądanie sięgają do różnych źródeł.
+Dwie drogi do tej samej wielkości. Wartość READ_AVG porównuje się z ramkami telemetrii kanału nadanymi tuż przed odczytem i tuż po nim, a nie z ostatnią ramką sesji — wielkość zmienna w czasie po kilku minutach ma już inną wartość. Brak równości z obiema ramkami oznacza, że telemetria i odczyt na żądanie sięgają do różnych źródeł.
 
 Źródło wymagania: `docs/telemetria.md`
 
@@ -1206,7 +1206,7 @@ Data ostatniej kalibracji jest dla hosta generycznego jedynym śladem, czy i kie
 
 #### `CAL-002` CAL_POINT przy CAL_LOCK = 1 jest odrzucany
 
-**Poziom:** zapis &nbsp;&nbsp; **Kryterium:** Dla kanałów z LIST_CHANNELS punkt A daje ERR_READONLY (tor kalibrowany) albo ERR_BAD_PARAM (pozostałe), co najmniej raz ERR_READONLY.
+**Poziom:** zapis &nbsp;&nbsp; **Kryterium:** Dla wszystkich kanałów z LIST_CHANNELS punkt A daje ERR_READONLY (tor kalibrowany) albo ERR_BAD_PARAM (pozostałe), co najmniej raz ERR_READONLY.
 
 Kalibracja zmienia metrologię węzła tak samo jak zapis współczynnika, więc podlega tej samej blokadzie. Tester wysyła tylko punkt A, który niczego nie zapisuje.
 

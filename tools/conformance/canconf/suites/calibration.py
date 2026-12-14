@@ -117,7 +117,11 @@ def _locked(ctx: Context, lock_value):
         yield ctx.skip("CAL-002", "CAL_LOCK = 0 — tester nie zaklada blokady "
                                   "sam, wiec odmowy nie da sie sprawdzic")
         return
-    qtys = [c["id"] for c in ctx.device.channels][:8]
+    # Wszystkie kanaly, bez limitu: tor kalibrowany moze stac na dowolnej
+    # pozycji LIST_CHANNELS (zgloszenie CanGnssNode 2026-12-14 — 0x12/0x13 na
+    # pozycjach 13-14). Punkt A przy CAL_LOCK = 1 i tak jest odrzucany, wiec
+    # koszt to jedna ramka na kanal.
+    qtys = list(dict.fromkeys(c["id"] for c in ctx.device.channels))
     if not qtys:
         yield ctx.skip("CAL-002", "wezel nie zglasza kanalow — brak "
                                   "kandydatow na tor kalibrowany")
