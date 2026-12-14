@@ -31,6 +31,42 @@ COLORS = {
     Verdict.INFO: ("#1f5fa8", "#eaf1fa"),
 }
 
+# Ile wierszy tekstu miesci wiersz drzewa wynikow. Treeview ma jedna wysokosc
+# wiersza dla wszystkich pozycji; dluzszy tekst konczy sie wielokropkiem,
+# a pelna tresc jest w panelu szczegolow pod drzewem.
+WRAP_LINES = 2
+
+
+def wrap_px(text: str, font, width: int, max_lines: int) -> str:
+    """Zawija tekst do szerokosci w pikselach; nadmiar konczy wielokropkiem."""
+    if width < 40:
+        return text
+    lines: list = []
+    cur = ""
+    for word in text.split():
+        cand = f"{cur} {word}" if cur else word
+        if font.measure(cand) <= width:
+            cur = cand
+            continue
+        if cur:
+            lines.append(cur)
+        cur = word
+        while font.measure(cur) > width and len(cur) > 1:   # slowo za dlugie
+            cut = len(cur)
+            while cut > 1 and font.measure(cur[:cut]) > width:
+                cut -= 1
+            lines.append(cur[:cut])
+            cur = cur[cut:]
+    if cur:
+        lines.append(cur)
+    if len(lines) > max_lines:
+        last = lines[max_lines - 1]
+        while last and font.measure(last + " …") > width:
+            last = last[:-1]
+        lines = lines[:max_lines - 1] + [last.rstrip() + " …"]
+    return "\n".join(lines)
+
+
 ALLOW_FLAGS = [
     ("allow_clear_counters", "CLEAR_COUNTERS — zerowanie licznikow", Level.WRITE),
     ("allow_self_test", "SELF_TEST — autotest, moze wstrzymac pomiary", Level.WRITE),
@@ -159,8 +195,15 @@ class App:
         pane.pack(fill="both", expand=True, padx=10)
 
         top = ttk.Frame(pane)
+        from tkinter import font as tkfont
+        self.tree_font = tkfont.nametofont("TkDefaultFont")
+        style = ttk.Style()
+        style.configure("Wyniki.Treeview",
+                        rowheight=self.tree_font.metrics("linespace")
+                        * WRAP_LINES + 6)
         self.tree = ttk.Treeview(top, columns=("verdict", "detail"),
-                                 show="tree headings", height=18)
+                                 show="tree headings", height=10,
+                                 style="Wyniki.Treeview")
         self.tree.heading("#0", text="Kontrola")
         self.tree.heading("verdict", text="Wynik")
         self.tree.heading("detail", text="Ustalenie")
@@ -174,6 +217,10 @@ class App:
         for v, (fg, bg) in COLORS.items():
             self.tree.tag_configure(v.value, foreground=fg, background=bg)
         self.tree.bind("<<TreeviewSelect>>", self._on_select)
+        # Zmiana szerokosci okna albo kolumny: ponowne zawiniecie tekstu.
+        self._rewrap_job = None
+        self.tree.bind("<Configure>", lambda _e: self._schedule_rewrap())
+        self.tree.bind("<ButtonRelease-1>", lambda _e: self._schedule_rewrap())
         pane.add(top, weight=3)
 
         bottom = ttk.Frame(pane)
@@ -345,12 +392,32 @@ class App:
                 text=f"{r.group} — {catalog.GROUPS.get(r.group, r.group)}",
                 open=True)
         iid = self.tree.insert(self.group_nodes[r.group], "end",
-                               text=f"{r.id}  {r.title}",
-                               values=(r.verdict.value, r.detail[:200]),
                                tags=(r.verdict.value,))
         self.results_by_iid[iid] = r
+        self._wrap_item(iid, r)
         if r.verdict in (Verdict.FAIL, Verdict.WARN):
             self.tree.see(iid)
+
+    def _wrap_item(self, iid, r):
+        # Kolumna drzewa ma wciecie poziomu i ikone rozwijania (~40 px).
+        w_name = int(self.tree.column("#0", "width")) - 44
+        w_detail = int(self.tree.column("detail", "width")) - 12
+        self.tree.item(iid,
+                       text=wrap_px(f"{r.id}  {r.title}", self.tree_font,
+                                    w_name, WRAP_LINES),
+                       values=(r.verdict.value,
+                               wrap_px(r.detail or "", self.tree_font,
+                                       w_detail, WRAP_LINES)))
+
+    def _schedule_rewrap(self):
+        if self._rewrap_job is not None:
+            self.root.after_cancel(self._rewrap_job)
+        self._rewrap_job = self.root.after(120, self._rewrap_all)
+
+    def _rewrap_all(self):
+        self._rewrap_job = None
+        for iid, r in self.results_by_iid.items():
+            self._wrap_item(iid, r)
 
     def _on_select(self, _event):
         sel = self.tree.selection()

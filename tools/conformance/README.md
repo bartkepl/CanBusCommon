@@ -17,6 +17,16 @@ z `requirements.txt`, potem otwiera okno testera bez konsoli (`pythonw`).
 Wymaga Pythona 3.10+ w `PATH`. Na pulpit wystarczy skrót do tego pliku.
 Argumenty skryptu trafiają do `canconf gui`, np. `canconf-gui.cmd --port COM5`.
 
+Adapter slcan jest przed każdym otwarciem resetowany: tester kończy urwane
+polecenie, zamyka kanał (`C`) i czyści bufory, a otwarcie powtarza do trzech
+razy. Linii DTR/RTS nie rusza, bo w adapterach na ESP32 lub CH340 restartują
+one układ. Pomaga to, gdy port został zajęty po przerwanej sesji (Windows:
+„Przekroczono limit czasu semafora”, `OSError 121`). Jeśli nie pomoże, trzeba
+odłączyć adapter od USB i podłączyć go ponownie.
+
+Wyniki w oknie zawijają się do dwóch wierszy. Pełna treść jest w panelu pod
+drzewem, po zaznaczeniu kontroli.
+
 Z wiersza poleceń:
 
 ```bash
