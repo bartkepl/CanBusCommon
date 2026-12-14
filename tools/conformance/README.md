@@ -11,6 +11,14 @@ i [Manual testów](../../docs/conformance-tests.md).
 
 ## Szybki start
 
+**Windows, jednym kliknięciem:** dwuklik na `canconf-gui.cmd` w tym
+katalogu. Przy pierwszym uruchomieniu skrypt doinstalowuje brakujące pakiety
+z `requirements.txt`, potem otwiera okno testera bez konsoli (`pythonw`).
+Wymaga Pythona 3.10+ w `PATH`. Na pulpit wystarczy skrót do tego pliku.
+Argumenty skryptu trafiają do `canconf gui`, np. `canconf-gui.cmd --port COM5`.
+
+Z wiersza poleceń:
+
 ```bash
 pip install -r tools/conformance/requirements.txt
 
