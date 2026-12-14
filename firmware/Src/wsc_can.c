@@ -11,6 +11,11 @@
  * ramki innych wezlow nie budza rdzenia. E2: odswiezanie IWDG w send_wait
  * przywrocone (jak MPCC) — baza wspolna z CanGnssNode.
  *
+ * Tryb "sam na magistrali" (ADR 0013 CanBusCommon): przy trwalym braku ACK
+ * (blad ACK w stanie error-passive) wezel anuluje skrzynki, porzuca zaleglosci
+ * (TX_DROPPED) i nadaje najwyzej jedna ramke sondujaca na okres sondy (domyslnie
+ * HEARTBEAT_PERIOD). Wyjscie: ramka potwierdzona (TXOK) albo odebrana.
+ *
  * Bufory SPSC (single-producer/single-consumer):
  *   - RX: producent = ISR (HAL_CAN_RxFifo0MsgPendingCallback), konsument = petla glowna.
  *   - TX: producent/konsument = petla glowna (kolejka oprozniana w wsc_can_poll()).
@@ -24,6 +29,20 @@
 #define WSC_TX_DEPTH WSC_CAN_TX_DEPTH
 #define WSC_RX_MASK  (WSC_RX_DEPTH - 1u)
 #define WSC_TX_MASK  (WSC_TX_DEPTH - 1u)
+
+/* Domyslne wartosci trybu "sam" — wezel moze je nadpisac w wsc_port.h. */
+#ifndef WSC_CAN_ALONE_ENABLE
+#define WSC_CAN_ALONE_ENABLE        1
+#endif
+#ifndef WSC_CAN_ALONE_PROBE_MS
+#define WSC_CAN_ALONE_PROBE_MS      10000u   /* = domyslny HEARTBEAT_PERIOD */
+#endif
+#ifndef WSC_CAN_ALONE_PROBE_TMO_MS
+#define WSC_CAN_ALONE_PROBE_TMO_MS  3u       /* proby sondy, potem ABRQ    */
+#endif
+
+#define WSC_LEC_ACK  3u                      /* ESR.LEC: Acknowledgment Error */
+#define WSC_ALL_MAILBOXES (CAN_TX_MAILBOX0 | CAN_TX_MAILBOX1 | CAN_TX_MAILBOX2)
 
 static CAN_HandleTypeDef *s_hcan;
 
@@ -41,6 +60,13 @@ static volatile uint32_t s_rx_frames;    /* ramki odebrane (zapis: ISR)     */
 static volatile uint32_t s_tx_frames;    /* ramki nadane (TXOK=1), ADR 0008 */
 static uint32_t          s_busoff;
 static bool              s_recovered;
+
+static volatile bool     s_alone;          /* tryb "sam na magistrali"       */
+static volatile bool     s_back;           /* jednorazowo: powrot z trybu    */
+static bool              s_probe_active;   /* sonda w skrzynce               */
+static uint32_t          s_probe_t0;       /* chwila ostatniej sondy/wejscia */
+static uint32_t          s_probe_period = WSC_CAN_ALONE_PROBE_MS;
+static uint32_t          s_alone_entries;
 
 /* --------------------------------------------------------------------------- */
 /* Filtr 32-bit w trybie maski: rejestr FxR = ExtId << 3 | IDE (bit 2).
@@ -83,6 +109,10 @@ void wsc_can_init(CAN_HandleTypeDef *hcan, uint8_t node)
     s_tx_frames = 0;
     s_busoff = 0;
     s_recovered = false;
+    s_alone = false;
+    s_back = false;
+    s_probe_active = false;
+    s_alone_entries = 0;
 
     wsc_can_set_node(node);
 
@@ -101,6 +131,10 @@ bool wsc_can_send_wait(uint32_t ext_id, const uint8_t *data, uint8_t len,
      *
      * Dlatego nadawca odpowiedzi czeka na miejsce, oprozniajac kolejke w tym
      * czasie. Petla glowna i tak nie ma w tym momencie nic innego do zrobienia. */
+    if (s_alone) {
+        /* Nikt nie potwierdza ramek: czekanie na miejsce nic nie da. */
+        return wsc_can_send(ext_id, data, len);
+    }
     uint32_t t0 = HAL_GetTick();
     for (;;) {
         uint16_t next = (uint16_t)((s_tx_head + 1u) & WSC_TX_MASK);
@@ -121,6 +155,16 @@ bool wsc_can_send(uint32_t ext_id, const uint8_t *data, uint8_t len)
 {
     if (len > 8u) {
         len = 8u;
+    }
+    if (s_alone) {
+        /* Jedna ramka sondujaca na okres sondy, reszta porzucona. */
+        uint32_t now = HAL_GetTick();
+        if (s_probe_active || (now - s_probe_t0) < s_probe_period) {
+            s_tx_dropped++;
+            return false;
+        }
+        s_probe_active = true;
+        s_probe_t0 = now;
     }
     uint16_t next = (uint16_t)((s_tx_head + 1u) & WSC_TX_MASK);
     if (next == s_tx_tail) {           /* kolejka pelna */
@@ -197,11 +241,64 @@ void wsc_can_clear_counters(void)
     s_busoff = 0;
 }
 
+static uint32_t pending_mailboxes(void)
+{
+    return 3u - HAL_CAN_GetTxMailboxesFreeLevel(s_hcan);
+}
+
+static void enter_alone(void)
+{
+    /* Ramki w skrzynkach i w kolejce sa juz nieaktualne — po powrocie odbiorcy
+     * trafilyby na magistrale jako dane biezace. */
+    s_tx_dropped += pending_mailboxes();
+    (void)HAL_CAN_AbortTxRequest(s_hcan, WSC_ALL_MAILBOXES);
+    s_tx_dropped += (uint16_t)((s_tx_head - s_tx_tail) & WSC_TX_MASK);
+    s_tx_tail = s_tx_head;
+    s_probe_active = false;
+    s_probe_t0 = HAL_GetTick();
+    s_alone_entries++;
+    s_alone = true;
+}
+
+static void leave_alone(void)
+{
+    if (s_alone) {
+        s_alone = false;
+        s_probe_active = false;
+        s_back = true;
+    }
+}
+
 void wsc_can_health(void)
 {
     if (s_hcan == NULL) {
         return;
     }
+#if WSC_CAN_ALONE_ENABLE
+    {
+        const uint32_t esr = s_hcan->Instance->ESR;
+        const uint32_t lec = (esr & CAN_ESR_LEC) >> CAN_ESR_LEC_Pos;
+        if (!s_alone) {
+            /* Error-passive i ostatni blad = brak ACK, przy ramce w skrzynce:
+             * w tym stanie brak ACK nie podnosi TEC, wiec bez interwencji
+             * retransmisja trwalaby bez konca (ISO 11898-1). */
+            if ((esr & CAN_ESR_EPVF) && lec == WSC_LEC_ACK &&
+                pending_mailboxes() > 0u) {
+                enter_alone();
+            }
+        } else if (s_probe_active &&
+                   (HAL_GetTick() - s_probe_t0) >= WSC_CAN_ALONE_PROBE_TMO_MS) {
+            /* Sonda bez potwierdzenia: przerwij, nastepna za okres sondy. */
+            if (pending_mailboxes() > 0u) {
+                s_tx_dropped += pending_mailboxes();
+                (void)HAL_CAN_AbortTxRequest(s_hcan, WSC_ALL_MAILBOXES);
+            }
+            s_tx_dropped += (uint16_t)((s_tx_head - s_tx_tail) & WSC_TX_MASK);
+            s_tx_tail = s_tx_head;
+            s_probe_active = false;
+        }
+    }
+#endif
     if (s_hcan->Instance->ESR & CAN_ESR_BOFF) {
         /* bus-off (TEC>255): wymus restart (ABOM wylaczone w MX_CAN1_Init) */
         (void)HAL_CAN_Stop(s_hcan);
@@ -215,6 +312,30 @@ void wsc_can_health(void)
 uint32_t wsc_can_busoff_count(void)
 {
     return s_busoff;
+}
+
+bool wsc_can_alone(void)
+{
+    return s_alone;
+}
+
+bool wsc_can_take_back(void)
+{
+    if (!s_back) {
+        return false;
+    }
+    s_back = false;
+    return true;
+}
+
+void wsc_can_set_probe_period(uint32_t ms)
+{
+    s_probe_period = (ms > 0u) ? ms : WSC_CAN_ALONE_PROBE_MS;
+}
+
+uint32_t wsc_can_alone_count(void)
+{
+    return s_alone_entries;
 }
 
 bool wsc_can_take_recovered(void)
@@ -251,6 +372,7 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
         memcpy(slot->data, d, 8);
         s_rx_head = next;
         s_rx_frames++;
+        leave_alone();                 /* ktos nadaje — wezel nie jest sam */
     }
 }
 
@@ -258,6 +380,7 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
 /* TX_FRAMES liczone przy zakonczeniu nadania z TXOK = 1, a nie przy zleceniu: */
 /* z automatyczna retransmisja (ADR 0008 CanBusCommon, pkt 4) zlecenie nie     */
 /* oznacza nadania. HAL wywoluje *CompleteCallback tylko dla TXOK = 1.        */
-void HAL_CAN_TxMailbox0CompleteCallback(CAN_HandleTypeDef *hcan) { (void)hcan; s_tx_frames++; }
-void HAL_CAN_TxMailbox1CompleteCallback(CAN_HandleTypeDef *hcan) { (void)hcan; s_tx_frames++; }
-void HAL_CAN_TxMailbox2CompleteCallback(CAN_HandleTypeDef *hcan) { (void)hcan; s_tx_frames++; }
+/* Ramka potwierdzona konczy tez tryb "sam" (ADR 0013).                        */
+void HAL_CAN_TxMailbox0CompleteCallback(CAN_HandleTypeDef *hcan) { (void)hcan; s_tx_frames++; leave_alone(); }
+void HAL_CAN_TxMailbox1CompleteCallback(CAN_HandleTypeDef *hcan) { (void)hcan; s_tx_frames++; leave_alone(); }
+void HAL_CAN_TxMailbox2CompleteCallback(CAN_HandleTypeDef *hcan) { (void)hcan; s_tx_frames++; leave_alone(); }

@@ -36,4 +36,10 @@
 #define WSC_CAN_RX_DEPTH      16u
 #define WSC_CAN_TX_DEPTH      16u
 
+/* Tryb "sam na magistrali" (ADR 0013). Bez tych definicji obowiazuja te same
+ * wartosci domyslne z wsc_can.c. */
+#define WSC_CAN_ALONE_ENABLE        1      /* 0 = stare zachowanie (ADR 0008) */
+#define WSC_CAN_ALONE_PROBE_MS      10000u /* okres sondy = HEARTBEAT_PERIOD  */
+#define WSC_CAN_ALONE_PROBE_TMO_MS  3u     /* czas na ACK sondy, potem ABRQ   */
+
 #endif /* WSC_PORT_H */

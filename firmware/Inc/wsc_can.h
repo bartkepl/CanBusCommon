@@ -70,6 +70,27 @@ uint32_t wsc_can_busoff_count(void);
 /** true (jednorazowo) po wykonaniu odzysku — do wyslania EVENT BUS_RECOVERED. */
 bool wsc_can_take_recovered(void);
 
+/* --- Tryb "sam na magistrali" (ADR 0013) -------------------------------------
+ * Wejscie w wsc_can_health(): blad ACK w stanie error-passive przy ramce
+ * w skrzynce. W trybie wsc_can_send() przyjmuje najwyzej jedna ramke na okres
+ * sondy (sonda), pozostale odrzuca z TX_DROPPED; wsc_can_send_wait() nie czeka.
+ * Wyjscie: ramka potwierdzona albo odebrana. Wylaczenie: WSC_CAN_ALONE_ENABLE 0
+ * w wsc_port.h. */
+
+/** true, gdy wezel jest w trybie "sam" — aplikacja moze wstrzymac telemetrie. */
+bool wsc_can_alone(void);
+
+/** true (jednorazowo) po wyjsciu z trybu "sam" — np. do natychmiastowego
+ *  HEARTBEAT. Liczniki SEQ telemetrii nie sa cofane: strata widoczna jako luka. */
+bool wsc_can_take_back(void);
+
+/** Okres sondy w trybie "sam"; wolac z biezacym HEARTBEAT_PERIOD (ADR 0013).
+ *  0 = wartosc domyslna WSC_CAN_ALONE_PROBE_MS. */
+void wsc_can_set_probe_period(uint32_t ms);
+
+/** Diagnostyka: ile razy wezel wszedl w tryb "sam". */
+uint32_t wsc_can_alone_count(void);
+
 #ifdef __cplusplus
 }
 #endif

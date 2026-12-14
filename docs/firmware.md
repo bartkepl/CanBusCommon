@@ -22,7 +22,7 @@ jeśli przechodzi [tester zgodności](conformance-tester.md).
 | `wsc_nvm_flash` | tak | trwały zapis parametrów na stronie Flash (`WSC_NVM_*`) |
 | `wsc_timesync` | nie | odbiornik [wspólnej osi czasu](czas.md): wybór źródła, `TIME_SYNCED`, zapis RTC do pełnej sekundy |
 | `wsc_cal` | nie | silnik `CAL_POINT` / `CAL_DATE` ([rewizja 2.2](komendy.md)) dla torów z `calibration_channels` |
-| `wsc_can` | tak | transport CAN: filtry NODE/0xFF, kolejki RX/TX, liczniki ramek, `send_wait` z odświeżaniem IWDG |
+| `wsc_can` | tak | transport CAN: filtry NODE/0xFF, kolejki RX/TX, liczniki ramek, `send_wait` z odświeżaniem IWDG, tryb „sam na magistrali” (ADR 0013; `wsc_can_set_probe_period()` wołać z `HEARTBEAT_PERIOD`) |
 | `wsc_status` | tak | ramka STATUS i bity zdrowia, okno `grace_ms` po starcie |
 | `wsc_selftest` | tak | POST i test okresowy: RAM (marsz), CRC32 Flash, ALU, zegar |
 | `wsc_safety` | tak | wyjątki CPU z czystym resetem, rekord diagnostyczny przeżywający reset (`.noinit`), PVD, zapas stosu |

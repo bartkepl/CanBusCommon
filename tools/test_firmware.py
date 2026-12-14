@@ -3,7 +3,8 @@
 Testy wspolnych modulow firmware (CanBusCommon/firmware, ADR 0011).
 
 1. Testy na PC: moduly niezalezne od HAL (wsc_config, wsc_sched, wsc_timesync,
-   wsc_cal) kompilowane gcc hosta z -Wall -Wextra -Werror i uruchamiane.
+   wsc_cal) kompilowane gcc hosta z -Wall -Wextra -Werror i uruchamiane;
+   wsc_can na atrapie HAL (firmware/tests/can).
    protocol_gen.h powstaje z firmware/tests/protocol/device.yaml w katalogu
    tymczasowym. Kompilator: `gcc` z PATH, a na Windows bez niego — `wsl gcc`.
 2. Kompilacja krzyzowa (bez linkowania) WSZYSTKICH modulow arm-none-eabi-gcc
@@ -93,7 +94,28 @@ def pc_tests(gen: pathlib.Path, tmp: pathlib.Path) -> bool:
     r = subprocess.run(run, capture_output=True, text=True, encoding="utf-8",
                        errors="replace")
     print(r.stdout.rstrip())
-    return r.returncode == 0
+    ok = r.returncode == 0
+
+    # wsc_can na atrapie HAL (firmware/tests/can): tryb "sam na magistrali"
+    # (ADR 0013). wsc_port.h testu nie zna nowych makr — sprawdza tez wartosci
+    # domyslne dla wezlow z dotychczasowym wsc_port.h.
+    can = FW / "tests" / "can"
+    exe2 = tmp / "fwtest_can"
+    cmd = (cc + CFLAGS
+           + ["-I", conv(can), "-I", conv(FW / "Inc"),
+              conv(FW / "Src" / "wsc_can.c"), conv(can / "test_can.c"),
+              "-o", conv(exe2)])
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
+    if r.returncode != 0:
+        print(r.stdout + r.stderr)
+        print("   [FAIL] kompilacja testu wsc_can")
+        return False
+    run = (["wsl", "-e", conv(exe2)] if cc[0] == "wsl" else [str(exe2)])
+    r = subprocess.run(run, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
+    print(r.stdout.rstrip())
+    return ok and r.returncode == 0
 
 
 def cross_compile(gen: pathlib.Path, tmp: pathlib.Path) -> bool:
