@@ -39,7 +39,7 @@ segmentach po najwyżej 7 bajtów.
 | 5 | `HW_MINOR` | u8 | |
 | 6 | `BUILD_REVISION` | u16 | numer kolejny budowy |
 | 8 | `BUILD_FLAGS` | u8 | bit 0 = build Debug |
-| 9 | `UID` | 12 B | 96-bitowy numer STM32 |
+| 9 | `UID` | 12 B | unikalny identyfikator układu, krótszy dopełniany zerami (STM32: 96-bitowy UID) |
 | 21 | `DEVICE_TYPE` | u16 | rejestr typów urządzeń |
 | 23 | `PROFILE_VERSION` | u8 | profil wspólnej bazy |
 | 24 | `CAPABILITIES` | u32 | bitmapa obsługiwanych grup funkcji |

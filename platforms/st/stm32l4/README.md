@@ -4,10 +4,13 @@ Przykład realizacji standardu CanBusCommon na STM32L4 (wzorzec: STM32L432KC,
 kontroler bxCAN, HAL STM32CubeL4). Używają jej MPCC, CanGnssNode
 i CanGeigerProbe.
 
+Dokumentacja na stronie: [Realizacja STM32L4](../../../docs/platforms/st/stm32l4/index.md),
+z tabelą, jak wymagania standardu przekładają się na rejestry i konfigurację.
+
 | Katalog | Zawartość | Opis |
 |---|---|---|
-| [`bootloader/`](bootloader/) | `bl_*.c`, `bl.h`, szablon `bl_board.h` | [kontrakt bootloadera](../../../docs/bootloader.md), [README](bootloader/README.md) |
-| [`firmware/`](firmware/) | moduły `wsc_*`, szablon `wsc_port.h`, testy | [wspólna baza firmware](../../../docs/firmware.md), [README](firmware/README.md) |
+| [`bootloader/`](bootloader/) | `bl_*.c`, `bl.h`, szablon `bl_board.h` | [kontrakt bootloadera](../../../docs/bootloader.md), [realizacja](../../../docs/platforms/st/stm32l4/bootloader.md), [README](bootloader/README.md) |
+| [`firmware/`](firmware/) | moduły `wsc_*`, szablon `wsc_port.h`, testy | [wspólna baza firmware](../../../docs/platforms/st/stm32l4/firmware.md), [README](firmware/README.md) |
 | [`tools/test_firmware.py`](tools/test_firmware.py) | testy modułów na PC i kompilacja krzyżowa | — |
 
 Kod nie zawiera sterowników ST, tylko wywołuje HAL. Sterowniki dostarcza

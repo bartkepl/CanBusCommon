@@ -1,25 +1,18 @@
 # Kontrakt bootloadera
 
-Wspólne źródła bootloadera CAN dla STM32L432KCU6. Per projekt pozostaje
-**wyłącznie plik `bl_board.h`** — adres węzła, `DEVICE_TYPE` i opis pinów.
-Kod jest niezależny od przypisania wyprowadzeń: makra pinów pochodzą
-z nagłówka generowanego przez CubeMX.
+Kontrakt bootloadera na magistrali: opcode'y, kody statusu, przebieg
+transferu, odpowiedź `HELLO` i drogi wejścia. Jest niezależny od platformy.
+Przykładem realizacji jest
+[Bootloader STM32L4](platforms/st/stm32l4/bootloader.md) (źródła
+`platforms/st/stm32l4/bootloader/`, mapa pamięci, konfiguracja CAN).
 
 !!! info "Wyłącznie CAN od rewizji 2.1"
     Transport UART został usunięty ze standardu
     ([ADR 0006](adr/0006-bootloader-wylacznie-can.md)). Żaden węzeł nie miał do
     niego dostępu: MPSWP jest zalany, MPCC ma SWD, a CanGnssNode
     i CanGeigerProbe nie mają wolnego USART. Kontrakt po CAN nie zmienił się ani
-    o bit. Drogą odzysku węzła poza CAN jest SWD, a w MPSWP — w ostateczności —
-    pin BOOT0 i fabryczny bootloader STM32.
-
-| Plik | Rola |
-|---|---|
-| `bl.h` | kontrakt: mapa pamięci, opcode'y, kody statusu, API |
-| `bl_core.c` | decyzja startowa, okno rozpoznania, skok do aplikacji, pętla główna |
-| `bl_flash.c` | kasowanie, programowanie, sumy kontrolne, metadane |
-| `bl_can.c` | transport CAN, odpytywanie kolejki bez przerwań |
-| `bl_board.h.template` | szablon do uzupełnienia w projekcie |
+    o bit. Drogą odzysku węzła poza CAN jest interfejs programowania układu
+    (w realizacji STM32L4: SWD).
 
 ## Wersja 1.0 — zamrożona
 
@@ -33,7 +26,6 @@ wartości nie mogą się zmienić.
 | Blok transferu | 512 B, czyli 64 ramki po 8 B |
 | Suma kontrolna obrazu | CRC32 zgodne z zlib/IEEE |
 | Suma kontrolna bloku | CRC16/CCITT-FALSE |
-| Znacznik w SRAM2 | `0xB00710AD` pod adresem `0x10000000` |
 | Bajt zabezpieczający `BL_OP_GO` | `0xA5` |
 | Okno rozpoznania | 250 ms po każdym załączeniu zasilania |
 
@@ -41,26 +33,22 @@ Zakres `OBJ` 0x70–0x7F jest zarezerwowany globalnie w rejestrze zakresów.
 Walidator nie przepuści opcode'u aplikacji, który by w niego wszedł.
 
 Status każdego numeru z tego zakresu jest daną w `common.yaml` (sekcja
-`bootloader_opcodes`), a walidator porównuje ją z wyliczeniem opcode'ów
-w `platforms/st/stm32l4/bootloader/bl.h`. Numer obecny w źródłach bez wpisu w standardzie — albo
-wycofany w standardzie, a obecny w źródłach — zatrzymuje walidację.
+`bootloader_opcodes`). Walidator porównuje ją ze źródłami każdej realizacji
+platformowej (`platforms/*/*/bootloader/bl.h`).
 
-## Mapa pamięci
+## Obraz aplikacji
 
-| Obszar | Adres | Rozmiar | Strony |
-|---|---|---|---|
-| Bootloader | `0x08000000` | 16 KB | 0–6 |
-| Metadane aplikacji | `0x08003800` | 2 KB | 7 |
-| Aplikacja | `0x08004000` | 238 KB | 8–126 |
-| Pamięć nieulotna aplikacji | `0x0803F800` | 2 KB | 127 |
-
-Maksymalny rozmiar aplikacji wynosi `0x3B800`, czyli 243 712 B.
+Slot aplikacji, jego rozmiar i położenie metadanych określa realizacja
+(dla STM32L4: [mapa pamięci](platforms/st/stm32l4/bootloader.md#mapa-pamieci)).
+Offset w `BL_OP_PROG_START` mieści się w slocie, a wykroczenie poza niego
+daje `BL_ST_RANGE`.
 
 !!! warning "Długość obrazu musi być wielokrotnością ośmiu"
-    Pamięć flash STM32L4 programowana jest słowami podwójnymi. Obraz o długości
-    niebędącej wielokrotnością ośmiu jest odrzucany przez bootloader — zarówno
-    przy rozpoczęciu bloku, jak i przy weryfikacji. Narzędzie archiwizujące
-    uzupełnia obraz bajtami `0xFF`.
+    Bootloader odrzuca obraz o długości niebędącej wielokrotnością ośmiu,
+    zarówno przy rozpoczęciu bloku, jak i przy weryfikacji. Wymóg pochodzi
+    od jednostki zapisu Flash pierwszej realizacji (STM32L4, słowo podwójne)
+    i jest zamrożony w wersji 1.0. Narzędzie archiwizujące uzupełnia obraz
+    bajtami `0xFF`.
 
 ## Opcode'y
 
@@ -133,18 +121,19 @@ zera, więc jedno narzędzie obsługuje oba warianty, rozpoznając je po polu
 Bootloader ma **trzy niezależne drogi** wejścia:
 
 1. **Żądanie z aplikacji.** Komenda `ENTER_BOOTLOADER` (opcode 0x0D, bajt
-   `0xB0`) zapisuje znacznik `0xB00710AD` w SRAM2 i wykonuje reset programowy.
-   Pamięć SRAM2 jest zerowana dopiero w autoteście startowym aplikacji, więc
-   znacznik przetrwa reset opóźniony.
+   `0xB0`) zostawia bootloaderowi informację, która przetrwa reset, i wykonuje
+   reset programowy. Po nim bootloader zostaje w trybie programowania.
+   Mechanizm należy do realizacji (STM32L4: znacznik w SRAM2, patrz
+   [Bootloader STM32L4](platforms/st/stm32l4/bootloader.md#wejscie-na-zadanie-aplikacji)).
 2. **Okno rozpoznania.** Przez 250 ms po każdym załączeniu zasilania bootloader
    nasłuchuje na magistrali. Odebranie `BL_OP_HELLO` zatrzymuje go w trybie
    programowania.
 3. **Brak ważnej aplikacji.** Gdy metadane nie opisują poprawnego obrazu,
    bootloader pozostaje aktywny.
 
-Jedyną operacją nieodwracalną jest zapis stron 0–7. Żadna procedura
-aktualizacji ich nie wykonuje, więc węzeł pozostaje odzyskiwalny na każdym
-etapie — patrz [Aktualizacja modułu zalanego](UPDATE_SEALED.md).
+Procedury aktualizacji nie dotykają obszaru samego bootloadera ani jego
+metadanych, więc węzeł pozostaje odzyskiwalny na każdym etapie (przykład:
+[Aktualizacja modułu zalanego](platforms/st/stm32l4/UPDATE_SEALED.md)).
 
 ## Poprawka okna rozpoznania
 
@@ -166,24 +155,8 @@ rozwijany, o ile rozwój nie narusza kontraktu wersji 1.0.
 Programowanie po UART nie jest już częścią standardu. Narzędzia hosta nie
 muszą go obsługiwać, a ich kod obsługi UART może zostać usunięty.
 
-## Wywołanie w projekcie
+## Realizacja
 
-```c
-bl_core_run(&hcan1);   /* USER CODE 2 — nie wraca */
-```
-
-Do rewizji 2.0 funkcja przyjmowała dodatkowo uchwyt UART. Projekt, który
-podbije podmoduł bez dostosowania wywołania, zobaczy błąd kompilacji — celowo,
-zamiast cichej zmiany zachowania. Projekt bootloadera nie musi konfigurować
-w CubeMX żadnego USART.
-
-`bl_can_setup()` włącza automatyczną retransmisję CAN (czyści `NART`)
-przed `HAL_CAN_Start()`, niezależnie od ustawienia w `.ioc`
-([ADR 0008](adr/0008-retransmisja-can.md)).
-
-Ta sama funkcja wpisuje do `CAN_BTR` układ bitu BS1 5 / BS2 2 / SJW 2
-(punkt próbkowania 75 %, tolerancja zegara ok. 0,98 %), gdy PCLK1 jest
-wielokrotnością 4 MHz. Bootloader pracuje na MSI bez korekty z LSE, a układ
-domyślny CubeMX (BS1 6 / BS2 1 / SJW 1) toleruje tylko ok. 0,48 %, czyli
-tyle, ile wynosi dokładność samego MSI
-([ADR 0009](adr/0009-taktowanie-bitu-can.md)).
+Wywołanie w projekcie, konfigurację CAN wymuszaną przez bootloader
+(retransmisja, układ bitu) i mapę pamięci dla STM32L4 opisuje
+[Bootloader STM32L4](platforms/st/stm32l4/bootloader.md).

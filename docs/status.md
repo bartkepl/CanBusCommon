@@ -18,7 +18,7 @@ zamrożona.
 
 | Bit | Nazwa | Znaczenie |
 |---|---|---|
-| 0 | `LSE_ACTIVE` | zegar LSE i autotrim MSI aktywne |
+| 0 | `LSE_ACTIVE` | zewnętrzny wzorzec zegara pracuje i koryguje zegar główny (STM32: LSE i autotrim MSI) |
 | 1 | `RTC_OK` | RTC obecny, oscylator wystartował |
 | 2 | `CAN_OK` | sterownik CAN zainicjowany |
 | 3 | `I2C_OK` | magistrala I2C zainicjowana |

@@ -83,9 +83,10 @@ Segmenty są kolejkowane szybciej, niż magistrala zdąży je wysłać. Nadawca 
 **czekać na miejsce w kolejce**, a nie porzucać nadmiar: transfer z brakującym
 segmentem dociera do hosta jako dane, a nie jako błąd transmisji.
 
-Kolejność nadawania musi odpowiadać kolejności zgłoszenia. W kontrolerze bxCAN
-wymaga to włączenia `TransmitFifoPriority`; przy ustawieniu domyślnym ramki
-o jednakowych identyfikatorach są nadawane według numeru skrzynki nadawczej.
+Kolejność nadawania musi odpowiadać kolejności zgłoszenia. Kontroler
+z kilkoma skrzynkami nadawczymi nadaje ramki o jednakowych identyfikatorach
+według numeru skrzynki, dopóki nie włączy się trybu FIFO (w STM32 bxCAN:
+`TransmitFifoPriority`).
 
 ### Wymagania wobec odbiorcy
 
@@ -150,10 +151,14 @@ dziennika zdarzeń (`Codec.is_time_sync_event`). Opis mechanizmu:
 
 #### `BOOT` (0x01)
 
-Przyczyna resetu jest bitmapą: bit 0 `LPWR`, bit 1 `WWDG`, bit 2 `IWDG`,
-bit 3 `SOFT`, bit 4 `BOR/POR`, bit 5 `PIN (NRST)`, bit 6 `OBL`. Bit `SOFT`
-odróżnia reset zamierzony — na przykład po wyjściu z bootloadera — od resetu
-niezamierzonego.
+Przyczyna resetu jest bitmapą: bit 0 `LPWR` (reset z trybu niskiego poboru),
+bit 1 `WWDG` (watchdog okienkowy), bit 2 `IWDG` (watchdog niezależny),
+bit 3 `SOFT` (reset programowy), bit 4 `BOR/POR` (zasilanie), bit 5
+`PIN (NRST)` (pin resetu), bit 6 `OBL` (przeładowanie konfiguracji układu).
+Nazwy pochodzą od pierwszej realizacji (STM32, rejestr `RCC_CSR`). Inna
+platforma ustawia bit odpowiadający znaczeniu, a przyczyn, których nie
+rozróżnia, nie ustawia. Bit `SOFT` odróżnia reset zamierzony, na przykład po
+wyjściu z bootloadera, od resetu niezamierzonego.
 
 !!! warning "Sprostowanie: bajt 1 niesie wersję protokołu"
     Wcześniejszy opis podawał w bajcie 1 `fw_ver`. **Oba węzły wysyłają tam
@@ -169,7 +174,8 @@ szersze: dowolny czujnik zgłaszający alarm progowy własną linią sygnałową
 #### `HEARTBEAT` (0x07)
 
 Cykliczna diagnostyka o okresie `HEARTBEAT_PERIOD`. Host uznaje węzeł za
-utracony po braku zdarzenia przez trzy okresy. Flagi ładunku: bit 0 `LSE`,
+utracony po braku zdarzenia przez trzy okresy. Flagi ładunku: bit 0 `LSE`
+(zewnętrzny wzorzec zegara pracuje; nazwa od STM32),
 bit 1 `VDD_LOW`, bit 2 `STACK_LOW`, bit 3 `RESET_LOOP`, bit 4 `SELFTEST`,
 bit 5 `TIME_SYNCED` (od rewizji 2.1: od ostatniej przyjętej synchronizacji
 minęło mniej niż `time_sync.valid_s`, czyli godzina). Węzły rewizji 2.0

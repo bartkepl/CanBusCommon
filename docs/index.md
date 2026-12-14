@@ -1,7 +1,10 @@
 # CanBusCommon
 
-Wspólna baza protokołu CAN dla węzłów pomiarowych i sterujących opartych na
-STM32L432KCU6. Repozytorium jest **jedynym źródłem prawdy** dla tej części
+Wspólna baza protokołu CAN dla węzłów pomiarowych i sterujących. Standard
+opisuje to, co przesyłane jest po magistrali, niezależnie od platformy;
+węzły rodziny pracują na STM32L4, a ich wspólne źródła są
+[przykładem realizacji](platforms/st/stm32l4/index.md).
+Repozytorium jest **jedynym źródłem prawdy** dla tej części
 protokołu, którą wszystkie węzły dzielą, i jest wpinane do repozytoriów
 urządzeń jako podmoduł `common/`.
 
@@ -60,7 +63,7 @@ Repozytorium takie miejsce ustanawia.
 | [`protocol/spec.py`](generator.md#specpy-scalanie) | scalanie warstwy wspólnej ze specyfikacją urządzenia |
 | [`protocol/generate.py`](generator.md) | emisja `protocol_gen.{h,c,py}` |
 | [`tools/`](walidacja.md) | walidator ekosystemu, testy negatywne, kontrakt kodeka, archiwizacja obrazów |
-| [`platforms/st/stm32l4/bootloader/`](bootloader.md) | wspólne źródła bootloadera CAN |
+| [`platforms/`](platforms/st/stm32l4/index.md) | realizacje platformowe (nienormatywne): STM32L4 — bootloader, moduły `wsc_*` |
 | [`host/python/mpcan/`](host-python.md) | biblioteka hosta: ramka, transport, kodek, rozpoznawanie profilu |
 | [`tools/conformance/`](conformance-tester.md) | tester zgodności węzła: 121 kontroli, raport HTML/JSON/Markdown |
 

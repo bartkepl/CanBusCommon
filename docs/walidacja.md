@@ -70,7 +70,8 @@ w kolejności innej niż nadana**.
 ## `archive_release.py`
 
 Narzędzie archiwizacji obrazu firmware. Buduje plik `.bin` poleceniem
-`arm-none-eabi-objcopy -O binary --gap-fill 0xFF`, uzupełnia obraz do
+`arm-none-eabi-objcopy -O binary --gap-fill 0xFF` (krok zależny od toolchainu
+ARM GCC, czyli realizacji STM32L4), uzupełnia obraz do
 wielokrotności ośmiu bajtów, porównuje postać binarną z postacią `.hex`,
 wyznacza `app_len` oraz `app_crc32` i zapisuje manifest.
 
@@ -102,7 +103,7 @@ zamiast porzucania nadmiaru.
 
 ### 2. Przestawiona kolejność nadawania
 
-Przy wyłączonym `TransmitFifoPriority` kontroler bxCAN nadaje ramki
+Przy wyłączonym `TransmitFifoPriority` kontroler bxCAN (STM32) nadaje ramki
 o jednakowych identyfikatorach według numeru skrzynki nadawczej, a nie według
 kolejności zgłoszenia. Zaobserwowano odbiór w kolejności 0, 1, 3, 2.
 

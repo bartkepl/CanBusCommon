@@ -75,13 +75,13 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
 
 - [ ] *[przegląd ręczny]* Nadawanie segmentu `STREAM` **czeka na miejsce w kolejce nadawczej**
       zamiast porzucać ramkę przy pełnym buforze.
-- [ ] *[przegląd ręczny]* `TransmitFifoPriority` (albo odpowiednik sterownika CAN) jest włączone,
-      tak by ramki o jednakowym identyfikatorze nadawały się w kolejności
-      zgłoszenia, nie według numeru skrzynki.
+- [ ] *[przegląd ręczny]* Ramki o jednakowym identyfikatorze nadają się
+      w kolejności zgłoszenia, nie według numeru skrzynki nadawczej (tryb
+      FIFO kontrolera; STM32 bxCAN: `TransmitFifoPriority`).
 - [ ] *[przegląd ręczny]* Automatyczna retransmisja sprzętowa jest włączona
-      (`AutoRetransmission = ENABLE`, bit `NART` = 0) w aplikacji
-      i w bootloaderze — ramka po przegranym arbitrażu albo błędzie
-      transmisji jest ponawiana, nie porzucana (ADR 0008).
+      w aplikacji i w bootloaderze — ramka po przegranym arbitrażu albo
+      błędzie transmisji jest ponawiana, nie porzucana (ADR 0008; STM32:
+      `AutoRetransmission = ENABLE`, bit `NART` = 0).
 - [ ] *[przegląd ręczny]* Aplikacja węzła sama na magistrali (brak ACK
       w stanie error-passive) nie retransmituje bez końca: porzuca zaległe
       ramki autonomiczne (`TX_DROPPED`), nadaje najwyżej jedną sondę na
@@ -110,15 +110,16 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
 - [ ] Narzędzie hosta komunikujące się z bootloaderem obsługuje **wersję
       1.0** kontraktu po CAN, niezależnie od wersji zaimplementowanej w nowym
       węźle.
-- [ ] *(rewizja 2.1)* Bootloader zbudowany ze wspólnych źródeł bez zmian:
-      wywołanie `bl_core_run(&hcan1)`, żadnego USART w projekcie
-      bootloadera, żadnej lokalnej zaślepki
-      ([ADR 0006](docs/adr/0006-bootloader-wylacznie-can.md)).
-- [ ] *[przegląd ręczny]* Węzeł taktowany oscylatorem RC bez korekty
-      (bootloader na MSI, aplikacja bez LSE) ma układ bitu CAN o tolerancji
-      zegara ≥ 0,9 %, np. BS1 5 / BS2 2 / SJW 2 przy 4 MHz. Wspólne źródła
-      bootloadera wymuszają go same
-      ([ADR 0009](docs/adr/0009-taktowanie-bitu-can.md)).
+- [ ] *(rewizja 2.1)* Bootloader pracuje wyłącznie po CAN, bez innego
+      transportu programowania ([ADR 0006](docs/adr/0006-bootloader-wylacznie-can.md)).
+      Węzeł STM32L4: zbudowany z `platforms/st/stm32l4/bootloader/` bez
+      zmian, wywołanie `bl_core_run(&hcan1)`, żadnego USART w projekcie
+      bootloadera, żadnej lokalnej zaślepki.
+- [ ] *[przegląd ręczny]* Węzeł, który może pracować na oscylatorze RC bez
+      korekty, ma układ bitu CAN o tolerancji zegara ≥ 0,9 %
+      ([ADR 0009](docs/adr/0009-taktowanie-bitu-can.md)). STM32L4: bootloader
+      na MSI i aplikacja bez LSE, np. BS1 5 / BS2 2 / SJW 2 przy 4 MHz;
+      źródła bootloadera platformy wymuszają to same.
 - [ ] Rozpoznaniem trybu programowania (okno „knock”) jest wyłącznie opcode
       należący do zakresu `0x70`–`0x7F` — nie każdy odebrany opcode.
 - [ ] Długość obrazu aplikacji jest wielokrotnością 8 B.

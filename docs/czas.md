@@ -121,8 +121,8 @@ Przebieg dwufazowy, na wzór gPTP, rozgłoszeniem:
    odbiorcy widzą jednocześnie: propagacja na magistrali to około 5 ns/m
    przy czasie bitu 2 µs. Odbiorca zapisuje chwilę SOF we własnej podstawie
    czasu.
-2. Wzorzec odczytuje znacznik nadania ramki 1 (licznik bxCAN w trybie TTCM),
-   przelicza go na UTC i nadaje `TIME_FOLLOW_UP` (`SEQ`, `UNIX` u32, `USEC`
+2. Wzorzec odczytuje znacznik chwili SOF nadanej ramki 1 (sprzętowy znacznik
+   czasu kontrolera CAN albo jego odpowiednik), przelicza go na UTC i nadaje `TIME_FOLLOW_UP` (`SEQ`, `UNIX` u32, `USEC`
    u24). Odbiorca zestawia go z zapisaną chwilą i wylicza poprawkę.
 
 `TIME_FOLLOW_UP` bez pasującej ramki `TIME_SYNC` o tym samym `SEQ` w ciągu
@@ -141,22 +141,11 @@ dziennika zdarzeń (`Codec.is_time_sync_event`).
 
 ### Wskazówki realizacyjne
 
-Dla STM32L432 (bxCAN), do potwierdzenia pomiarem:
-
-- licznik TTCM tyka co czas bitu i przechwytuje SOF zarówno przy nadaniu
-  (`TDTxR.TIME`), jak i przy odbiorze (`RDTxR.TIME`), lecz jego bieżącej
-  wartości nie da się odczytać. Powiązanie z timerem MCU robi się w
-  przerwaniu „nadanie zakończone” / „ramka odebrana”: tick timera minus
-  długość ramki w bitach (z bitami wypychania — obie strony znają treść
-  ramki), z filtrem minimum na wielu ramkach do odrzucenia opóźnionych
-  przerwań;
-- przerwania CAN i przechwytywania PPS mają najwyższy priorytet; odczyt NMEA
-  i I2C poza ścieżką czasową;
-- podstawą czasu wzorca jest 32-bitowy timer z przechwytywaniem zbocza PPS
-  i ciągłym pomiarem liczby ticków na sekundę.
-
-Wymagania i realizację wzorca w CanGnssNode opisuje
-`CanGnssNode/docs/WYMAGANIA_CZAS_2.1.md`.
+Wzorzec potrzebuje znacznika chwili SOF własnej ramki w podstawie czasu
+powiązanej z PPS. Sposób jego uzyskania zależy od kontrolera CAN. Dla
+STM32L4 (bxCAN, licznik TTCM) opisuje go
+[Realizacja STM32L4](platforms/st/stm32l4/index.md#wspolna-os-czasu).
+Przerwania CAN i przechwytywania PPS powinny mieć najwyższy priorytet.
 
 ## Weryfikacja
 

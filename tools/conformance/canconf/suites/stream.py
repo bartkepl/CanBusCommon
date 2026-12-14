@@ -119,9 +119,10 @@ def run(ctx: Context):
         "STR-005", ex.ordered, soft=True,
         ok_detail=f"{name}: segmenty doszly w kolejnosci {idx}",
         fail_detail=f"{name}: segmenty doszly w kolejnosci {idx} zamiast "
-                    f"{sorted(idx)}. Przy jednakowych identyfikatorach bxCAN "
-                    f"nadaje wedlug numeru skrzynki, nie momentu zgloszenia — "
-                    f"objaw wskazuje na wylaczone TransmitFifoPriority. "
+                    f"{sorted(idx)}. Przy jednakowych identyfikatorach kontroler "
+                    f"z kilkoma skrzynkami nadaje wedlug numeru skrzynki, nie "
+                    f"momentu zgloszenia — objaw wskazuje na wylaczony tryb "
+                    f"FIFO (STM32 bxCAN: TransmitFifoPriority). "
                     f"Host to znosi, ale nadawca ma nadawac po kolei",
         expected=f"kolejnosc {sorted(idx)}", observed=f"kolejnosc {idx}",
         evidence=ctx.ev(ex))

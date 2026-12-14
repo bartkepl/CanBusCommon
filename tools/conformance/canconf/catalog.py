@@ -566,8 +566,9 @@ _STR = [
     _c("STR-005", "Segmenty docierają w kolejności nadania", Level.READONLY,
        ["CONFORMANCE.md", "docs/telemetria.md#wymagania-wobec-nadawcy"],
        "Przy jednakowych identyfikatorach — a takie mają wszystkie segmenty "
-       "jednego transferu — kontroler bxCAN nadaje według numeru skrzynki, nie "
-       "momentu zgłoszenia, dopóki nie włączy się TransmitFifoPriority. Odbiór "
+       "jednego transferu — kontroler z kilkoma skrzynkami nadawczymi nadaje "
+       "według numeru skrzynki, nie momentu zgłoszenia, dopóki nie włączy się "
+       "trybu FIFO (STM32 bxCAN: TransmitFifoPriority). Odbiór "
        "w kolejności 0, 1, 3, 2 jest objawem tego ustawienia. Host musi to "
        "znieść, ale nadawca ma nadawać po kolei.",
        "Kolejność odbioru odpowiada kolejności indeksów (kontrola "
@@ -1040,7 +1041,7 @@ NOT_TESTABLE = [
      "STR-006 i CMD-013 wykrywają skutek pod obciążeniem, ale brak objawu przy "
      "lekkim ruchu nie dowodzi, że oczekiwanie jest zaimplementowane.",
      "przegląd kodu firmware"),
-    ("TransmitFifoPriority włączone w sterowniku CAN",
+    ("Tryb FIFO skrzynek nadawczych włączony w sterowniku CAN (STM32: TransmitFifoPriority)",
      "STR-005 obserwuje skutek, nie ustawienie. Poprawna kolejność może "
      "wynikać z tego, że użyta była jedna skrzynka nadawcza.",
      "przegląd konfiguracji peryferium"),

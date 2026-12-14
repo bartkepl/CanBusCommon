@@ -21,7 +21,7 @@ nie da się już zmienić.
 | [0009](0009-taktowanie-bitu-can.md) | Taktowanie bitu CAN z marginesem na zegar RC (tolerancja ≥ 0,9 %), wymuszone w bootloaderze | przyjęta |
 | [0010](0010-kalibracja-w-wezle.md) | Kalibracja torów liczona w węźle: `CAL_POINT` 0x23, `CAL_DATE` 0x0D, `calibration_channels` (rewizja 2.2) | przyjęta |
 | [0011](0011-wspolna-baza-firmware.md) | Wspólna baza firmware węzła: moduły `wsc_*` (dziś `platforms/st/stm32l4/firmware/`), konfiguracja płytki w `wsc_port.h` | przyjęta; umiejscowienie zastąpione przez 0012 |
-| [0012](0012-standard-i-realizacje-platformowe.md) | Podział repozytorium: standard w korzeniu, realizacje platformowe w `platforms/<producent>/<rodzina>/` | przyjęta; seria 1 zrealizowana, seria 2 czeka |
+| [0012](0012-standard-i-realizacje-platformowe.md) | Podział repozytorium: standard w korzeniu, realizacje platformowe w `platforms/<producent>/<rodzina>/` | przyjęta, zrealizowana (kod i dokumentacja) |
 | [0013](0013-wezel-bez-potwierdzen.md) | Węzeł bez potwierdzeń: tryb „sam na magistrali”, jedna sonda na `HEARTBEAT_PERIOD`, zaległości porzucane | przyjęta |
 
 Decyzje dotyczące pojedynczego urządzenia zapisuje się w jego repozytorium.

@@ -7,6 +7,12 @@ site_author: CanBusCommon
 docs_dir: docs
 use_directory_urls: true
 
+# Stare adresy stron przeniesionych do realizacji platformowych (ADR 0012):
+# zostaja jako odsylacze dla odnosnikow z innych repozytoriow.
+not_in_nav: |
+  /firmware.md
+  /UPDATE_SEALED.md
+
 theme:
   name: material
   language: pl
@@ -38,29 +44,34 @@ theme:
 
 nav:
   - Start: index.md
-  - Zasady:
-      - Model warstwowy: warstwy.md
-      - Identyfikator i klasy komunikatów: model.md
-      - Profile i zgodność wsteczna: profile.md
-  - Specyfikacja:
-      - Komendy: komendy.md
-      - Telemetria i zdarzenia: telemetria.md
-      - Status i diagnostyka: status.md
-      - Wspólna oś czasu: czas.md
-      - Rejestry: rejestry.md
-  - Narzędzia:
-      - Generator kodu: generator.md
-      - Walidacja: walidacja.md
-      - Biblioteka hosta (Python): host-python.md
-      - Wspólna baza firmware: firmware.md
-  - Zgodność:
-      - Tester zgodności: conformance-tester.md
-      - Manual testów: conformance-tests.md
-  - Bootloader:
-      - Kontrakt bootloadera: bootloader.md
-      - Aktualizacja modułu zalanego: UPDATE_SEALED.md
-  - Integracja nowego węzła: integracja.md
-  - Zgłoszenia z badania zgodności: zgloszenia-zgodnosci.md
+  - Standard:
+      - Zasady:
+          - Model warstwowy: warstwy.md
+          - Identyfikator i klasy komunikatów: model.md
+          - Profile i zgodność wsteczna: profile.md
+      - Specyfikacja:
+          - Komendy: komendy.md
+          - Telemetria i zdarzenia: telemetria.md
+          - Status i diagnostyka: status.md
+          - Wspólna oś czasu: czas.md
+          - Rejestry: rejestry.md
+          - Kontrakt bootloadera: bootloader.md
+      - Integracja nowego węzła: integracja.md
+      - Narzędzia:
+          - Generator kodu: generator.md
+          - Walidacja: walidacja.md
+          - Biblioteka hosta (Python): host-python.md
+      - Zgodność:
+          - Tester zgodności: conformance-tester.md
+          - Manual testów: conformance-tests.md
+          - Zgłoszenia z badania zgodności: zgloszenia-zgodnosci.md
+  - Realizacje (nienormatywne):
+      - STM32L4:
+          - Przegląd i mapowanie wymagań: platforms/st/stm32l4/index.md
+          - Integracja węzła: platforms/st/stm32l4/integracja.md
+          - Bootloader: platforms/st/stm32l4/bootloader.md
+          - Wspólna baza firmware: platforms/st/stm32l4/firmware.md
+          - Aktualizacja modułu zalanego: platforms/st/stm32l4/UPDATE_SEALED.md
   - Decyzje architektoniczne:
       - Rejestr: adr/README.md
       - 0001 — CAPABILITIES a implementacja: adr/0001-capabilities-odpowiada-implementacji.md

@@ -57,24 +57,20 @@ wykryje kolizję znaczeń z urządzeniem już istniejącym.
 
 ## 5. Bootloader
 
-Skopiować `common/platforms/st/stm32l4/bootloader/bl_board.h.template` do projektu jako
-`bl_board.h` i uzupełnić:
+Bootloader realizuje [kontrakt bootloadera](bootloader.md) i pracuje
+**wyłącznie po CAN** ([ADR 0006](adr/0006-bootloader-wylacznie-can.md)).
+Wymagania wobec niego:
 
-| Stała | Znaczenie |
-|---|---|
-| `BL_NODE_ID` | adres, na którym nasłuchuje bootloader — niezależny od `NODE_ID` aplikacji |
-| `BL_DEVICE_TYPE` | wartość z rejestru typów urządzeń |
-| `BL_VER_MINOR` | `1` dla nowych węzłów |
+- nowy węzeł: `HELLO` w wersji 1.1 (`node_id` i `device_type` w wolnych bajtach), adres
+  bootloadera i `DEVICE_TYPE` zgodne z rejestrem;
+- rozpoznaniem w oknie startowym jest wyłącznie opcode z zakresu bootloadera;
+- automatyczna retransmisja i układ bitu jak w aplikacji (pkt 6), także
+  gdy bootloader pracuje na zegarze bez korekty
+  ([ADR 0008](adr/0008-retransmisja-can.md),
+  [ADR 0009](adr/0009-taktowanie-bitu-can.md)).
 
-Pozostałe pliki bootloadera dołącza się do projektu bez modyfikacji. Nowy węzeł
-otrzymuje w ten sposób poprawkę okna rozpoznania od pierwszej budowy.
-
-Bootloader pracuje **wyłącznie po CAN** ([ADR 0006](adr/0006-bootloader-wylacznie-can.md)).
-Projekt bootloadera nie konfiguruje w CubeMX żadnego USART, a w `USER CODE 2`
-wywołuje `bl_core_run(&hcan1);`. Drogą odzysku poza CAN jest SWD.
-Automatyczną retransmisję CAN bootloader włącza sam, niezależnie od `.ioc`
-([ADR 0008](adr/0008-retransmisja-can.md)). Tak samo ustawia układ bitu
-z marginesem na niekorygowany MSI ([ADR 0009](adr/0009-taktowanie-bitu-can.md)).
+Węzeł na STM32L4 bierze gotowe źródła z realizacji platformowej: patrz
+[Integracja węzła STM32L4](platforms/st/stm32l4/integracja.md#bootloader).
 
 ## 6. Aplikacja firmware
 
@@ -91,13 +87,16 @@ implementacja bywa pomijana, a które są wymagane:
   ujemny. Porównanie ze znakiem odrzuca wtedy każdy zapis (sprawdza to
   kontrola canconf `WR-010`; szczegóły w ramce poniżej);
 - nadawanie segmentów **z oczekiwaniem na miejsce w kolejce**;
-- `TransmitFifoPriority` włączone w konfiguracji peryferium CAN;
-- automatyczna retransmisja sprzętowa włączona (`AutoRetransmission =
-  ENABLE`, `NART = 0`) — w aplikacji i w bootloaderze; wspólne źródła
-  bootloadera wymuszają ją same ([ADR 0008](adr/0008-retransmisja-can.md));
-- układ bitu CAN o tolerancji zegara **≥ 0,9 %**, jeśli aplikacja może
-  pracować na MSI bez korekty z LSE (brak LSE, awaria MCP79410). Przy
-  4 MHz zalecany jest Prescaler 1, BS1 5, BS2 2, SJW 2
+- ramki o jednakowym identyfikatorze nadawane **w kolejności zgłoszenia**
+  (kontroler z kilkoma skrzynkami nadawczymi musi mieć włączony tryb FIFO);
+- automatyczna retransmisja sprzętowa włączona w aplikacji i w bootloaderze
+  ([ADR 0008](adr/0008-retransmisja-can.md));
+- węzeł bez potwierdzeń (brak ACK w stanie error-passive) nie retransmituje
+  bez końca: porzuca zaległe ramki autonomiczne, nadaje najwyżej jedną sondę
+  na `HEARTBEAT_PERIOD` i wraca po ramce potwierdzonej albo odebranej
+  ([ADR 0013](adr/0013-wezel-bez-potwierdzen.md));
+- układ bitu CAN o tolerancji zegara **≥ 0,9 %** (obliczenie w ADR 0009), jeśli
+  węzeł może pracować na oscylatorze RC bez korekty
   ([ADR 0009](adr/0009-taktowanie-bitu-can.md));
 - licznik sekwencji telemetrii indeksowany **pozycją kanału**, nie
   identyfikatorem wielkości;
@@ -141,10 +140,11 @@ węzła — patrz [Walidacja](walidacja.md#usterki-wykryte-podczas-migracji).
     z porównaniem ze znakiem, więc przy takim ostrzeżeniu trzeba sprawdzić
     kopię w węźle.
 
-Moduły aplikacji (harmonogram, konfiguracja, NVM, transport CAN, status,
-autotest, odbiornik osi czasu, `CAL_POINT`) nie muszą powstawać od zera.
-Węzeł może je wziąć z [wspólnej bazy firmware](firmware.md) (`common/platforms/st/stm32l4/firmware`,
-ADR 0011) i skonfigurować dla płytki w jednym pliku `wsc_port.h`.
+Realizacja wymagań na konkretnej platformie jest poza standardem. Dla
+STM32L4 są gotowe moduły aplikacji (harmonogram, konfiguracja, NVM,
+transport CAN, status, autotest, odbiornik osi czasu, `CAL_POINT`, tryb
+„sam na magistrali”) i tabela, jak każde wymaganie z tej listy przekłada się
+na rejestry i konfigurację: [Realizacja STM32L4](platforms/st/stm32l4/index.md).
 
 Iterowanie po czujnikach i kanałach powinno odwoływać się do tablic
 generowanych (`mpc_sensor_ids`, `mpc_channel_ids`), a nie do kopii list

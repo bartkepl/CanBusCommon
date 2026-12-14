@@ -847,7 +847,7 @@ Bajt zerowy ramki zajmuje nagłówek segmentu, zostaje siedem.
 
 **Poziom:** odczyt &nbsp;&nbsp; **Kryterium:** Kolejność odbioru odpowiada kolejności indeksów (kontrola ostrzegawcza).
 
-Przy jednakowych identyfikatorach — a takie mają wszystkie segmenty jednego transferu — kontroler bxCAN nadaje według numeru skrzynki, nie momentu zgłoszenia, dopóki nie włączy się TransmitFifoPriority. Odbiór w kolejności 0, 1, 3, 2 jest objawem tego ustawienia. Host musi to znieść, ale nadawca ma nadawać po kolei.
+Przy jednakowych identyfikatorach — a takie mają wszystkie segmenty jednego transferu — kontroler z kilkoma skrzynkami nadawczymi nadaje według numeru skrzynki, nie momentu zgłoszenia, dopóki nie włączy się trybu FIFO (STM32 bxCAN: TransmitFifoPriority). Odbiór w kolejności 0, 1, 3, 2 jest objawem tego ustawienia. Host musi to znieść, ale nadawca ma nadawać po kolei.
 
 Źródło wymagania: `CONFORMANCE.md`, `docs/telemetria.md#wymagania-wobec-nadawcy`
 
@@ -1358,7 +1358,7 @@ Wymagania z [`CONFORMANCE.md`](https://github.com/bartkepl/CanBusCommon/blob/mai
 |---|---|---|
 | Bufor ramki identyfikacyjnej jawnie wyzerowany przed wypełnieniem | ID-010 wykrywa tylko tę postać usterki, która daje zmienną zawartość. Bufor z trwałymi śmieciami o stałej wartości przejdzie kontrolę. | przegląd kodu firmware |
 | Nadawanie segmentu czeka na miejsce w kolejce zamiast porzucać ramkę | STR-006 i CMD-013 wykrywają skutek pod obciążeniem, ale brak objawu przy lekkim ruchu nie dowodzi, że oczekiwanie jest zaimplementowane. | przegląd kodu firmware |
-| TransmitFifoPriority włączone w sterowniku CAN | STR-005 obserwuje skutek, nie ustawienie. Poprawna kolejność może wynikać z tego, że użyta była jedna skrzynka nadawcza. | przegląd konfiguracji peryferium |
+| Tryb FIFO skrzynek nadawczych włączony w sterowniku CAN (STM32: TransmitFifoPriority) | STR-005 obserwuje skutek, nie ustawienie. Poprawna kolejność może wynikać z tego, że użyta była jedna skrzynka nadawcza. | przegląd konfiguracji peryferium |
 | Asembler transferów po stronie HOSTA znosi kolejność inną niż nadana i nie skleja transferu niekompletnego | Wymaganie dotyczy oprogramowania hosta, nie badanego węzła. Tester weryfikuje własny asembler testem własnym. | test jednostkowy hosta |
 | Licznik sekwencji telemetrii indeksowany pozycją kanału, nie identyfikatorem wielkości | TLM-005 wykrywa skutek (przeskok licznika) tylko wtedy, gdy numeracja kanałów sięga poza rozmiar tablicy w firmware. | przegląd kodu firmware |
 | Numer wersji firmware podnoszony przed każdą budową | Wymaganie procesowe. Tester odczytuje wersję i stempluje nią raport, ale nie ma jak sprawdzić, czy dwa różne obrazy nie zgłaszają tej samej. | porównanie raportów archiwalnych |

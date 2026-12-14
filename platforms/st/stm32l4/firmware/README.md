@@ -2,7 +2,7 @@
 
 Jedno źródło modułów aplikacji dla węzłów rodziny (STM32L432KC):
 [ADR 0011](../../../../docs/adr/0011-wspolna-baza-firmware.md). Opis modułów, sposób
-włączenia do węzła i porty: [docs/firmware.md](../../../../docs/firmware.md).
+włączenia do węzła i porty: [docs/platforms/st/stm32l4/firmware.md](../../../../docs/platforms/st/stm32l4/firmware.md).
 
 | Ścieżka | Zawartość |
 |---|---|

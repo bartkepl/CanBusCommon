@@ -1,6 +1,6 @@
 # 0012. Podział repozytorium: standard i realizacje platformowe (`platforms/<producent>/<rodzina>/`)
 
-**Stan:** przyjęta (2026-12-15); seria 1 (kod) zrealizowana 2026-12-15, seria 2 (treść dokumentów normatywnych) czeka · **Data:** 2026-12-14
+**Stan:** przyjęta i zrealizowana (serie 1 i 2, 2026-12-15) · **Data:** 2026-12-14
 **Dotyczy:** CanBusCommon, CanGnssNode, CanGeigerProbe, MPCC, MPSWP
 **Zmienia:** ADR 0011 (umiejscowienie `firmware/`), ADR 0002 (umiejscowienie
 źródeł bootloadera). ADR 0011 ma stan „zastąpiona w części dotyczącej
@@ -162,5 +162,38 @@ Węzły korzystają z podmodułu `common/` w takich ścieżkach:
   `bootloader/bl.h`. Ich edycja zmieniłaby `base_hash`, więc poprawka idzie
   do rewizji 2.3.
 
-**Seria 2** (treść dokumentów normatywnych, przeniesienie `docs/firmware.md`
-i `docs/UPDATE_SEALED.md`, sekcje nawigacji) czeka.
+**Seria 2 (2026-12-15).**
+
+- **Odstępstwo od pkt 4.** Dokumentacja platformy jest w
+  `docs/platforms/st/stm32l4/`, a nie w `platforms/st/stm32l4/docs/`.
+  MkDocs buduje tylko strony z `docs_dir`, a ścieżka odwzorowuje ten sam
+  podział `<producent>/<rodzina>`.
+- **Nowe strony:**
+  - `index.md`: przegląd i tabela „wymaganie standardu → realizacja STM32L4”
+    (retransmisja, kolejność FIFO, układ bitu, znacznik SOF, tryb „sam”,
+    przyczyna resetu, flaga wzorca zegara, UID, wejście w bootloader,
+    jednostka zapisu), wskazówki wzorca czasu, `archive_release.py`;
+  - `integracja.md`: CubeMX, `bl_board.h`, ścieżki;
+  - `bootloader.md`: pliki, mapa pamięci, znacznik SRAM2, wywołanie,
+    konfiguracja CAN.
+- **Przeniesione przez `git mv`:** `firmware.md` i `UPDATE_SEALED.md`.
+  Stare adresy zostały jako strony-odsyłacze (`not_in_nav`), bo linkują do
+  nich inne repozytoria.
+- **Dokumenty normatywne przeredagowane:**
+  - wymagania opisane przez zachowanie na linii, a szczegóły STM32 jako
+    przykład z odnośnikiem;
+  - zmienione dokumenty: `index.md`, `integracja.md` §5–6 (dopisane też
+    wymaganie ADR 0013), `bootloader.md` (sam kontrakt), `czas.md`,
+    `telemetria.md` (znaczenie bitów przyczyny resetu i flagi `LSE`),
+    `profile.md` (`UID`), `status.md` (`LSE_ACTIVE`), `walidacja.md`,
+    `CONFORMANCE.md`, teksty katalogu canconf.
+- **Nawigacja:** dwie sekcje: „Standard” i „Realizacje (nienormatywne) →
+  STM32L4”.
+- **Bez zmian:**
+  - ADR 0001–0011 i 0013 jako zapis historyczny decyzji; szczegóły STM32
+    w ich uzasadnieniach zostają;
+  - `tools/archive_release.py` zostaje w `tools/`, bo wołają go procedury
+    wydań węzłów (`common/tools/archive_release.py`); krok `objcopy` jest
+    opisany jako zależny od toolchainu;
+  - nazwy pól na linii (`LSE`, `LSE_ACTIVE`, bity `BOOT`) i opisy
+    w `protocol/` zmieni dopiero rewizja 2.3, bo ruszają `base_hash`.

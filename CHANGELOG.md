@@ -3,6 +3,22 @@
 Dziennik zmian, które dotykają węzłów i hostów. Szczegóły i uzasadnienia
 są w ADR (`docs/adr/`) i w `STATUS.md`.
 
+## 2026-12-15 — dokumentacja: standard i realizacje (ADR 0012, seria 2)
+
+Strony realizacji STM32L4 są w `docs/platforms/st/stm32l4/`. Stare adresy
+zostały jako odsyłacze.
+
+| Stara strona | Nowa strona |
+|---|---|
+| `docs/firmware.md` | `docs/platforms/st/stm32l4/firmware.md` |
+| `docs/UPDATE_SEALED.md` | `docs/platforms/st/stm32l4/UPDATE_SEALED.md` |
+| — | `docs/platforms/st/stm32l4/index.md` (mapowanie wymagań), `integracja.md`, `bootloader.md` |
+
+Dokumenty normatywne opisują wymagania przez zachowanie na magistrali,
+a szczegóły STM32 (rejestry, CubeMX, mapa pamięci) podają jako przykład.
+Treść wymagań się nie zmieniła. Doszło tylko wymaganie ADR 0013
+w `integracja.md` §6. Węzły nie muszą nic robić.
+
 ## 2026-12-15 — podział na standard i realizacje platformowe (ADR 0012, seria 1)
 
 Realizacja STM32L4 przeniesiona do `platforms/st/stm32l4/`. Standard
