@@ -3,7 +3,7 @@
 Dokument roboczy: bieżący etap, przyjęte ustalenia, następne kroki.
 Aktualizowany na koniec każdej sesji roboczej.
 
-**Ostatnia aktualizacja: 2026-12-14**
+**Ostatnia aktualizacja: 2026-12-15**
 
 ## Etapy
 
@@ -273,6 +273,47 @@ CanBusCommon).
 | CanGeigerProbe | `CAL_POINT` 0x83 → wspólne 0x23, `CAL_DATE` 0x38 → 0x0D, zdolność `CAL_POINT`, sekcja `calibration_channels`; `node_cal` → `wsc_cal`; walidator ostrzega o `ALARM_DOSE` i `CAL_DATE` (u32 > `INT32_MAX`), więc trzeba sprawdzić kopię `wsc_config.c`; bootloader z BTR z ADR 0009 |
 | CanGnssNode | `CAL_POINT` 0x85 → 0x23, `CAL_DATE` 0x38 → 0x0D, `calibration_channels`; `node_timesync` → `wsc_timesync`; kopie `wsc_*` → `common/firmware` |
 | CanSensorHub | `DeviceCapability.CalPoint = 1u << 22` (walidator ostrzega, a zgłosi błąd, gdy pierwszy węzeł zadeklaruje zdolność); obsługa `CAL_POINT` w GUI kalibracji. Objaw „PROG_END” przy programowaniu przez bootloader to prawdopodobnie ten sam mechanizm co w ADR 0009 (tolerancja 0,48 % zegara MSI) |
+
+### Uzupełnienie: węzeł bez potwierdzeń (ADR 0013, 2026-12-15)
+
+Zgłoszenie CanGeigerProbe z 2026-12-14. Sonda sama na magistrali pobierała
+ponad 12 mA zamiast 3 mA, a po powrocie hosta oddała telemetrię sprzed ok.
+30 s. Rozstrzygnięcie zaakceptował operator 2026-12-15.
+
+- **Standard (ADR 0013, zmienia „Skutki” ADR 0008):**
+  - przy braku ACK w stanie error-passive węzeł porzuca zaległe ramki
+    autonomiczne (`TX_DROPPED`);
+  - nadaje najwyżej jedną sondę na `HEARTBEAT_PERIOD`, zalecana jest ramka
+    HEARTBEAT;
+  - wraca do pracy po ramce potwierdzonej albo odebranej;
+  - SEQ rośnie dalej.
+
+  Reguła jest wymagana od aplikacji każdego węzła, także MPSWP. Bootloader
+  jest zwolniony. Bez zmian `base_hash` i ramek.
+- **`firmware/wsc_can`:**
+  - tryb „sam na magistrali”;
+  - API `wsc_can_alone()`, `wsc_can_take_back()`,
+    `wsc_can_set_probe_period()`, `wsc_can_alone_count()`;
+  - makra `WSC_CAN_ALONE_*` z wartościami domyślnymi, więc stare
+    `wsc_port.h` się kompilują;
+  - test na PC z atrapą HAL (`firmware/tests/can`, 19 sprawdzeń)
+    w `tools/test_firmware.py`.
+- **canconf 1.3.0:**
+  - `TLM-005` pomija z opisem zaległości sprzed sesji (paczka ramek na
+    początku obserwacji);
+  - nowy komunikat bez sugestii o błędzie indeksowania;
+  - warunek symulatora `tlm_backlog` w teście własnym (wymagany werdykt
+    ZGODNY).
+- **`CONFORMANCE.md`:** pozycja przeglądu ręcznego. Kontrolę automatyczną
+  (listen-only) odłożono.
+- **Nietestowane na sprzęcie.** Pomiar prądu i pierwszych ramek po
+  podłączeniu hosta robią sesje węzłów.
+
+| Węzeł | Zakres |
+|---|---|
+| CanGeigerProbe, CanGnssNode | podbicie `common/` do nowego `wsc_can`. W aplikacji: `wsc_can_set_probe_period(HEARTBEAT_PERIOD)` przy starcie i zmianie parametru, a po `wsc_can_take_back()` natychmiastowy HEARTBEAT. Telemetrię można wstrzymać przy `wsc_can_alone()`, ale SEQ ma rosnąć dalej |
+| MPCC | ta sama reguła w aplikacji (własny transport albo przejście na `common/firmware`) |
+| MPSWP | ta sama reguła w aplikacji przy najbliższym wydaniu; bootloader bez zmian |
 
 ## Rewizja 2.1 standardu (2026-11-15)
 

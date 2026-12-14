@@ -136,7 +136,7 @@ Przebieg na żywo pokazuje odhaczaną listę kontrolną; każde `FAIL` i `WARN`
 pojawia się od razu, nie dopiero w raporcie:
 
 ```
-canconf 1.2.0 — tester zgodnosci CanBusCommon
+canconf 1.3.0 — tester zgodnosci CanBusCommon
 standard : common.yaml base_hash b1ec71e207e367e3, profil 2
 tor      : slcan COM5 @ 500 kbit/s
 wezel    : 0x01

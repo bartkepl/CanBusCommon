@@ -32,6 +32,13 @@ from ..standard import Codec, Frame, Standard, VirtualBus
 # --------------------------------------------------------------------------- #
 #  Klucz -> (opis, identyfikator kontroli, ktora MA to wykryc)
 # --------------------------------------------------------------------------- #
+# Warunki, ktore NIE sa usterka testowanego wezla — test wlasny wymaga dla
+# nich werdyktu ZGODNY (brak falszywego alarmu).
+CONDITIONS = {
+    "tlm_backlog":    "zaleglosci telemetrii sprzed sesji (wezel byl sam na "
+                      "magistrali, ADR 0013)",
+}
+
 FAULTS = {
     "info_short":     ("GET_INFO zwraca 21 B zamiast 28 B", "ID-003"),
     "info_unstable":  ("bufor ramki identyfikacyjnej niewyzerowany", "ID-010"),
@@ -99,7 +106,7 @@ class ReferenceNode:
 
     def __init__(self, std: Standard, node: int = 0x01, fault: str | None = None,
                  telemetry_period_ms: int = 300, heartbeat_period_ms: int = 1000):
-        if fault is not None and fault not in FAULTS:
+        if fault is not None and fault not in FAULTS and fault not in CONDITIONS:
             raise SystemExit(f"Nieznana usterka '{fault}'. Dostepne: "
                              f"{', '.join(sorted(FAULTS))}")
         self.std = std
@@ -198,7 +205,10 @@ class ReferenceNode:
                                   name=f"refnode-{target.__name__}")
             th.start()
             self._threads.append(th)
-        self._emit_event(0x01, bytes([0x10, 0x31, 0, 0, 1, 0]))   # BOOT
+        if self.fault != "tlm_backlog":
+            # Przy zaleglosciach wezel pracuje od dawna — BOOT bylby w buforze
+            # dawno porzucony, a luka nie moze byc wyjasniona restartem.
+            self._emit_event(0x01, bytes([0x10, 0x31, 0, 0, 1, 0]))   # BOOT
 
     def stop(self) -> None:
         self._stop.set()
@@ -248,6 +258,17 @@ class ReferenceNode:
     def _telemetry_loop(self) -> None:
         if self.fault == "tlm_silent":
             return
+        if self.fault == "tlm_backlog":
+            # Paczka starych ramek zaraz po otwarciu adaptera, potem luka
+            # (ramki porzucone przy braku ACK) — jak w zgloszeniu sondy.
+            for k in range(2):
+                for i, ch in enumerate(self.channels):
+                    payload = self.p.telemetry_pack(0x4D + k, 2000 + i * 17,
+                                                    n_sensors=1, valid=True,
+                                                    qual=0)
+                    self._send(self.codec._frame(self.p.Func.TELEMETRY,
+                                                 self.node, ch, 0, payload))
+            self._seq = {ch: 0x5C for ch in self.channels}
         while not self._stop.wait(self.tel_period):
             for i, ch in enumerate(self.channels):
                 if self.fault == "tlm_seq":
@@ -637,7 +658,8 @@ class SimulatedTransport:
         self._tester_ep = self.bus.endpoint()
         self.reference.start(self.bus.endpoint())
         self.description = ("symulator: wezel wzorcowy 0x%02X" % node
-                            + (f", usterka '{fault}' ({FAULTS[fault][0]})"
+                            + (f", usterka '{fault}' ({FAULTS[fault][0]})" if fault in FAULTS
+                               else f", warunek '{fault}' ({CONDITIONS[fault]})"
                                if fault else ", bez usterek"))
 
     def send(self, frame: Frame) -> None:

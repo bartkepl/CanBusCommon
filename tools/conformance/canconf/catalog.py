@@ -657,13 +657,15 @@ _TLM = [
     _c("TLM-005", "Licznik sekwencji rośnie o jeden w obrębie kanału",
        Level.PASSIVE, ["docs/telemetria.md", "CONFORMANCE.md"],
        "Licznik prowadzony osobno dla każdego kanału pozwala wykryć zgubione "
-       "ramki. Przeskok albo cofnięcie oznacza, że licznik jest indeksowany "
-       "identyfikatorem wielkości zamiast pozycją kanału — wtedy zapis wychodzi "
-       "poza tablicę. Wyjątkiem jest **restart węzła**: zeruje on licznik na "
-       "każdym kanale naraz i jest zachowaniem poprawnym. Kontrola pomija "
-       "nieciągłości następujące po zdarzeniu `BOOT` — bez tego każde badanie "
-       "na poziomie „pełny”, gdzie tester sam wysyła `RESET`, kończyło się "
-       "własnym fałszywym zgłoszeniem.",
+       "ramki. Przeskok albo cofnięcie w trakcie sesji oznacza ramki gubione "
+       "przez węzeł albo licznik indeksowany identyfikatorem wielkości zamiast "
+       "pozycją kanału. Dwa wyjątki są zachowaniem poprawnym i kontrola je "
+       "pomija z opisem: **restart węzła** (nieciągłość po zdarzeniu `BOOT` — "
+       "restart zeruje licznik na każdym kanale; bez tego badanie na poziomie "
+       "„pełny”, gdzie tester sam wysyła `RESET`, kończyło się fałszywym "
+       "zgłoszeniem) oraz **zaległości sprzed sesji** (paczka ramek na "
+       "początku obserwacji, o odstępach dużo krótszych od okresu, a po niej "
+       "luka — ramki porzucone, gdy węzeł był sam na magistrali, ADR 0013).",
        "Kolejne ramki kanału mają licznik rosnący o 1 modulo 256, poza "
        "zerowaniem następującym po restarcie węzła."),
     _c("TLM-006", "Flagi zakresu wymagają capability RANGE_LIMITS", Level.PASSIVE,

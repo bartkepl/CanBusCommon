@@ -155,13 +155,22 @@ def _telemetry(ctx: Context):
     # falszywym zgloszeniem, kierujacym przy okazji diagnoze na nieistniejaca
     # usterke indeksowania (zgloszenie Z5). Rozstrzyga zdarzenie BOOT w oknie
     # miedzy dwiema ramkami kanalu.
+    #
+    # Zaleglosci sprzed sesji (ADR 0013, zgloszenie CanGeigerProbe
+    # 2026-12-14): wezel, ktory przed otwarciem adaptera byl sam na magistrali,
+    # oddaje na poczatku paczke starych ramek (odstepy duzo krotsze od okresu),
+    # a potem luke — ramki porzucone przy braku ACK. To nie jest blad licznika
+    # i nie dotyczy przebiegu badania; opis trafia do wyniku jako informacja.
     boots = [e.t_ms for e in ctx.s.events_of(EVENT_BOOT)]
-    breaks, after_boot = [], []
+    breaks, after_boot, backlog = [], [], []
     checked = 0
     for ch, items in sorted(by_ch.items()):
         if len(items) < 3:
             continue
         checked += 1
+        gaps = sorted(b.t_ms - a.t_ms for a, b in zip(items, items[1:]))
+        period = gaps[len(gaps) // 2]
+        burst_end = items[0].t_ms + period / 8
         for a, b in zip(items, items[1:]):
             want = (a.seq + 1) & 0xFF
             if b.seq == want:
@@ -169,7 +178,12 @@ def _telemetry(ctx: Context):
             rebooted = any(a.t_ms < t <= b.t_ms for t in boots)
             entry = (f"0x{ch:02X}: {a.seq} -> {b.seq} "
                      f"(oczekiwano {want}) w chwili {b.t_ms / 1000:.1f} s")
-            (after_boot if rebooted else breaks).append(entry)
+            if rebooted:
+                after_boot.append(entry)
+            elif a.t_ms <= burst_end and items[1].t_ms <= burst_end:
+                backlog.append(entry)
+            else:
+                breaks.append(entry)
 
     excused = ""
     if after_boot:
@@ -179,6 +193,17 @@ def _telemetry(ctx: Context):
                    + "; ".join(after_boot[:4])
                    + (f" (i {len(after_boot) - 4} dalszych)"
                       if len(after_boot) > 4 else ""))
+
+    if backlog:
+        excused += (f" Pominieto {len(backlog)} nieciaglosci po paczce ramek "
+                    f"odebranej na poczatku obserwacji (odstepy duzo krotsze "
+                    f"od okresu): to zaleglosci z bufora wezla sprzed sesji, "
+                    f"a luka to ramki porzucone, gdy nikt nie potwierdzal "
+                    f"(brak ACK, ADR 0013). Wezel, ktory oddaje stare ramki, "
+                    f"nie stosuje jeszcze trybu 'sam na magistrali': "
+                    + "; ".join(backlog[:4])
+                    + (f" (i {len(backlog) - 4} dalszych)"
+                       if len(backlog) > 4 else ""))
 
     if not checked:
         yield ctx.skip("TLM-005", "zaden kanal nie dostarczyl trzech ramek — "
@@ -190,10 +215,11 @@ def _telemetry(ctx: Context):
             fail_detail="; ".join(breaks[:8])
                         + (f" (i {len(breaks) - 8} dalszych)" if len(breaks) > 8
                            else "")
-                        + ". Przeskok albo cofniecie NIEPOPRZEDZONE restartem "
-                          "wskazuje na licznik indeksowany identyfikatorem "
-                          "wielkosci zamiast pozycja kanalu — wtedy zapis "
-                          "wychodzi poza tablice." + excused,
+                        + ". Przeskok albo cofniecie w trakcie sesji, "
+                          "niepoprzedzone restartem: ramki gubione przez "
+                          "wezel albo licznik prowadzony niezaleznie dla "
+                          "kanalu (np. tablica indeksowana identyfikatorem "
+                          "wielkosci zamiast pozycja kanalu)." + excused,
             expected="kolejne wartosci rosnace o 1 modulo 256, poza zerowaniem "
                      "po restarcie wezla",
             observed=f"{len(breaks)} nieciaglosci niewyjasnionych"

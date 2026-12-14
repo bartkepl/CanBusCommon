@@ -29,7 +29,7 @@ import sys
 
 from . import catalog, runner, standard, transports
 from .context import Options
-from .transports.simulated import FAULTS
+from .transports.simulated import CONDITIONS, FAULTS
 from .verdict import Level, Verdict
 
 OK, BAD = "\033[32mOK  \033[0m", "\033[31;1mBLAD\033[0m"
@@ -77,6 +77,19 @@ def run_selftest(observe: float = 4.0, only: str | None = None,
               f"{sorted(bad_ids)}")
         print("        Falszywy alarm na wezle poprawnym — tester przestaje "
               "byc wiarygodny.")
+
+    # Warunki, ktore nie sa usterka wezla (np. zaleglosci sprzed sesji):
+    # rowniez ZGODNY, bez falszywego alarmu.
+    if not only:
+        for name, desc in sorted(CONDITIONS.items()):
+            res = _run(std, name, opts)
+            bad_ids = _negatives(res)
+            if res.conclusion == "ZGODNY" and not bad_ids:
+                print(f"  {ok()} {name}: ZGODNY ({desc})")
+            else:
+                failures += 1
+                print(f"  {bad()} {name}: werdykt {res.conclusion}, wyniki "
+                      f"ujemne {sorted(bad_ids)} — falszywy alarm ({desc})")
     print()
 
     # --- 3. usterki wstrzykiwane --------------------------------------------
