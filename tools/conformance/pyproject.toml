@@ -4,7 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "canconf"
-version = "1.0.0"
+# Wersja z canconf/version.py (jedno zrodlo, trafia tez do raportow).
+dynamic = ["version"]
 description = "Tester zgodnosci wezla CAN ze wspolna baza protokolu CanBusCommon"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -23,6 +24,9 @@ can = ["python-can>=4.2"]
 
 [project.scripts]
 canconf = "canconf.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "canconf.version.VERSION" }
 
 [tool.setuptools]
 packages = ["canconf", "canconf.suites", "canconf.transports", "canconf.report"]

@@ -68,8 +68,10 @@ class App:
         root.minsize(900, 600)
 
         self._build_top(args)
-        self._build_body()
+        # Pasek stanu przed panelem i przypiety do dolu: przy oknie nizszym niz
+        # zadane Tk przycina ostatnio pakowany element, a ma nim byc panel.
         self._build_status()
+        self._build_body()
         self._poll()
 
     # ------------------------------------------------------------ interfejs --
@@ -185,8 +187,8 @@ class App:
 
     def _build_status(self):
         ttk = self.ttk
-        bar = ttk.Frame(self.root, padding=(10, 8))
-        bar.pack(fill="x")
+        bar = ttk.Frame(self.root, padding=(10, 6))
+        bar.pack(side="bottom", fill="x")
         self.v_status = self.tk.StringVar(
             value=f"standard base_hash {self.std.base_hash}, profil "
                   f"{self.std.profile_version} — gotowy")
