@@ -3,7 +3,7 @@
 Dokument roboczy: bieżący etap, przyjęte ustalenia, następne kroki.
 Aktualizowany na koniec każdej sesji roboczej.
 
-**Ostatnia aktualizacja: 2026-11-15**
+**Ostatnia aktualizacja: 2026-12-14**
 
 ## Etapy
 
@@ -23,6 +23,61 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 | 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — projekty PCB gotowe do zamówienia (2026-09-26), węzły czekają na płytki |
 | 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg [`TODO.md`](../TODO.md) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
 | R2.1 | Rewizja 2.1 standardu: bootloader wyłącznie CAN, wspólna oś czasu i węzeł wzorcowy czasu | **warstwa wspólna gotowa** (2026-11-15) — węzły według [Rewizja 2.1](#rewizja-21-standardu-2026-11-15) |
+| R2.2 | Rewizja 2.2: granice u32, taktowanie bitu CAN, `CAL_POINT`/`CAL_DATE` wspólne, wspólna baza firmware `firmware/` | **warstwa wspólna gotowa** (2026-12-14) — węzły według [Rewizja 2.2](#rewizja-22-standardu-2026-12-14) |
+
+## Rewizja 2.2 standardu (2026-12-14)
+
+Rewizja wywołana czterema zgłoszeniami w lokalnej skrzynce
+(`.local/zgloszenia/`, 2026-12-13): dwa od CanGeigerProbe i dwa od
+CanGnssNode. Plan zaakceptował operator 2026-12-13. Operator rozszerzył
+zakres o propozycje (C, D) pod warunkiem, że węzły z oprogramowaniem
+wcześniejszych rewizji działają bez zmian. Zgłoszenie CanSensorLoggerPi
+(adres bramy w `CanTransport`) jest poza zakresem i zostaje w skrzynce.
+
+| Decyzja | Zapis | Commit |
+|---|---|---|
+| Granice u32 > `INT32_MAX`: literał `(int32_t)0x…u` w generatorze; walidator sprawdza zakres typu i `min ≤ default ≤ max`, ostrzega o granicach u32 > `INT32_MAX`; wymaganie porównania w dziedzinie typu; kontrola WR-010 | [`docs/integracja.md`](docs/integracja.md) §6, `CONFORMANCE.md` | `d88c38e` |
+| Taktowanie bitu CAN z tolerancją zegara ≥ 0,9 % (BS1 5 / BS2 2 / SJW 2 przy 4 MHz), wymuszone w `bl_can_setup()` | [ADR 0009](docs/adr/0009-taktowanie-bitu-can.md) | `2037e86` |
+| `CAL_POINT` 0x23 (zdolność bit 22), `CAL_DATE` 0x0D, sekcja `calibration_channels`, pola opcjonalne układów (`_LEN_MIN`); kontrole CAL-001…004 | [ADR 0010](docs/adr/0010-kalibracja-w-wezle.md) | `b0bde71` |
+| Wspólna baza firmware: moduły `wsc_*` w `firmware/`, `wsc_port.h`, `wsc_timesync`, `wsc_cal`; `tools/test_firmware.py` | [ADR 0011](docs/adr/0011-wspolna-baza-firmware.md), [`docs/firmware.md`](docs/firmware.md) | `96d3662` |
+
+`base_hash`: `46c5b193bd6273b0` → `3a7233327025a3c7`. `profile_version`
+bez zmian (2). Tester zgodności 1.2.0. `generate --check` w węzłach zgłosi
+nieaktualne pliki do czasu regeneracji, czego należy się spodziewać.
+
+| Weryfikacja warstwy wspólnej | Wynik |
+|---|---|
+| Walidator ekosystemu | 211 kontroli, 0 błędów; 3 ostrzeżenia (u32 > `INT32_MAX` w CanGeigerProbe i CanGnssNode, `DeviceCapability` bez `CalPoint`) |
+| Test negatywny walidatora | 39 z 39 naruszeń |
+| Kontrakt generator ↔ kodek | 62 z 62 |
+| Tester zgodności 1.2.0 — selftest | węzeł wzorcowy ZGODNY; 46 z 46 usterek właściwą kontrolą; 126 kontroli w katalogu |
+| `tools/test_firmware.py` | testy na PC 39 z 39; 12 modułów skompilowanych krzyżowo bez ostrzeżeń |
+| Bootloader: `bl_can.c`, `bl_core.c`, `bl_flash.c`, `-Wall -Wextra` | 0 błędów, 0 ostrzeżeń |
+| `protocol_gen.c` CanGeigerProbe (kopia w scratchpadzie), arm-gcc | literał `(int32_t)0xEE6B2800u`, bez ostrzeżeń |
+| `mkdocs build --strict` | bez ostrzeżeń |
+
+**Na sprzęcie nie sprawdzono niczego**: BTR, `firmware/` i `CAL_POINT`
+potwierdzą dopiero przebudowane węzły.
+
+### Węzły — co dalej (rewizja 2.2)
+
+Węzły rewizji 2.0 i 2.1 **działają bez zmian**:
+
+- nie deklarują `CAL_POINT`, więc host nie wysyła im tej komendy;
+- `CAL_POINT` 0x83/0x85 i `CAL_DATE` 0x38 urządzeń pozostają poprawne jako
+  komendy i parametry urządzenia;
+- BTR jest konfiguracją peryferium, a nie protokołem.
+
+Zmiany w węzłach należą do ich repozytoriów (zakres tej serii: tylko
+CanBusCommon).
+
+| Węzeł | Zakres |
+|---|---|
+| MPCC | `wsc_config_set()`: porównanie w dziedzinie typu (lub przejście na `common/firmware`); bootloader: podbitka podmodułu i przebudowa (BTR z ADR 0009); aplikacja przy pracy bez LSE: ten sam układ bitu |
+| MPSWP | aplikacja: jak MPCC; bootloader v1.0 **bez zmian** (ADR 0002), zostaje układ 87,5 % i tolerancja 0,48 % |
+| CanGeigerProbe | `CAL_POINT` 0x83 → wspólne 0x23, `CAL_DATE` 0x38 → 0x0D, zdolność `CAL_POINT`, sekcja `calibration_channels`; `node_cal` → `wsc_cal`; walidator ostrzega o `ALARM_DOSE` i `CAL_DATE` (u32 > `INT32_MAX`), więc trzeba sprawdzić kopię `wsc_config.c`; bootloader z BTR z ADR 0009 |
+| CanGnssNode | `CAL_POINT` 0x85 → 0x23, `CAL_DATE` 0x38 → 0x0D, `calibration_channels`; `node_timesync` → `wsc_timesync`; kopie `wsc_*` → `common/firmware` |
+| CanSensorHub | `DeviceCapability.CalPoint = 1u << 22` (walidator ostrzega, a zgłosi błąd, gdy pierwszy węzeł zadeklaruje zdolność); obsługa `CAL_POINT` w GUI kalibracji. Objaw „PROG_END” przy programowaniu przez bootloader to prawdopodobnie ten sam mechanizm co w ADR 0009 (tolerancja 0,48 % zegara MSI) |
 
 ## Rewizja 2.1 standardu (2026-11-15)
 
@@ -473,6 +528,7 @@ Specyfikacja — czy opis jest spójny:
 python tools/validate_ecosystem.py            # zgodność całej magistrali
 python tools/test_validator.py                # test negatywny walidatora
 python tools/test_host_codec.py               # kontrakt generator ↔ kodek
+python tools/test_firmware.py                 # moduły firmware/: PC + kompilacja krzyżowa
 python protocol/generate.py <device.yaml>     # generacja
 python protocol/generate.py --check <...>     # CI: aktualność plików
 ```
@@ -616,6 +672,10 @@ w [ADR 0004](docs/adr/0004-powielenie-maski-zdolnosci.md), w stanie
 ## Zagadnienia otwarte
 
 - Repozytorium prywatne do czasu zakończenia etapu 6.
+- **canconf wskazuje moduł odpowiedzialny za FAIL** (zgłoszenie CanGnssNode,
+  wspólna baza firmware, punkt 3) — odłożone. Wymaga mapy kontrola → moduł
+  `wsc_*` w katalogu testera; ma sens dopiero, gdy węzły przejdą na
+  `common/firmware`.
 - **Licznik nieudanych nadań** (ADR 0008, punkt 4) — pole dopisane na końcu
   `counters_layout`, liczące zakończenia nadania z `TXOK = 0`. Odłożone do
   przyszłej rewizji. Do tego czasu węzeł może liczyć `TX_FRAMES` przy
