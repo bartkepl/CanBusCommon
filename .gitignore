@@ -11,3 +11,7 @@ tools/conformance/reports/
 
 # lokalna skrzynka zgloszen od sesji innych repozytoriow (poza git)
 .local/
+
+# artefakty budowania pakietu canconf
+build/
+*.egg-info/

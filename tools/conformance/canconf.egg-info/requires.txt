@@ -1,4 +1,0 @@
-PyYAML>=6.0
-
-[can]
-python-can>=4.2
