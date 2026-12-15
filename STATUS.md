@@ -25,7 +25,7 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 | R2.1 | Rewizja 2.1 standardu: bootloader wyłącznie CAN, wspólna oś czasu i węzeł wzorcowy czasu | **warstwa wspólna gotowa** (2026-11-15) — węzły według [Rewizja 2.1](#rewizja-21-standardu-2026-11-15) |
 | R2.2 | Rewizja 2.2: granice u32, taktowanie bitu CAN, `CAL_POINT`/`CAL_DATE` wspólne, wspólna baza firmware `firmware/` | **warstwa wspólna gotowa** (2026-12-14) — węzły według [Rewizja 2.2](#rewizja-22-standardu-2026-12-14) |
 | R2.3 | Rewizja 2.3: opisy pól bez nazw jednej platformy, `base_hash` z treści | **warstwa wspólna gotowa** (2026-12-15) — węzły według [Rewizja 2.3](#rewizja-23-i-gotowość-do-publikacji-2026-12-15) |
-| P | Standard niezależny od platformy, podział na standard i `platforms/<producent>/<rodzina>/`, publikacja repozytorium | **gotowe do publikacji** (2026-12-15): [ADR 0012](docs/adr/0012-standard-i-realizacje-platformowe.md) zrealizowana, rewizja 2.3, testy samodzielne, CI; zmiana widoczności repozytorium — decyzja operatora |
+| P | Standard niezależny od platformy, podział na standard i `platforms/<producent>/<rodzina>/`, publikacja repozytorium | **gotowe do publikacji** (2026-12-15): [ADR 0012](docs/adr/0012-standard-i-realizacje-platformowe.md) zrealizowana, rewizja 2.3, testy samodzielne, CI; **repozytorium publiczne od 2026-12-15**, pierwszy przebieg CI zielony |
 
 ## Odłożone: standard niezależny od platformy i publikacja repozytorium (2026-12-14)
 
@@ -287,7 +287,7 @@ kodek 62/62 (przykład i MPCC); `test_firmware` wszystko przeszło
 (kompilacja krzyżowa pominięta bez HAL na samodzielnym klonie);
 `canconf selftest` 46/46, katalog aktualny; `mkdocs --strict` czysto.
 
-Zostaje operatorowi: zmiana widoczności repozytorium na publiczne.
+Repozytorium przestawione na publiczne 2026-12-15 (polecenie operatora); przebieg CI na `f3755b8` zielony.
 Pierwszy przebieg CI pokaże się dopiero po niej, a na prywatnym
 repozytorium zużywa minuty konta.
 
