@@ -12,6 +12,7 @@ sprawdzimy" — bo regula bez konsekwencji nie jest regula, tylko zyczeniem.
 
 Uzycie:
     python tools/validate_ecosystem.py                  # auto-wykrywanie repo obok
+                                                        # (bez nich: examples/)
     python tools/validate_ecosystem.py <device.yaml>... # konkretne pliki
     python tools/validate_ecosystem.py --strict         # ostrzezenia tez sa bledami
 
@@ -851,8 +852,17 @@ def main() -> int:
         if paths:
             print(f"\nWykryto {len(paths)} specyfikacji urzadzen.")
         else:
-            print("\nNie znaleziono zadnego protocol/device.yaml — "
-                  "sprawdzam wylacznie warstwe wspolna.")
+            # Samodzielny klon (np. CI): bez repozytoriow wezlow obok sprawdzamy
+            # przyklady z examples/, zeby reguly urzadzen tez byly wykonane.
+            ex_root = spec_mod.COMMON_ROOT.parent / "examples"
+            paths = sorted(ex_root.glob("*/protocol/device.yaml")) \
+                if ex_root.is_dir() else []
+            if paths:
+                print(f"\nBrak repozytoriow wezlow obok — sprawdzam "
+                      f"{len(paths)} przyklad(y) z examples/.")
+            else:
+                print("\nNie znaleziono zadnego protocol/device.yaml — "
+                      "sprawdzam wylacznie warstwe wspolna.")
 
     devices = []
     for p in paths:

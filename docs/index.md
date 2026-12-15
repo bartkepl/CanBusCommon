@@ -65,7 +65,7 @@ Repozytorium takie miejsce ustanawia.
 | [`tools/`](walidacja.md) | walidator ekosystemu, testy negatywne, kontrakt kodeka, archiwizacja obrazów |
 | [`platforms/`](platforms/st/stm32l4/index.md) | realizacje platformowe (nienormatywne): STM32L4 — bootloader, moduły `wsc_*` |
 | [`host/python/mpcan/`](host-python.md) | biblioteka hosta: ramka, transport, kodek, rozpoznawanie profilu |
-| [`tools/conformance/`](conformance-tester.md) | tester zgodności węzła: 121 kontroli, raport HTML/JSON/Markdown |
+| [`tools/conformance/`](conformance-tester.md) | tester zgodności węzła: 126 kontroli, raport HTML/JSON/Markdown |
 
 ## Miejsce w systemie
 
@@ -116,11 +116,12 @@ Trzy reguły obowiązują bez wyjątku i są egzekwowane przez walidator:
 |---|---|
 | Rejestry i warstwa wspólna | kompletne |
 | Generator `protocol_gen.{h,c,py}` | kompletny, z trybem `--check` dla CI |
-| Walidator ekosystemu | 124 kontrole przy dwóch węzłach (MPSWP, MPCC) i kopii w hoście C# |
-| Test negatywny walidatora | 34 z 34 naruszeń wykrywanych (25 w specyfikacji urządzenia, 9 w warstwie wspólnej) |
-| Kontrakt generator ↔ kodek | 57 kontroli |
+| Walidator ekosystemu | 215 kontroli przy czterech węzłach (MPSWP, MPCC, CanGnssNode, CanGeigerProbe) i kopii w hoście C#; bez repozytoriów węzłów obok sprawdza przykład z `examples/` |
+| Test negatywny walidatora | 39 z 39 naruszeń wykrywanych (29 w specyfikacji urządzenia, 10 w warstwie wspólnej) |
+| Kontrakt generator ↔ kodek | 62 kontrole |
 | Biblioteka hosta `mpcan` | kompletna, z warstwą niezależną od typu urządzenia |
-| Wspólne źródła bootloadera | kompletne (v1.1, zgodne z v1.0), wyłącznie CAN od rewizji 2.1 |
+| Tester zgodności `canconf` | 126 kontroli, test własny: 46 usterek |
+| Realizacja STM32L4 | bootloader (v1.1, zgodny z v1.0, wyłącznie CAN) i moduły aplikacji `wsc_*` |
 
-Węzły przeniesione na profil 2: **MPSWP** (zweryfikowany na sprzęcie,
-firmware 3.1 build 9). **MPCC** w trakcie migracji.
+Węzły na profilu 2 zweryfikowane na sprzęcie: **MPSWP** (firmware 3.4)
+i **MPCC** (firmware 0.2). **CanGnssNode** i **CanGeigerProbe** są w budowie.

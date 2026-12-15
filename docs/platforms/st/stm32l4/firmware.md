@@ -10,8 +10,8 @@ jeśli przechodzi [tester zgodności](../../../conformance-tester.md).
 
 !!! warning "Nie edytuj kopii"
     Każdy plik ma w nagłówku znacznik „ZRODLO: CanBusCommon/firmware”.
-    Poprawki wprowadza się w CanBusCommon. Z repozytorium węzła zgłasza się
-    je do `.local/zgloszenia/`.
+    Poprawki wprowadza się w CanBusCommon; zgłoszenia według
+    [`CONTRIBUTING.md`](https://github.com/bartkepl/CanBusCommon/blob/main/CONTRIBUTING.md).
 
 ## Moduły
 

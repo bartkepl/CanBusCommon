@@ -1,0 +1,35 @@
+# Kontrola standardu na samodzielnym klonie (bez repozytoriow wezlow obok):
+# walidator na przykladzie z examples/, testy narzedzi, test wlasny testera,
+# testy realizacji STM32L4 na PC i strona dokumentacji.
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Zaleznosci
+        run: pip install pyyaml mkdocs-material
+      - name: Walidator ekosystemu
+        run: python tools/validate_ecosystem.py
+      - name: Test negatywny walidatora
+        run: python tools/test_validator.py
+      - name: Kontrakt generator <-> kodek
+        run: python tools/test_host_codec.py
+      - name: Realizacja STM32L4 - testy na PC
+        run: python platforms/st/stm32l4/tools/test_firmware.py
+      - name: canconf - test wlasny i katalog kontroli
+        working-directory: tools/conformance
+        run: |
+          python -m canconf selftest
+          python -m canconf catalog --check ../../docs/conformance-tests.md
+      - name: Dokumentacja
+        run: python -m mkdocs build --strict

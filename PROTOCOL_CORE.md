@@ -10,10 +10,12 @@ zmienia znaczenia). Rozszerzone omówienie z uzasadnieniem każdej decyzji:
 Źródło prawdy jest jedno: [`protocol/common.yaml`](protocol/common.yaml).
 Ten plik jest pochodną do szybkiego wglądu — przy rozbieżności rozstrzyga YAML.
 
-**Rewizja standardu: 2.1** (profil 2). Zmiany rewizji 2.1: bootloader
-wyłącznie CAN ([ADR 0006](docs/adr/0006-bootloader-wylacznie-can.md)),
-wspólna oś czasu i węzeł wzorcowy czasu
-([ADR 0007](docs/adr/0007-wspolna-os-czasu.md), [`docs/czas.md`](docs/czas.md)).
+**Rewizja standardu: 2.3** (profil 2). Historia rewizji:
+[`CHANGELOG.md`](CHANGELOG.md). W skrócie: 2.1 — bootloader wyłącznie CAN
+([ADR 0006](docs/adr/0006-bootloader-wylacznie-can.md)), wspólna oś czasu
+([ADR 0007](docs/adr/0007-wspolna-os-czasu.md), [`docs/czas.md`](docs/czas.md));
+2.2 — `CAL_POINT` i `CAL_DATE` ([ADR 0010](docs/adr/0010-kalibracja-w-wezle.md));
+2.3 — opisy niezależne od platformy, `base_hash` z treści.
 
 ## Identyfikator (29 bitów, od MSB)
 

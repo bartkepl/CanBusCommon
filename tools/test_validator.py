@@ -10,7 +10,9 @@ zostalo wykryte.
 Uruchomienie:
     python tools/test_validator.py [sciezka/do/device.yaml]
 
-Domyslnie uzywa MPCC/protocol/device.yaml obok repozytorium wspolnego.
+Domyslnie uzywa przykladowej specyfikacji examples/CanGeigerProbe/protocol/
+device.yaml (kopia publicznej specyfikacji sondy) — repozytorium wspolne
+wystarcza samo. Mutacje sa dobrane do tej specyfikacji.
 Kod wyjscia: 0 = kazde naruszenie wykryte, 1 = cos przeszlo niezauwazone.
 """
 from __future__ import annotations
@@ -34,65 +36,66 @@ VALIDATOR = ROOT / "tools" / "validate_ecosystem.py"
 # (etykieta, podmiana w tekscie device.yaml, oczekiwany fragment komunikatu)
 MUTATIONS: list[tuple[str, str, str, str]] = [
     ("Opcode device-specific w zakresie uniwersalnym",
-     "{ name: GET_OUTPUT, value: 0x80", "{ name: GET_OUTPUT, value: 0x05",
+     "{ name: RESET_DOSE,      value: 0x80", "{ name: RESET_DOSE,      value: 0x05",
      "device-specific"),
     ("Opcode device-specific w zarezerwowanym zakresie BOOTLOADERA",
-     "{ name: SET_LED,    value: 0x82", "{ name: SET_LED,    value: 0x72",
+     "{ name: READ_RAW_COUNTS, value: 0x81", "{ name: READ_RAW_COUNTS, value: 0x72",
      "device-specific"),
     ("Duplikat kanalu telemetrii",
-     "  - VOLTAGE_CH1   # 0x21", "  - VOLTAGE_CH0",
+     "  - TUBE_HV         # 0x43", "  - CPM",
      "Kanaly telemetrii sa unikalne"),
     ("Kanal telemetrii spoza globalnego rejestru wielkosci",
-     "  - VOLTAGE_CH1   # 0x21", "  - KANAL_NIEISTNIEJACY",
+     "  - TUBE_HV         # 0x43", "  - KANAL_NIEISTNIEJACY",
      "wczytac"),
     # Podmieniamy sama nazwe, zostawiajac komentarz — inaczej zepsulibysmy
     # skladnie YAML i test sprawdzalby cos innego niz zamierzone.
     ("Czujnik spoza globalnego rejestru typow czujnikow",
-     "  - STS31_CPU  ", "  - STS31_NIEISTNIEJACY  ",
+     "  - HV_MONITOR    ", "  - HV_NIEISTNIEJACY    ",
      "wczytac"),
     ("Domyslny adres wezla poza przydzielonym zakresem",
-     "node_default: 0x10", "node_default: 0x42",
+     "node_default: 0x30", "node_default: 0x42",
      "przydzielonym zakresie"),
     ("ENTER_BOOTLOADER przeniesiony z zamrozonego 0x0D",
      "enter_bootloader_opcode: 0x0D", "enter_bootloader_opcode: 0x11",
      "ENTER_BOOTLOADER"),
     ("Adres bootloadera niezgodny z rejestrem",
-     "bootloader_node: 0x10", "bootloader_node: 0x11",
+     "bootloader_node: 0x30", "bootloader_node: 0x31",
      "bootloadera"),
     ("Parametr device-specific w zakresie uniwersalnym",
-     "{ id: 0x10, name: EN_STS31", "{ id: 0x02, name: EN_STS31",
+     "{ id: 0x10, name: TUBE_TYPE", "{ id: 0x02, name: TUBE_TYPE",
      "device-specific"),
     # Zgloszenie CanGeigerProbe 2026-12-13: granica spoza typu trafia do
     # tablicy C po cichu jako inna liczba i parametr przestaje dac sie zapisac.
     ("Granica parametru spoza zakresu typu",
-     "name: EN_STS31,     type: u8, access: rw, storage: nv, min: 0, max: 1,",
-     "name: EN_STS31,     type: u8, access: rw, storage: nv, min: 0, max: 300,",
+     "name: TUBE_TYPE, type: u8, access: rw, storage: nv, min: 0, max: 1,",
+     "name: TUBE_TYPE, type: u8, access: rw, storage: nv, min: 0, max: 300,",
      "mieszcza sie w typie"),
     ("Wartosc domyslna parametru poza [min, max]",
-     "name: EN_STS31,     type: u8, access: rw, storage: nv, min: 0, max: 1, default: 1,",
-     "name: EN_STS31,     type: u8, access: rw, storage: nv, min: 0, max: 1, default: 2,",
+     "name: TUBE_TYPE, type: u8, access: rw, storage: nv, min: 0, max: 1, default: 0,",
+     "name: TUBE_TYPE, type: u8, access: rw, storage: nv, min: 0, max: 1, default: 2,",
      "min <= default <= max"),
     # Rewizja 2.2 (ADR 0010): kalibracja w wezle.
     ("Zdolnosc CAL_POINT bez torow kalibrowanych",
-     "    - DISPLAY\n", "    - DISPLAY\n    - CAL_POINT\n",
+     "calibration_channels:\n  - { quantity: SUPPLY_VOLTAGE,",
+     "calibration_channels: []\nusuniete:\n  - { quantity: SUPPLY_VOLTAGE,",
      "calibration_channels"),
     ("Parametr CAL_DATE bez zdolnosci CAL_POINT",
-     "    - HEARTBEAT_PERIOD\n", "    - HEARTBEAT_PERIOD\n    - CAL_DATE\n",
+     "    - CAL_POINT\n", "",
      "wymaga zdolnosci CAL_POINT"),
     ("Zdarzenie device-specific kolidujace z uniwersalnym",
-     "{ name: BUTTON,         value: 0x80", "{ name: BUTTON,         value: 0x07",
+     "{ name: DOSE_ALARM, value: 0x80", "{ name: DOSE_ALARM, value: 0x07",
      "device-specific"),
     ("Niezarejestrowany DEVICE_TYPE",
-     "device_type: 0x0002", "device_type: 0x00FF",
+     "device_type: 0x0004", "device_type: 0x00FF",
      "rejestrze"),
     ("Nadpisanie parametru POSZERZA zakres uniwersalny (max)",
-     "    max: 31", "    max: 255",
+     "    max: 63", "    max: 255",
      "zaweza"),
     ("Nadpisanie parametru POSZERZA zakres uniwersalny (min)",
-     "    min: 16", "    min: 0",
+     "    min: 48", "    min: 0",
      "zaweza"),
     ("Nadpisanie zmienia zamrozony typ parametru",
-     "    default: 16", "    default: 16\n    type: u16",
+     "    default: 48", "    type: u16\n    default: 48",
      "zaweza"),
 
     # --- uklady ladunkow zdarzen (od 2026-09-23) --------------------------
@@ -110,20 +113,20 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "{ name: CPU,   bit: 2,", "{ name: CPU,   bit: 1,",
      "powtorzone bity"),
     ("Zdarzenie wlasne bez opisanego ladunku",
-     "  BUTTON:", "  BUTTON_LITEROWKA:",
+     "  DOSE_ALARM:\n", "  DOSE_ALARM_LITEROWKA:\n",
      "ma opisany ladunek"),
     ("Dziura w offsetach ladunku",
-     "{ name: SOURCE,    offset: 2,", "{ name: SOURCE,    offset: 3,",
+     "{ name: VALUE, offset: 2,", "{ name: VALUE, offset: 3,",
      "ciagle od zera"),
     ("Ladunek zdarzenia dluzszy niz ramka CAN",
-     "{ name: SOURCE,    offset: 2, ctype: u8,",
-     "{ name: SOURCE,    offset: 2, ctype: u8, len: 9,",
+     "{ name: HV_MEAS, offset: 1, ctype: u16,",
+     "{ name: HV_MEAS, offset: 1, ctype: u8, len: 9,",
      "ramce CAN"),
     # YAML 1.1 czyta gole ON/OFF/YES/NO jako wartosci logiczne. Pulapka
     # zadzialala naprawde przy pierwszym podejsciu do tej sekcji: generator
     # wyemitowal MPC_EVT_OUTPUT_CHANGED_STATE_True.
     ("Nazwa wartosci odczytana przez YAML jako logiczna",
-     '{ name: "OFF", value: 0 }', "{ name: OFF, value: 0 }",
+     "{ name: CLEARED,  value: 0,", "{ name: NO,  value: 0,",
      "sa lancuchami"),
 
     # --- wspolna os czasu (rewizja 2.1, ADR 0007) -------------------------
@@ -202,7 +205,7 @@ def run_validator(path: pathlib.Path, validator: pathlib.Path = VALIDATOR) -> tu
 
 def main() -> int:
     device = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else \
-        ROOT.parent / "MPCC" / "protocol" / "device.yaml"
+        ROOT / "examples" / "CanGeigerProbe" / "protocol" / "device.yaml"
     if not device.is_file():
         print(f"Brak wzorcowej specyfikacji: {device}")
         return 1

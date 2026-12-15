@@ -13,11 +13,11 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
 > **Większość tej listy sprawdza się automatycznie.**
 > [`tools/conformance/`](tools/conformance/) zawiera tester badający węzeł metodą
 > czarnej skrzynki — bez znajomości jego typu, więc obsługuje także węzły, które
-> dopiero powstaną. Wykonuje 121 kontroli wyprowadzonych z tych samych wymagań
+> dopiero powstaną. Wykonuje 126 kontroli wyprowadzonych z tych samych wymagań
 > i wystawia raport z werdyktem.
 >
 > ```bash
-> cd tools/conformance && python -m canconf run --port COM5 --node 0x01
+> cd tools/conformance && python -m canconf run --port <port> --node 0x01
 > ```
 >
 > Procedura badania i spis kontroli: [Manual testów](docs/conformance-tests.md).
@@ -138,11 +138,11 @@ Pozycja bez odhaczenia oznacza niezgodność — nie „drobne odstępstwo”.
 
 ## Weryfikacja końcowa
 
-- [ ] `python -m canconf run --port COM5 --node <adres>` kończy się werdyktem
+- [ ] `python -m canconf run --port <port> --node <adres>` kończy się werdyktem
       **ZGODNY**, a raport zostaje dołączony do dokumentacji egzemplarza.
 - [ ] `python protocol/generate.py --check protocol/device.yaml` — pliki
       generowane są aktualne względem opisu.
 - [ ] `python tools/test_host_codec.py` przechodzi w całości.
 - [ ] Procedura odbiorcza na sprzęcie (wzorem
-      [`MPSWP/docs/TEST_PROFILE2.md`](https://github.com/bartkepl/MPSWP/blob/main/docs/TEST_PROFILE2.md))
+      `MPSWP/docs/TEST_PROFILE2.md` (repozytorium prywatne))
       potwierdza ramkę identyfikacyjną, status i telemetrię na żywym węźle.

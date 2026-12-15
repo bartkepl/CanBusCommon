@@ -102,7 +102,7 @@ def load_proto(device_yaml: pathlib.Path, workdir: pathlib.Path):
 
 def main() -> int:
     device_yaml = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else \
-        ROOT.parent / "MPCC" / "protocol" / "device.yaml"
+        ROOT / "examples" / "CanGeigerProbe" / "protocol" / "device.yaml"
     if not device_yaml.is_file():
         print(f"Brak specyfikacji: {device_yaml}")
         return 1
@@ -328,9 +328,12 @@ def main() -> int:
         # --- parametry ------------------------------------------------------
         print("\nParametry")
         node_id_param = p.PARAM_BY_NAME["NODE_ID"]
-        fr = codec.write_param(node, node_id_param.id, 0x11)
+        # Wartosc z zawezonego zakresu wezla (min + 1), a nie stala jednego
+        # urzadzenia — test ma przechodzic na kazdej poprawnej specyfikacji.
+        nid = int(node_id_param.min) + 1
+        fr = codec.write_param(node, node_id_param.id, nid)
         req = codec.decode(fr)
-        chk(codec.decode_param_value(node_id_param.id, req.data) == 0x11,
+        chk(codec.decode_param_value(node_id_param.id, req.data) == nid,
             "WRITE_PARAM: wartosc u8 przetrwala round-trip")
 
         f32 = next((x for x in p.PARAMS if x.type == "f32"), None)
@@ -340,7 +343,7 @@ def main() -> int:
             chk(abs(got - 1.25) < 1e-6, f"WRITE_PARAM: f32 ({f32.name}) round-trip",
                 f"otrzymano {got}")
 
-        chk(codec.param_in_range(node_id_param.id, 0x11), "walidacja zakresu: wartosc w zakresie")
+        chk(codec.param_in_range(node_id_param.id, nid), "walidacja zakresu: wartosc w zakresie")
         chk(not codec.param_in_range(node_id_param.id, 0xFE),
             "walidacja zakresu: wartosc poza zawezonym zakresem odrzucona")
 

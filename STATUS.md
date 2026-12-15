@@ -21,10 +21,11 @@ ponownej analizy. Uzasadnienie przy każdym etapie niżej.
 | 3 | Hosty: CanSensorHub, CanSensorLoggerPi | gotowe |
 | 4 | Migracja MPCC na profil 2 (symbole/rejestry, handlery profilu 2, warstwa CAN, bootloader przez SWD) | gotowe, zweryfikowane na sprzęcie (fw 0.2 build 4, badanie zgodności: 99 PASS, 0 FAIL, 1 WARN) — bez zaległości; dalsze prace w warstwie specyficznej: [Prace po etapie 4](#prace-po-etapie-4) |
 | 5 | CanGnssNode, CanGeigerProbe (nowe węzły, od zera na wspólnej bazie) | **pominięte na razie** — projekty PCB gotowe do zamówienia (2026-09-26), węzły czekają na płytki |
-| 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg [`TODO.md`](../TODO.md) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
+| 6 | Przegląd dokumentacji i spójności całej rodziny projektów, upublicznienie | **bieżący etap** — zakres wg `TODO.md` (katalog nadrzędny rodziny, poza repozytorium) (audyt spójności dokumentacji, osobna sesja robocza, 2026-09-18); realizacja per repozytorium na sygnał |
 | R2.1 | Rewizja 2.1 standardu: bootloader wyłącznie CAN, wspólna oś czasu i węzeł wzorcowy czasu | **warstwa wspólna gotowa** (2026-11-15) — węzły według [Rewizja 2.1](#rewizja-21-standardu-2026-11-15) |
 | R2.2 | Rewizja 2.2: granice u32, taktowanie bitu CAN, `CAL_POINT`/`CAL_DATE` wspólne, wspólna baza firmware `firmware/` | **warstwa wspólna gotowa** (2026-12-14) — węzły według [Rewizja 2.2](#rewizja-22-standardu-2026-12-14) |
-| P | Standard niezależny od platformy, podział na standard i `platforms/<producent>/<rodzina>/`, publikacja repozytorium | **podział gotowy** (2026-12-15): [ADR 0012](docs/adr/0012-standard-i-realizacje-platformowe.md) zrealizowana (kod i dokumentacja); publikacja repozytorium czeka — [Odłożone](#odłożone-standard-niezależny-od-platformy-i-publikacja-repozytorium-2026-12-14) |
+| R2.3 | Rewizja 2.3: opisy pól bez nazw jednej platformy, `base_hash` z treści | **warstwa wspólna gotowa** (2026-12-15) — węzły według [Rewizja 2.3](#rewizja-23-i-gotowość-do-publikacji-2026-12-15) |
+| P | Standard niezależny od platformy, podział na standard i `platforms/<producent>/<rodzina>/`, publikacja repozytorium | **gotowe do publikacji** (2026-12-15): [ADR 0012](docs/adr/0012-standard-i-realizacje-platformowe.md) zrealizowana, rewizja 2.3, testy samodzielne, CI; zmiana widoczności repozytorium — decyzja operatora |
 
 ## Odłożone: standard niezależny od platformy i publikacja repozytorium (2026-12-14)
 
@@ -50,7 +51,7 @@ na linii. Warunek: zmiany nie mogą zepsuć istniejącego ekosystemu.
 - CanBusCommon jest **prywatny**, a publiczne CanGnssNode, CanGeigerProbe
   i CanSensorHub mają go jako podmoduł. Z zewnątrz tych węzłów nie da się
   zbudować, więc publikacja jest pilna niezależnie od reszty.
-- `base_hash` liczy się z **surowych bajtów** `common.yaml` i wszystkich
+- (do rewizji 2.2) `base_hash` liczy się z **surowych bajtów** `common.yaml` i wszystkich
   plików `registry/`, także z komentarzy i `desc`. Każda edycja tych plików
   daje nieaktualne `generate --check` w węzłach po podbiciu (kod bez zmian,
   wystarcza regeneracja).
@@ -150,6 +151,10 @@ Szkic **ADR 0012 „Wspólna baza firmware poza standardem”** (proponowana):
 
 ### Niezależność od platformy w treści standardu
 
+**Wykonane**: część dokumentacyjna w serii 2 ADR 0012, część ruszająca
+`base_hash` w rewizji 2.3 (2026-12-15). Geometria Flash bootloadera została
+przy realizacji (uzasadnienie w sekcji rewizji 2.3).
+
 Tylko dokumentacja, bez wpływu na `base_hash`:
 
 - `docs/index.md`: wstęp „węzły STM32L432KCU6” zastąpić opisem rodziny
@@ -189,6 +194,9 @@ zalany MPSWP.
   ruszają `--check` w węzłach.
 
 ### Publikacja repozytorium
+
+**Wykonane 2026-12-15** — [Rewizja 2.3 i gotowość do publikacji](#rewizja-23-i-gotowość-do-publikacji-2026-12-15).
+Lista poniżej zostaje jako zapis ustaleń.
 
 Ustalenia operatora:
 
@@ -240,7 +248,59 @@ Do zrobienia przed albo zaraz po zmianie widoczności:
 
 ### Otwarte pytania do operatora
 
-- Kiedy rewizja 2.3, do której trafiają zmiany ruszające `base_hash`.
+- ~~Kiedy rewizja 2.3~~ — rozstrzygnięte 2026-12-15: rewizja 2.3 wykonana,
+  [sekcja niżej](#rewizja-23-i-gotowość-do-publikacji-2026-12-15).
+
+## Rewizja 2.3 i gotowość do publikacji (2026-12-15)
+
+Polecenie operatora 2026-12-15: dokończyć migrację do gotowości do
+upublicznienia, z podbiciem wersji i zmianą `base_hash`. Węzły i hosty
+zostaną zaktualizowane.
+
+**Rewizja 2.3** (szczegóły i instrukcja dla węzłów:
+[`CHANGELOG.md`](CHANGELOG.md)):
+
+- na magistrali bez zmian;
+- `base_hash` `3a7233327025a3c7` → `bcdd836c933aa769`, od teraz liczony
+  z treści (kanoniczny JSON), więc komentarze go nie ruszają (sprawdzone);
+- opisy pól z nazwami STM32 przeredagowane ogólnie, STM32 jako przykład;
+  identyfikatory bez zmian;
+- czujnik `MCU` bez numeru części, `repo: null` dla MPSWP i MPCC;
+- geometria pamięci bootloadera pozostaje cechą realizacji, nie parametrem
+  rejestru: normatywna jest ramka 8 B i długość obrazu wielokrotnością 8 B.
+  Nikt nie zużywa takiego parametru, a MPSWP BL v1.0 i tak go nie zmieni.
+
+**Publikacja — lista z 2026-12-14 wykonana:**
+
+| Punkt | Wykonanie |
+|---|---|
+| Testy samodzielne | `examples/CanGeigerProbe/protocol/device.yaml`; 29 mutacji walidatora przepisanych na tę specyfikację; test kodeka domyślnie na niej, MPCC jako argument; walidator bez węzłów obok sprawdza `examples/` |
+| Martwe odnośniki | `repo:` prywatnych węzłów = `null`; `../TODO.md` jako tekst; odnośniki do prywatnych MPCC/MPSWP w `CONFORMANCE.md` i tym dokumencie jako tekst z dopiskiem |
+| Obieg wewnętrzny | [`CONTRIBUTING.md`](CONTRIBUTING.md): issues + skrzynka `.local/zgloszenia/`; README odsyła do niego |
+| Porządek dokumentów | `CHANGELOG.md` z historią rewizji 2.0–2.3; liczby w README i `docs/index.md` zaktualizowane; README bez „opartych na STM32L432KCU6” |
+| `COM5` | `<port>` w dokumentach (w kodzie zostaje jako przykład w pomocy) |
+| CI | `.github/workflows/check.yml`: walidator, test negatywny, kodek, testy PC realizacji STM32L4, `canconf selftest` + katalog, `mkdocs --strict` |
+
+Weryfikacja (2026-12-15): walidator 215/215 (cztery węzły i kopia C#),
+na samodzielnym klonie 91/91 na przykładzie; test negatywny 39/39;
+kodek 62/62 (przykład i MPCC); `test_firmware` wszystko przeszło
+(kompilacja krzyżowa pominięta bez HAL na samodzielnym klonie);
+`canconf selftest` 46/46, katalog aktualny; `mkdocs --strict` czysto.
+
+Zostaje operatorowi: zmiana widoczności repozytorium na publiczne.
+Pierwszy przebieg CI pokaże się dopiero po niej, a na prywatnym
+repozytorium zużywa minuty konta.
+
+### Węzły — co dalej (rewizja 2.3)
+
+Każdy węzeł przy najbliższym podbiciu `common/`:
+
+- regeneruje kod (`generate.py`), co zmienia tylko komentarze i stałą
+  skrótu;
+- poprawia ścieżki `platforms/st/stm32l4/` (ADR 0012, seria 1).
+
+Zachowanie się nie zmienia. MPSWP nie wymaga wgrania nowego obrazu.
+CanSensorLoggerPi podbija podmoduł. CanSensorHub bez zmian.
 
 ## Rewizja 2.2 standardu (2026-12-14)
 
@@ -462,7 +522,7 @@ zatem wyłącznie kontroli poprawności źródeł; artefaktów z niej nie należ
 traktować jako obrazu produkcyjnego.
 
 **Etap 4 — MPCC na profilu 2.** Drugi węzeł magistrali, przeniesiony na tę samą
-bazę. Plan i stan pozycji: [`MPCC/docs/PLAN_MIGRACJI_PROFIL2.md`](https://github.com/bartkepl/MPCC/blob/main/docs/PLAN_MIGRACJI_PROFIL2.md).
+bazę. Plan i stan pozycji: `MPCC/docs/PLAN_MIGRACJI_PROFIL2.md` (repozytorium prywatne).
 Zakres wykonany:
 
 - porządki w repozytorium: usunięty `docs/BOOTLOADER_CAN_UART_PLAN.md`
@@ -503,7 +563,7 @@ podniesienie do 0.2 build 3, zbudowane i wgrane 2026-09-23. Powtórne badanie
 potwierdziło poprawkę: `SEN-005` przechodzi, a **werdykt zmienił się dokładnie
 u tej jednej kontroli** — pozostałe 113 dały ten sam wynik, co jest właściwą
 cechą poprawki o zamierzonym zakresie. Opis:
-[`MPCC/docs/poprawki-zgodnosci.md`](https://github.com/bartkepl/MPCC/blob/main/docs/poprawki-zgodnosci.md).
+`MPCC/docs/poprawki-zgodnosci.md` (repozytorium prywatne).
 
 Pozostałe zgłoszenia raportu nie są usterkami węzła. Warta odnotowania
 zbieżność: mediana odpowiedzi jednoramkowej 50,54 ms wobec 50,57 ms na MPSWP
@@ -608,7 +668,7 @@ symboli `WSC_` → `MPC_`.
 
 **Etap 2 — zamknięty, bez zaległości.** Firmware 3.1 build 9 wgrany i
 zweryfikowany na sprzęcie (36/36 kontroli grup C–G, procedura
-[`MPSWP/docs/TEST_PROFILE2.md`](https://github.com/bartkepl/MPSWP/blob/main/docs/TEST_PROFILE2.md)).
+`MPSWP/docs/TEST_PROFILE2.md` (repozytorium prywatne)).
 Kolejne obrazy: 3.2 build 10 (domknięcie zakresu `CAPABILITIES`), 3.3 build 11
 (poprawki `CHN-004`/`CHN-005`, układy ładunków z ADR 0003) i 3.4 build 12
 (zdarzenie `CONFIG_CHANGED` po zapisie parametru), zbadany 2026-09-23:
@@ -665,7 +725,7 @@ obu węzłów są od 2026-09-26 gotowe do zamówienia; etap pozostaje wstrzymany
 dostawy i montażu płytek.
 
 **Etap 6 — bieżący.** Przegląd dokumentacji i spójności całej rodziny
-projektów. Zakres i lista pozycji: [`TODO.md`](../TODO.md) w korzeniu
+projektów. Zakres i lista pozycji: `TODO.md` (katalog nadrzędny rodziny, poza repozytorium) w korzeniu
 `CANbusSensors/` — wynik audytu przeprowadzonego w osobnej sesji roboczej
 2026-09-18, obejmujący wszystkie repozytoria rodziny (poza
 `MSPSC_M12ConnAdapter`, jeszcze bez repozytorium git). Realizacja pozycji
@@ -751,7 +811,7 @@ Wszystkie trzy obrazy wgrano i zbadano 2026-09-25 na poziomie `readonly`:
 
 **Wejścia AFE MPCC.** Diody Zenera BZX585-B3V3 przy pinach ADC (D18–D24)
 nieliniowo zaniżały odczyt od ok. 1,4 V na pinie i zostały usunięte z płytki —
-[ADR 0001 MPCC](https://github.com/bartkepl/MPCC/blob/main/docs/adr/0001-wejscia-afe-bez-diod-zenera.md),
+ADR 0001 MPCC (repozytorium prywatne),
 schemat na gałęzi `hw/pcb-2026-10`. Wejścia egzemplarza prototypowego są
 skalibrowane narzędziem `MpccAfeCal` z CanSensorHub: błąd ≤ 0,9 mV w kanałach
 0–3 (do 4,8 V) i ≤ 4,8 mV w kanałach 4–6 (0–12 V).
@@ -786,7 +846,7 @@ plik dnia zamiast wierszy.
 `GET_COUNTERS` podawała w polu `TX_DROPPED` sumę strat nadawczych
 i odbiorczych (`wsc_can_dropped()` zamiast `wsc_can_tx_dropped()`
 w `wsc_app.c`); MPCC wypełnia pole poprawnie. Uzasadnienie:
-[ADR 0001 MPSWP](https://github.com/bartkepl/MPSWP/blob/main/docs/adr/0001-licznik-tx-dropped.md).
+ADR 0001 MPSWP (repozytorium prywatne).
 Build 15 wgrany i sprawdzony 2026-10-03 (`GET_INFO`, liczniki); bez badania
 `canconf`, bo zmiana nie dotyczy warstwy wspólnej.
 
@@ -807,7 +867,7 @@ Węzeł — czy firmware zachowuje się zgodnie z opisem:
 
 ```bash
 cd tools/conformance
-python -m canconf run --port COM5 --node 0x01     # badanie węzła
+python -m canconf run --port <port> --node 0x01   # badanie węzła
 python -m canconf selftest                        # czy tester wykrywa niezgodność
 python -m canconf catalog --check ../../docs/conformance-tests.md
 ```
@@ -905,7 +965,7 @@ bitmapa powstała.
 
 | Repozytorium | Zakres | Stan |
 |---|---|---|
-| MPCC | cztery obsługi — [`docs/PLAN_MIGRACJI_PROFIL2.md`](https://github.com/bartkepl/MPCC/blob/main/docs/PLAN_MIGRACJI_PROFIL2.md), pozycje B, D8, D9 | **wykonane** w fw 0.2 build 2 |
+| MPCC | cztery obsługi — `docs/PLAN_MIGRACJI_PROFIL2.md` (repozytorium prywatne), pozycje B, D8, D9 | **wykonane** w fw 0.2 build 2 |
 | MPSWP | te same cztery obsługi — ten sam kod, dwa węzły | **wykonane** w fw 3.2 build 10 |
 | CanSensorHub | maska zdolności jest zapisaną na sztywno kopią (`MpswpCapabilities.Mask`, od migracji MPCC także `MpccCapabilities.Mask`) | **wykonane** wraz ze zmianą `device.yaml` |
 

@@ -25,7 +25,7 @@ pozycje `CONFORMANCE.md`, których metoda czarnej skrzynki nie rozstrzyga.
 - węzeł podłączony do magistrali, zasilony, z poprawną terminacją;
 - adapter CAN na porcie szeregowym (slcan) ustawiony na **prędkość magistrali**
   — domyślnie 500 kbit/s;
-- adres badanego węzła. Jeśli nieznany: `python -m canconf scan --port COM5`.
+- adres badanego węzła. Jeśli nieznany: `python -m canconf scan --port <port>`.
 
 ### Decyzja pierwsza: gdzie stoi węzeł
 
@@ -38,7 +38,7 @@ podejmie za operatora**.
     zdarzeniami i ciągłością liczników sekwencji.
 
     ```bash
-    python -m canconf run --port COM5 --node 0x01 --level passive --observe 120
+    python -m canconf run --port <port> --node 0x01 --level passive --observe 120
     ```
 
     Na tym poziomie warto wydłużyć okno obserwacji: `HEARTBEAT` o okresie 10 s
@@ -46,7 +46,7 @@ podejmie za operatora**.
     powiedzieć o stabilności.
 
 !!! success "Węzeł na stanowisku"
-    Domyślny `readonly` wykonuje 104 ze 121 kontroli i nie zmienia stanu węzła
+    Domyślny `readonly` wykonuje 105 ze 126 kontroli i nie zmienia stanu węzła
     zgodnego ze standardem. To jest poziom, na którym badanie ma sens przy
     przeglądzie nowego firmware.
 
@@ -75,7 +75,7 @@ restarcie; nie przywróci skasowanej kalibracji.
 ### 1. Rozpoznanie
 
 ```bash
-python -m canconf scan --port COM5
+python -m canconf scan --port <port>
 ```
 
 ```
@@ -90,7 +90,7 @@ i pozwala później stwierdzić, którą płytkę badano.
 ### 2. Przebieg zasadniczy
 
 ```bash
-python -m canconf run --port COM5 --node 0x01 --out reports/
+python -m canconf run --port <port> --node 0x01 --out reports/
 ```
 
 Trwa zwykle 40–60 s, z czego większość to okno obserwacji. Telemetria
@@ -103,14 +103,14 @@ całości.
 Po przeglądzie wyniku z poziomu `readonly`, na węźle na stanowisku:
 
 ```bash
-python -m canconf run --port COM5 --node 0x01 --level write \
+python -m canconf run --port <port> --node 0x01 --level write \
     --allow-clear-counters --allow-self-test
 ```
 
 A przy odbiorze końcowym, gdy węzeł nie jest jeszcze w instalacji:
 
 ```bash
-python -m canconf run --port COM5 --node 0x01 --level full \
+python -m canconf run --port <port> --node 0x01 --level full \
     --allow-all --observe 60
 ```
 
@@ -224,9 +224,9 @@ cudzy adres.
 | Poziom | Kontrole osiągalne | Zmienia stan węzła zgodnego |
 |---|---|---|
 | `passive` | 22 | nie — nie nadaje ani jednej ramki |
-| `readonly` | 104 | nie |
-| `write` | 114 | tak, z przywróceniem i weryfikacją przywrócenia |
-| `full` | 121 | tak, nieodwracalnie |
+| `readonly` | 105 | nie |
+| `write` | 118 | tak, z przywróceniem i weryfikacją przywrócenia |
+| `full` | 126 | tak, nieodwracalnie |
 
 Zapisy na poziomie `write` idą do pamięci **ulotnej**: tester nie wykonuje
 `SAVE_CONFIG`, więc zdjęcie zasilania przywraca stan poprzedni nawet wtedy, gdy

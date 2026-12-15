@@ -15,3 +15,6 @@ tools/conformance/reports/
 # artefakty budowania pakietu canconf
 build/
 *.egg-info/
+
+# Wynik generatora dla przykladow (examples/*/protocol/device.yaml)
+examples/*/generated/

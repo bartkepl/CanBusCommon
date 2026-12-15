@@ -15,7 +15,7 @@ i [Manual testów](../../docs/conformance-tests.md).
 katalogu. Przy pierwszym uruchomieniu skrypt doinstalowuje brakujące pakiety
 z `requirements.txt`, potem otwiera okno testera bez konsoli (`pythonw`).
 Wymaga Pythona 3.10+ w `PATH`. Na pulpit wystarczy skrót do tego pliku.
-Argumenty skryptu trafiają do `canconf gui`, np. `canconf-gui.cmd --port COM5`.
+Argumenty skryptu trafiają do `canconf gui`, np. `canconf-gui.cmd --port <port>`.
 
 Adapter slcan jest przed każdym otwarciem resetowany: tester kończy urwane
 polecenie, zamyka kanał (`C`) i czyści bufory, a otwarcie powtarza do trzech
@@ -34,8 +34,8 @@ pip install -r tools/conformance/requirements.txt
 
 cd tools/conformance
 python -m canconf ports                      # jakie porty widzi system
-python -m canconf scan --port COM5           # kto jest na magistrali
-python -m canconf run --port COM5 --node 0x01
+python -m canconf scan --port <port>           # kto jest na magistrali
+python -m canconf run --port <port> --node 0x01
 python -m canconf gui                        # to samo w oknie
 ```
 

@@ -1,8 +1,11 @@
 # CanBusCommon
 
-Wspólna baza protokołu CAN dla węzłów pomiarowych i sterujących opartych na
-STM32L432KCU6. Jedno źródło prawdy dla warstwy, którą wszystkie węzły dzielą —
-w miejsce niezależnych kopii w każdym projekcie.
+Wspólny standard protokołu CAN dla rodziny węzłów pomiarowych i sterujących.
+Jedno źródło prawdy dla warstwy, którą wszystkie węzły dzielą — w miejsce
+niezależnych kopii w każdym projekcie. Standard opisuje to, co przesyłane jest
+po magistrali, więc da się go zrealizować na dowolnym mikrokontrolerze.
+Pierwsza realizacja (STM32L4, nienormatywna) leży w
+[`platforms/st/stm32l4/`](platforms/st/stm32l4/).
 
 Wpinane do repozytoriów urządzeń jako podmoduł `common/`.
 
@@ -52,6 +55,7 @@ tools/
   test_validator.py        test negatywny walidatora
   test_host_codec.py       test kontraktu generator <-> kodek
   conformance/             tester zgodności węzła (canconf)
+examples/                  przykładowe device.yaml (wejście testów, gdy brak węzłów obok)
 platforms/                 realizacje platformowe — NIENORMATYWNE (ADR 0012)
   st/stm32l4/
     bootloader/            źródła BL (wyłącznie CAN) + szablon bl_board.h
@@ -81,11 +85,11 @@ znajomości typu urządzenia i bez jego `device.yaml`.
 
 ```bash
 cd tools/conformance
-python -m canconf run --port COM5 --node 0x01   # badanie węzła
+python -m canconf run --port <port> --node 0x01   # badanie węzła
 python -m canconf gui                           # to samo w oknie
 ```
 
-Zakres sprawdzenia — 121 kontroli — wyprowadzany jest z `common.yaml` i rejestrów
+Zakres sprawdzenia — 126 kontroli — wyprowadzany jest z `common.yaml` i rejestrów
 w czasie działania, więc narzędzie obsługuje także węzły, które dopiero powstaną,
 a dopisanie komendy do YAML-a rozszerza test bez zmiany kodu. Przebieg kończy się
 raportem (HTML, JSON, Markdown) z werdyktem i listą rzeczy do poprawy.
@@ -123,7 +127,8 @@ python common/tools/validate_ecosystem.py protocol/device.yaml   # zgodność
    powodu.
 2. **Zakres 0x70–0x7F należy do bootloadera.** Walidator nie przepuści opcode'u
    aplikacji, który by w niego wszedł.
-3. **Żadna procedura aktualizacji aplikacji nie zapisuje stron flasha 0–7.**
+3. **Żadna procedura aktualizacji aplikacji nie zapisuje obszaru bootloadera**
+   (w realizacji STM32L4: strony flasha 0–7).
    To jedyna rzecz, która dzieli zalany moduł od nieodwracalnego bricka.
 4. **Znaczenie istniejącego pola się nie zmienia** — pola dokłada się na końcu.
    Dzięki temu `GET_INFO` urósł z 4 B do 28 B bez łamania starych hostów.
@@ -139,7 +144,7 @@ Profil węzła rozpoznaje się po długości odpowiedzi `GET_INFO`:
 | 28 B | 2 | pełna zgodność z tą bazą |
 
 W obrębie profilu 2 standard ma **rewizje** (`meta.revision`, obecnie
-**2.2**). Rewizja zmienia wyłącznie dodatki — pola dopisane na końcu i numery
+**2.3**). Rewizja zmienia wyłącznie dodatki — pola dopisane na końcu i numery
 dotąd wolne — więc węzeł starszej rewizji działa na magistrali bez zmian.
 Rewizja 2.1: bootloader wyłącznie CAN ([ADR 0006](docs/adr/0006-bootloader-wylacznie-can.md))
 oraz wspólna oś czasu z węzłem wzorcowym czasu
@@ -147,6 +152,9 @@ oraz wspólna oś czasu z węzłem wzorcowym czasu
 Rewizja 2.2: kalibracja torów liczona w węźle — komenda `CAL_POINT` (0x23),
 parametr `CAL_DATE` (0x0D), sekcja `calibration_channels`
 ([ADR 0010](docs/adr/0010-kalibracja-w-wezle.md)).
+Rewizja 2.3: opisy pól bez nazw jednej platformy i skrót `base_hash` liczony
+z treści, nie z bajtów plików ([ADR 0012](docs/adr/0012-standard-i-realizacje-platformowe.md),
+[`CHANGELOG.md`](CHANGELOG.md)).
 
 Hosty obsługują wszystkie trzy. `legacy_opcode_map` i `legacy_event_map`
 w `common.yaml` mówią, co dany numer znaczył w starszym profilu — bez tego
@@ -168,30 +176,25 @@ Węzeł — czy firmware faktycznie zachowuje się tak, jak opisuje standard:
 
 ```bash
 cd tools/conformance
-python -m canconf run --port COM5 --node 0x01   # badanie węzła
+python -m canconf run --port <port> --node 0x01   # badanie węzła
 python -m canconf gui                           # to samo w oknie
 python -m canconf selftest                      # czy tester wykrywa niezgodność
 ```
 
 Test negatywny walidatora istnieje, bo **narzędzie, którego nikt nie widział
-odrzucającego błędne wejście, zawsze przepuszcza**. Walidator dostaje 34 naruszenia
+odrzucającego błędne wejście, zawsze przepuszcza**. Walidator dostaje 39 naruszeń
 i musi wykryć każde *z właściwego powodu* — wykrycie „przy okazji" innej reguły
 jest raportowane osobno, bo oznacza potencjalnie martwą regułę. Tester zgodności
-działa tak samo: `canconf selftest` wstrzykuje w węzeł wzorcowy 42 usterki
+działa tak samo: `canconf selftest` wstrzykuje w węzeł wzorcowy 46 usterek
 i sprawdza, że każdą wykryła **ta kontrola**, która za nią odpowiada.
 
 ## Stan prac
 
 Bieżący etap, ustalenia i następne kroki: [`STATUS.md`](STATUS.md).
 
-## Zgłoszenia z repozytoriów węzłów
+## Zgłoszenia i zmiany
 
-Sesje pracujące w repozytoriach węzłów i hostów zgłaszają błędy, problemy
-i propozycje rozwoju warstwy wspólnej do lokalnej skrzynki
-**`../CanBusCommon/.local/zgloszenia/`** w głównym checkoucie CanBusCommon
-(nie w podmodule `common/`). Katalog `.local/` jest poza git. Format,
-szablon i obieg zgłoszenia opisuje `.local/README.md`. Zgłoszenie nie zmienia
-standardu — rozstrzyga operator w sesji CanBusCommon.
+Błędy, problemy i propozycje rozwoju standardu: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Dokumentacja
 
