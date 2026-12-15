@@ -42,7 +42,7 @@ sensors:
       provides: [LIGHTNING_DIST, LIGHTNING_ENERGY], desc: "Detektor wyladowan atmosferycznych" }
   - { id: 0x0B, name: PCF8574,    part: "PCF8574",    bus: i2c,
       provides: [],                       desc: "Ekspander I/O - nie mierzy, zrodlo przerwan" }
-  - { id: 0x0C, name: MCU,        part: "STM32L432KCU6", bus: internal,
+  - { id: 0x0C, name: MCU,        part: "MCU (wewnetrzny)", bus: internal,
       provides: [MCU_TEMP, VDDA, VBAT],   desc: "Wewnetrzny ADC MCU" }
 
   # --- 0x10..0x1F : tory analogowe / AFE ------------------------------------

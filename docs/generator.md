@@ -34,6 +34,14 @@ jedno miejsce, w którym typ z YAML odpowiada typowi języka docelowego.
 16 znaków. Wartość trafia do każdego wygenerowanego pliku jako
 `COMMON_BASE_HASH`.
 
+Od rewizji 2.3 skrót obejmuje **treść** plików `common.yaml`
+i `registry/*.yaml`: dane po wczytaniu, zapisane jako kanoniczny JSON
+z posortowanymi kluczami. Komentarze YAML, wcięcia i końce linii go nie
+zmieniają, więc poprawka komentarza nie unieaktualnia `generate --check`
+w węzłach. Każda zmiana danych go zmienia, także zmiana opisów `desc`, które
+trafiają do komentarzy w kodzie generowanym. Do rewizji 2.2 skrót liczono
+z surowych bajtów plików.
+
 Skrót odpowiada na pytanie, którego wersja semantyczna nie rozstrzyga: czy dwa
 węzły zbudowano z **tej samej** bazy protokołu. Numer wersji może pozostać
 niezmieniony mimo edycji rejestru; skrót nie.

@@ -16,7 +16,7 @@ device_types:
   - id: 0x0001
     name: MPSWP
     display_name: "Stacja pogodowa CAN (WeatherStationCan)"
-    repo: "https://github.com/bartkepl/MPSWP"
+    repo: null                # repozytorium prywatne
     mcu: STM32L432KCU6
     node_range: [0x01, 0x0F]
     default_node: 0x01
@@ -28,14 +28,14 @@ device_types:
     notes: >
       Egzemplarz nr 1 pracuje w ZALANEJ, NIEOTWIERALNEJ obudowie - brak dostepu do
       SWD. Jedyna droga aktualizacji to bootloader CAN. Bootloader v1.0 jest
-      ZAMROZONY i wyznacza kontrakt dla calego ekosystemu (patrz docs/BOOTLOADER.md).
+      ZAMROZONY i wyznacza kontrakt dla calego ekosystemu (patrz docs/bootloader.md).
       Kanaly telemetrii 0x01..0x06 sa zablokowane przez ciaglosc danych
       historycznych w CSV loggera.
 
   - id: 0x0002
     name: MPCC
     display_name: "Sterownik zasilania CAN (MIL_PSU_CAN_CTRL)"
-    repo: "https://github.com/bartkepl/MPCC"
+    repo: null                # repozytorium prywatne
     mcu: STM32L432KCU6
     node_range: [0x10, 0x1F]
     default_node: 0x10

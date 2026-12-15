@@ -43,7 +43,7 @@ ranges:
 # -----------------------------------------------------------------------------
 # Przydzial egzemplarzy (kto fizycznie ma jaki adres)
 # -----------------------------------------------------------------------------
-#  Uzupelniac przy kazdym nowym egzemplarzu. UID to 96-bitowy numer STM32
+#  Uzupelniac przy kazdym nowym egzemplarzu. UID to unikalny identyfikator ukladu (w rodzinie: 96-bitowy UID STM32)
 #  zwracany w GET_INFO - jednoznacznie identyfikuje plytke niezaleznie od NODE.
 # -----------------------------------------------------------------------------
 assignments:

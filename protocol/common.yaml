@@ -42,7 +42,10 @@ meta:
   #   2.2  kalibracja torow pomiarowych liczona w wezle: komenda CAL_POINT,
   #        zdolnosc CAL_POINT, parametr uniwersalny CAL_DATE, sekcja
   #        calibration_channels w device.yaml (ADR 0010)
-  revision: "2.2"
+  #   2.3  bez zmian na magistrali: opisy pol bez nazw jednej platformy,
+  #        base_hash liczony z tresci (kanoniczny JSON), nie z bajtow plikow
+  #        (ADR 0012, CHANGELOG.md)
+  revision: "2.3"
   # Wersja UKLADU 29-bitowego ID. Podnosic TYLKO przy zmianie znaczenia pol ID.
   proto_version: 1
   endianness: little
@@ -139,7 +142,8 @@ universal_opcodes:
   - { name: ENTER_BOOTLOADER, value: 0x0D, arg: none,    response: RESPONSE,
       capability: BOOTLOADER,
       guard: 0xB0,
-      desc: "Wejscie w bootloader: po ACK magic w SRAM2 i software reset.
+      desc: "Wejscie w bootloader: po ACK informacja dla bootloadera
+             trwala przez reset (STM32L4: magic w SRAM2) i reset programowy.
              WYMAGA dane[0]=0xB0. Wartosc 0x0D jest ZAMROZONA dla calego
              ekosystemu - wynika z bootloadera zalanego MPSWP." }
   # --- UWAGA: nowe komendy uniwersalne zaczynaja sie od 0x12, nie od 0x0E. ---
@@ -223,10 +227,11 @@ adopted_opcodes:
 # =============================================================================
 #  OPCODE'Y BOOTLOADERA (OBJ 0x70..0x7F) — status KAZDEGO numeru jako dana
 # =============================================================================
-#  Kontrakt wire bootloadera zyl dotad wylacznie w bootloader/bl.h i w prozie
+#  Kontrakt wire bootloadera zyl dotad wylacznie w zrodlach bl.h i w prozie
 #  docs/bootloader.md. Wycofanie 0x78 (ADR 0006) wymagalo miejsca, w ktorym
 #  wycofanie jest FAKTEM sprawdzalnym, a nie zdaniem: walidator ekosystemu
-#  porownuje te liste z wyliczeniem BL_OP_* w bootloader/bl.h. Numer obecny
+#  porownuje te liste z wyliczeniem BL_OP_* w platforms/*/*/bootloader/bl.h
+#  kazdej realizacji platformowej (ADR 0012). Numer obecny
 #  w zrodlach bez wpisu 'in_service' — albo wpisany jako wycofany, a obecny
 #  w zrodlach — zatrzymuje walidacje.
 #    in_service  obslugiwany po CAN przez kazdy bootloader (v1.0 i nowsze)
@@ -362,7 +367,8 @@ common_practice_events:
   - { name: TIME_SYNC,      value: 0x20, capability: TIME_SOURCE, status: provisional,
       desc: "Synchronizacja precyzyjna, faza 1: punktem odniesienia jest
              poczatek ramki (SOF) TEJ ramki. Zrodlo SYSTEM. Odbiorca zapisuje
-             chwile SOF (bxCAN TTCM). Uklad: event_payloads.TIME_SYNC (2 B)." }
+             chwile SOF (sprzetowy znacznik czasu kontrolera CAN).
+             Uklad: event_payloads.TIME_SYNC (2 B)." }
   - { name: TIME_FOLLOW_UP, value: 0x21, capability: TIME_SOURCE, status: provisional,
       desc: "Synchronizacja precyzyjna, faza 2: czas UTC w chwili SOF ramki
              TIME_SYNC o tym samym SEQ. Ramka bez pasujacej TIME_SYNC w ciagu
@@ -389,14 +395,16 @@ common_practice_events:
 event_payloads:
 
   BOOT:
-    - { name: RESET_CAUSE,   offset: 0, ctype: u8, desc: "Bitmapa RCC_CSR",
-        bits: [ { name: LPWR,    bit: 0 },
-                { name: WWDG,    bit: 1 },
-                { name: IWDG,    bit: 2 },
+    - { name: RESET_CAUSE,   offset: 0, ctype: u8,
+        desc: "Bitmapa przyczyn resetu; nazwy bitow wg pierwszej realizacji
+               (STM32 RCC_CSR), przyczyny nierozroznialne na platformie = 0",
+        bits: [ { name: LPWR,    bit: 0, desc: "Reset z trybu niskiego poboru" },
+                { name: WWDG,    bit: 1, desc: "Watchdog okienkowy" },
+                { name: IWDG,    bit: 2, desc: "Watchdog niezalezny" },
                 { name: SOFT,    bit: 3, desc: "Reset zamierzony, np. po wyjsciu z bootloadera" },
-                { name: BOR_POR, bit: 4 },
-                { name: PIN,     bit: 5, desc: "Wejscie NRST" },
-                { name: OBL,     bit: 6 } ] }
+                { name: BOR_POR, bit: 4, desc: "Zanik lub wlaczenie zasilania" },
+                { name: PIN,     bit: 5, desc: "Pin resetu (NRST)" },
+                { name: OBL,     bit: 6, desc: "Przeladowanie konfiguracji ukladu" } ] }
     # UWAGA: do 2026-09-20 opis podawal tu 'fw_ver'. Oba wezly wysylaja
     # w tym bajcie MPC_PROTO_VERSION i tak jest od poczatku — opis byl bledny,
     # nie firmware. Nazwa doprowadzona do zgodnosci z magistrala, bo pole jest
@@ -414,11 +422,12 @@ event_payloads:
   HEARTBEAT:
     - { name: UPTIME_S,  offset: 0, ctype: u16 }
     - { name: BUSOFF,    offset: 2, ctype: u8 }
-    - { name: I2C_ERR,   offset: 3, ctype: u8 }
+    - { name: I2C_ERR,   offset: 3, ctype: u8,
+        desc: "Bledy lokalnej magistrali czujnikow (nazwa od I2C)" }
     - { name: CAN_DROP,  offset: 4, ctype: u8 }
     - { name: SENSORS,   offset: 5, ctype: u8, desc: "Liczba czujnikow dostarczajacych dane" }
     - { name: FLAGS,     offset: 6, ctype: u8, desc: "Flagi diagnostyczne",
-        bits: [ { name: LSE,        bit: 0 },
+        bits: [ { name: LSE,        bit: 0, desc: "Zewnetrzny wzorzec zegara pracuje (nazwa od STM32 LSE)" },
                 { name: VDD_LOW,    bit: 1 },
                 { name: STACK_LOW,  bit: 2 },
                 { name: RESET_LOOP, bit: 3 },
@@ -705,7 +714,7 @@ status_layout:
   - { name: NHEALTHY, offset: 6, ctype: u8 }
 
 status_sys_flags:
-  - { name: LSE_ACTIVE, bit: 0, desc: "Zegar LSE + autotrim MSI aktywny" }
+  - { name: LSE_ACTIVE, bit: 0, desc: "Zewnetrzny wzorzec zegara koryguje zegar glowny (STM32: LSE + autotrim MSI)" }
   - { name: RTC_OK,     bit: 1, desc: "RTC obecny (oscylator wystartowal)" }
   - { name: CAN_OK,     bit: 2, desc: "Sterownik CAN zainicjowany i pracuje" }
   - { name: I2C_OK,     bit: 3, desc: "Magistrala I2C zainicjowana i pracuje" }
@@ -718,7 +727,7 @@ status_err_flags:
   - { name: CRITICAL,      bit: 0, desc: "Blad krytyczny aktywny (wyzwala EVENT CRITICAL_ALARM)" }
   - { name: SENSOR_FAULT,  bit: 1, desc: "Co najmniej jeden czujnik w awarii" }
   - { name: NO_SENSORS,    bit: 2, desc: "Zadne zrodlo nie dostarcza danych" }
-  - { name: WDT_RESET,     bit: 3, desc: "Ostatni reset od watchdoga (IWDG/WWDG)" }
+  - { name: WDT_RESET,     bit: 3, desc: "Ostatni reset od watchdoga (niezaleznego lub okienkowego)" }
   - { name: NVM_ERROR,     bit: 4, desc: "Blad zapisu/odczytu pamieci nieulotnej" }
   - { name: CAN_BUSOFF,    bit: 5, desc: "Wystapil i zostal odzyskany bus-off CAN" }
   - { name: I2C_RECOVERED, bit: 6, desc: "Wykonano odzysk zawieszonej magistrali I2C" }
@@ -797,7 +806,7 @@ info_layout:
   - { name: HW_MINOR,        offset: 5,  ctype: u8 }
   - { name: BUILD_REVISION,  offset: 6,  ctype: u16 }
   - { name: BUILD_FLAGS,     offset: 8,  ctype: u8 }
-  - { name: UID,             offset: 9,  ctype: u8, len: 12, desc: "96-bit UID STM32 (3x u32 LE)" }
+  - { name: UID,             offset: 9,  ctype: u8, len: 12, desc: "Unikalny identyfikator ukladu, krotszy dopelniany zerami (STM32: 96-bit UID, 3x u32 LE)" }
   - { name: DEVICE_TYPE,     offset: 21, ctype: u16, desc: "registry/device_types.yaml" }
   - { name: PROFILE_VERSION, offset: 23, ctype: u8,  desc: "meta.profile_version wspolnej bazy" }
   - { name: CAPABILITIES,    offset: 24, ctype: u32, desc: "Bitmapa capabilities" }

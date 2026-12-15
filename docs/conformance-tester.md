@@ -127,8 +127,8 @@ działają bez niego. Okno programu wymaga `tkinter` (na Raspberry Pi OS:
 cd tools/conformance
 
 python -m canconf ports                         # porty widoczne w systemie
-python -m canconf scan --port COM5              # kto odpowiada na magistrali
-python -m canconf run  --port COM5 --node 0x01  # badanie
+python -m canconf scan --port <port>              # kto odpowiada na magistrali
+python -m canconf run  --port <port> --node 0x01  # badanie
 python -m canconf gui                           # to samo w oknie
 ```
 
@@ -137,8 +137,8 @@ pojawia się od razu, nie dopiero w raporcie:
 
 ```
 canconf 1.3.1 — tester zgodnosci CanBusCommon
-standard : common.yaml base_hash b1ec71e207e367e3, profil 2
-tor      : slcan COM5 @ 500 kbit/s
+standard : common.yaml base_hash bcdd836c933aa769, profil 2
+tor      : slcan <port> @ 500 kbit/s
 wezel    : 0x01
 zakres   : readonly — odczyt (bez zmiany stanu)
 
@@ -333,7 +333,7 @@ Sprawdza kolejno:
 Na stanowisku ze sprzętem dochodzi właściwy przebieg:
 
 ```bash
-python -m canconf run --port COM5 --node 0x01 --plain --out reports/
+python -m canconf run --port <port> --node 0x01 --plain --out reports/
 ```
 
 ## Architektura

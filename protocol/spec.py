@@ -15,6 +15,7 @@ Model:
 from __future__ import annotations
 
 import hashlib
+import json
 import pathlib
 from dataclasses import dataclass, field
 from typing import Any
@@ -69,9 +70,15 @@ def _load_yaml(path: pathlib.Path) -> dict:
 
 
 def _sha256(path: pathlib.Path) -> str:
-    """Skrot pliku po normalizacji koncow linii — CRLF/LF nie zmienia wyniku."""
-    data = path.read_bytes().replace(b"\r\n", b"\n")
-    return hashlib.sha256(data).hexdigest()
+    """Skrot TRESCI pliku YAML (od rewizji 2.3): kanoniczny JSON danych po
+    wczytaniu, z posortowanymi kluczami. Komentarze, wciecia i konce linii nie
+    zmieniaja wyniku — poprawka komentarza nie unieaktualnia `generate --check`
+    w wezlach. Kazda zmiana danych (takze pola 'desc', ktore trafia do
+    komentarzy w kodzie generowanym) zmienia skrot."""
+    data = _load_yaml(path)
+    canon = json.dumps(data, sort_keys=True, ensure_ascii=False,
+                       separators=(",", ":"), default=str)
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 
 # --------------------------------------------------------------------------- #
