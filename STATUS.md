@@ -288,8 +288,6 @@ kodek 62/62 (przykład i MPCC); `test_firmware` wszystko przeszło
 `canconf selftest` 46/46, katalog aktualny; `mkdocs --strict` czysto.
 
 Repozytorium przestawione na publiczne 2026-12-15 (polecenie operatora); przebieg CI na `f3755b8` zielony.
-Pierwszy przebieg CI pokaże się dopiero po niej, a na prywatnym
-repozytorium zużywa minuty konta.
 
 ### Węzły — co dalej (rewizja 2.3)
 
