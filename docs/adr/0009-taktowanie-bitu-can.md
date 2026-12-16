@@ -55,7 +55,7 @@ PROG_END” z MPSWP.
    niezależnie od konfiguracji projektu.
 4. **Bootloader MPSWP v1.0 pozostaje bez zmian**
    ([ADR 0002](0002-wspolne-zrodla-bootloadera.md)). Hosty powtarzają tam
-   transfer bloku, a problem z CanSensorHub zostaje zapisany w `STATUS.md`
+   transfer bloku, a problem z CanSensorHub zostaje odnotowany
    jako prawdopodobnie ten sam mechanizm.
 5. **Aplikacje.** Węzeł, który może pracować bez korekty MSI (brak LSE,
    awaria MCP79410), przechodzi na układ zalecany przy najbliższym obrazie.

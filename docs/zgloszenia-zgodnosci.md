@@ -121,7 +121,7 @@ jak i tester. Dotyczy wszystkich zdarzeń uniwersalnych z ładunkiem: `BOOT`,
 `CONFIG_CHANGED`.
 
 Ta sama klasa luki dotyczy kodowania bajtu typu parametru w `LIST_PARAMS` —
-odnotowana osobno w [`STATUS.md`](https://github.com/bartkepl/CanBusCommon/blob/main/STATUS.md).
+odnotowana osobno jako otwarty punkt przyszłej rewizji.
 
 ---
 

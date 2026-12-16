@@ -58,7 +58,7 @@ w odbiorniku.
 4. **Licznik nieudanych nadań — odłożony.** Dopisek pola na końcu
    `counters_layout` zmieniałby układ wspólny, generator, kodek i tester,
    a przy włączonej retransmisji pole pozostaje w pracy normalnej zerowe.
-   Zapisany w `STATUS.md` jako otwarty punkt przyszłej rewizji. Węzeł może
+   Zapisany jako otwarty punkt przyszłej rewizji. Węzeł może
    bez zmiany standardu liczyć `TX_FRAMES` przy zakończeniu nadania
    z `TXOK = 1` zamiast przy zleceniu.
 

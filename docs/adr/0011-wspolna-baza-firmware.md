@@ -73,7 +73,7 @@ się w praktyce.
   podmodułu `common/` i przebudową.
 - Przejście węzła jest dobrowolne i może nastąpić w dowolnym wydaniu.
   Obecne obrazy MPCC, MPSWP, CanGnssNode i CanGeigerProbe pozostają
-  poprawne. Kolejne kroki migracji są w `STATUS.md`.
+  poprawne. Węzły przechodzą na wspólne moduły we własnym tempie.
 - Węzeł korzystający z `wsc_selftest` musi zadeklarować w `device.yaml`
   bity `BOOT.POST_MASK`: `RAM`, `FLASH`, `CPU`, `CLOCK`. Generator daje
   z nich stałe `MPC_EVT_BOOT_POST_MASK_*`.

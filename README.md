@@ -188,10 +188,6 @@ jest raportowane osobno, bo oznacza potencjalnie martwą regułę. Tester zgodno
 działa tak samo: `canconf selftest` wstrzykuje w węzeł wzorcowy 46 usterek
 i sprawdza, że każdą wykryła **ta kontrola**, która za nią odpowiada.
 
-## Stan prac
-
-Bieżący etap, ustalenia i następne kroki: [`STATUS.md`](STATUS.md).
-
 ## Zgłoszenia i zmiany
 
 Błędy, problemy i propozycje rozwoju standardu: [`CONTRIBUTING.md`](CONTRIBUTING.md).

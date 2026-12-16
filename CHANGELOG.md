@@ -1,7 +1,7 @@
 # Zmiany
 
 Dziennik zmian, które dotykają węzłów i hostów. Szczegóły i uzasadnienia
-są w ADR (`docs/adr/`) i w `STATUS.md`.
+są w rejestrze decyzji (`docs/adr/`).
 
 ## 2026-12-15 — rewizja 2.3: standard niezależny od platformy, skrót z treści
 
@@ -105,8 +105,7 @@ z informacją o przeniesieniu. Węzeł, który podbije podmoduł bez poprawki
 
 ## Wcześniej — rewizje profilu 2
 
-Szczegóły, weryfikacja i zadania węzłów: `STATUS.md` (sekcje rewizji) i
-rejestr ADR (`docs/adr/`).
+Szczegóły i uzasadnienia: rejestr decyzji (`docs/adr/`).
 
 | Rewizja | Data | Zakres | `base_hash` przy wydaniu |
 |---|---|---|---|

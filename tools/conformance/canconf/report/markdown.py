@@ -1,5 +1,5 @@
 """
-Raport Markdown — do wklejenia w zgloszenie, opis zmiany albo STATUS.md.
+Raport Markdown — do wklejenia w zgloszenie, opis zmiany albo dziennik prac.
 
 Krotszy od HTML-a celowo: tam, gdzie sie go wkleja, liczy sie werdykt i lista
 rzeczy do poprawy, a nie pelna tabela stu kilkunastu kontroli. Tabela pelna jest
