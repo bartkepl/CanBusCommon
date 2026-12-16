@@ -1,9 +1,15 @@
+# Konfiguracja strony dokumentacji. Budowana przez Zensical (zgodny z tym
+# formatem): zensical build -f mkdocs.yml --strict
 site_name: CanBusCommon — wspólna baza protokołu CAN
 site_description: >-
   Jedno źródło prawdy dla warstwy protokołu dzielonej przez wszystkie węzły
   magistrali: rejestry, generator kodu, walidator ekosystemu, bootloader,
   biblioteka hosta.
 site_author: CanBusCommon
+site_url: https://bartkepl.github.io/CanBusCommon/
+repo_url: https://github.com/bartkepl/CanBusCommon
+repo_name: bartkepl/CanBusCommon
+edit_uri: edit/main/docs/
 docs_dir: docs
 use_directory_urls: true
 

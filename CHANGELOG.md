@@ -17,6 +17,10 @@ Bez zmian w standardzie, `base_hash` i kodzie.
   zostały odsyłacze do sekcji wyżej) i zapis zgłoszeń z badań zgodności
   (`docs/zgloszenia-zgodnosci.md`). Rozstrzygnięcia tych zgłoszeń opisuje
   [ADR 0003](docs/adr/0003-uklady-ladunkow.md).
+- Strona dokumentacji budowana przez [Zensical](https://zensical.org)
+  (zamiast MkDocs, z tym samym `mkdocs.yml`) i publikowana na
+  [GitHub Pages](https://bartkepl.github.io/CanBusCommon/) po każdej zmianie
+  na `main` (`.github/workflows/docs.yml`). Adresy stron i kotwic bez zmian.
 
 ## 2026-12-15 — rewizja 2.3: standard niezależny od platformy, skrót z treści
 

@@ -3,7 +3,7 @@ __pycache__/
 .venv/
 venv/
 
-# katalog wynikowy MkDocs
+# katalog wynikowy strony dokumentacji (Zensical)
 site/
 
 # raporty testera zgodnosci

@@ -17,7 +17,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Zaleznosci
-        run: pip install pyyaml mkdocs-material
+        run: pip install pyyaml "zensical>=0.1.6,<0.2"
       - name: Walidator ekosystemu
         run: python tools/validate_ecosystem.py
       - name: Test negatywny walidatora
@@ -32,4 +32,4 @@ jobs:
           python -m canconf selftest
           python -m canconf catalog --check ../../docs/conformance-tests.md
       - name: Dokumentacja
-        run: python -m mkdocs build --strict
+        run: zensical build -f mkdocs.yml --strict

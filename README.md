@@ -194,12 +194,14 @@ Błędy, problemy i propozycje rozwoju standardu: [`CONTRIBUTING.md`](CONTRIBUTI
 
 ## Dokumentacja
 
-Strona dokumentacji w katalogu `docs/` (MkDocs Material):
+Dokumentacja: **https://bartkepl.github.io/CanBusCommon/** — budowana
+z katalogu `docs/` przez [Zensical](https://zensical.org) i publikowana
+po każdej zmianie na `main`. Lokalnie:
 
 ```bash
-pip install mkdocs-material
-mkdocs serve     # podglad lokalny
-mkdocs build     # statyczna strona w site/
+pip install zensical
+zensical serve -f mkdocs.yml     # podgląd lokalny
+zensical build -f mkdocs.yml     # statyczna strona w site/
 ```
 
 ## Licencja

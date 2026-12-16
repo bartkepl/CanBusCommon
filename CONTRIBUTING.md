@@ -40,7 +40,7 @@ python tools/test_host_codec.py
 python platforms/st/stm32l4/tools/test_firmware.py
 cd tools/conformance && python -m canconf selftest \
     && python -m canconf catalog --check ../../docs/conformance-tests.md
-python -m mkdocs build --strict
+zensical build -f mkdocs.yml --strict
 ```
 
 Nowa reguła walidatora potrzebuje mutacji w `tools/test_validator.py`,
