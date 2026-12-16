@@ -131,9 +131,109 @@ Bootloader ma **trzy niezależne drogi** wejścia:
 3. **Brak ważnej aplikacji.** Gdy metadane nie opisują poprawnego obrazu,
    bootloader pozostaje aktywny.
 
-Procedury aktualizacji nie dotykają obszaru samego bootloadera ani jego
-metadanych, więc węzeł pozostaje odzyskiwalny na każdym etapie (przykład:
-[Aktualizacja modułu zalanego](platforms/st/stm32l4/UPDATE_SEALED.md)).
+Aktualizacja aplikacji nie dotyka obszaru samego bootloadera ani jego
+metadanych. Przerwany transfer zostawia obraz z niezgodną sumą CRC32, czyli
+drogę 3: węzeł czeka na kolejną próbę. Węzeł pozostaje odzyskiwalny po CAN
+na każdym etapie aktualizacji.
+
+## Przebieg aktualizacji aplikacji
+
+Kolejność kroków narzędzia hosta. Numeracja jest stała, bo odwołują się do
+niej narzędzia hostów.
+
+Przed rozpoczęciem host zna `app_len` i `app_crc32` nowego obrazu oraz,
+dla możliwości wycofania, obrazu obecnego. `app_len` jest długością obrazu
+binarnego od początku slotu, uzupełnioną do wielokrotności 8 B bajtami
+`0xFF`. `app_crc32` to CRC32 (zlib/IEEE) nad tymi bajtami.
+
+### Krok 1 — weryfikacja obrazu obecnego
+
+Zalecana przed kasowaniem, w trybie bootloadera (po krokach 2 i 3).
+`BL_OP_VERIFY` z `app_len` i `app_crc32` obrazu, który ma pracować w węźle,
+porównuje je z zawartością pamięci:
+
+- `BL_ST_OK` — w węźle jest dokładnie ten obraz, więc wycofanie do niego
+  jest możliwe;
+- `BL_ST_CRC` — w węźle jest inny obraz; przed kasowaniem trzeba ustalić,
+  czym go zastąpić w razie wycofania.
+
+Przy niezgodności `BL_OP_VERIFY` nie zmienia pamięci, więc nadaje się na
+kontrolę.
+
+### Krok 2 — wejście w bootloader
+
+`ENTER_BOOTLOADER` (0x0D, bajt `0xB0`) do aplikacji. Gdy aplikacja nie
+odpowiada: wyłączyć i włączyć zasilanie węzła, nadając `BL_OP_HELLO`
+w pętli, żeby trafić w okno rozpoznania.
+
+### Krok 3 — nawiązanie łączności
+
+`BL_OP_HELLO` (układ odpowiedzi: [Odpowiedź `HELLO`](#odpowiedz-hello)).
+Host sprawdza `ver_major` = 1 i `block_size` = 512. Od wersji 1.1 host
+porównuje `device_type` z typem obrazu i przy niezgodności przerywa. Wersja
+1.0 zwraca w tych bajtach zera i takiego zabezpieczenia nie ma.
+
+### Krok 4 — kasowanie
+
+`BL_OP_ERASE` kasuje slot aplikacji i metadane. Od tej chwili aplikacja jest
+nieważna i bootloader pozostaje w trybie programowania do skutecznego
+`BL_OP_VERIFY` (krok 6).
+
+### Krok 5 — transfer
+
+Blokami po 512 B:
+
+1. `BL_OP_PROG_START` — offset u32 i długość u16, obie wielokrotnością 8;
+2. ramki `BL_OP_PROG_DATA` po 8 B, `ARG` = numer ramki w bloku (0–63);
+3. `BL_OP_PROG_END` z CRC16/CCITT-FALSE bloku.
+
+Odpowiedź na `BL_OP_PROG_END`:
+
+| Odpowiedź | Znaczenie | Działanie hosta |
+|---|---|---|
+| `BL_ST_OK` | blok sprawdzony i zapisany | następny blok |
+| `BL_ST_SEQ` + numer pierwszej brakującej ramki | blok niekompletny | powtórzyć **cały blok** od `BL_OP_PROG_START` |
+| `BL_ST_CRC` | blok uszkodzony | powtórzyć cały blok od `BL_OP_PROG_START` |
+| `BL_ST_FLASH` | błąd zapisu pamięci | przerwać i zacząć od kroku 4 |
+
+Po każdej odpowiedzi innej niż `BL_ST_OK` bootloader zamyka blok. Samo
+ponowne `BL_OP_PROG_END` dostaje wtedy `BL_ST_STATE`. To jedyne miejsce
+protokołu z potwierdzaniem i powtarzaniem (ARQ). Przy 500 kbit/s transfer
+osiąga około 29 kB/s.
+
+### Krok 6 — weryfikacja i zapis metadanych
+
+`BL_OP_VERIFY` z `app_len` i `app_crc32` nowego obrazu:
+
+- `BL_ST_OK` — suma zgodna, metadane zapisane, aplikacja ważna;
+- `BL_ST_CRC` — obraz w pamięci niezgodny; **nie uruchamiać aplikacji**,
+  powtórzyć od kroku 4.
+
+### Krok 7 — uruchomienie i potwierdzenie
+
+`BL_OP_GO` z bajtem `0xA5`. Następnie host sprawdza:
+
+- zdarzenie `BOOT` z przyczyną resetu `SOFT`;
+- `GET_INFO`: oczekiwane wersje, `BUILD_REVISION`, `DEVICE_TYPE`, profil;
+- `GET_STATUS` bez `CRITICAL`;
+- telemetrię na spodziewanych kanałach.
+
+Wycofanie przebiega tak samo, z obrazem poprzednim.
+
+### Wiele węzłów na magistrali
+
+Bootloader odpowiada na swój adres `BL_NODE_ID` oraz na adres rozgłoszeniowy
+`0xFF`. Kilka węzłów w trybie bootloadera odpowiedziałoby na rozgłoszenie
+naraz, więc host **adresuje zawsze konkretny `BL_NODE_ID`**. Adres
+bootloadera jest wkompilowany w jego obraz i nie zależy od `NODE_ID`
+aplikacji. Wartości: `registry/device_types.yaml`, pole `bootloader_node`.
+
+### Terminacja
+
+Realizacja może załączać terminację magistrali na czas pracy bootloadera
+(STM32L4: bezwarunkowo, 120 Ω). Węzeł w środku magistrali staje się wtedy
+trzecim zakończeniem na czas programowania. Przy długiej magistrali warto
+sprawdzić przebieg przed pierwszym zdalnym programowaniem.
 
 ## Poprawka okna rozpoznania
 

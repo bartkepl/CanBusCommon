@@ -5,8 +5,7 @@
 
 ## Kontekst
 
-Zgłoszenie sesji CanGnssNode z 2026-11-15 (lokalna skrzynka zgłoszeń
-CanBusCommon) porównało konfigurację bxCAN w projektach rodziny. Pole
+Zgłoszenie z projektu CanGnssNode (2026-11-15) porównało konfigurację bxCAN w projektach rodziny. Pole
 `hcan1.Init.AutoRetransmission` (bit `NART` rejestru `CAN_MCR`) ustawia
 `MX_CAN1_Init()` każdego projektu osobno. Ani standard, ani wspólne źródła
 bootloadera go nie narzucały.

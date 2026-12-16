@@ -6,7 +6,7 @@ z torami pomiarowymi MCU
 
 ## Kontekst
 
-Zgłoszenie sesji CanGnssNode z 2026-12-13. Dwa węzły rodziny niezależnie
+Zgłoszenie z projektu CanGnssNode (2026-12-13). Dwa węzły rodziny niezależnie
 przyjęły tę samą kalibrację dwupunktową liczoną w węźle (CanGeigerProbe
 ADR 0004, CanGnssNode ADR 0006). Model to `y = c1 · y_nom + c0`, a operator
 podaje wskazanie miernika w dwóch punktach. Ta sama funkcja ma jednak

@@ -37,7 +37,7 @@ węzła, typem urządzenia i wersją wire.
 **MPSWP_BL pozostaje przy lokalnych kopiach i nie jest wpinany.** Jest to
 świadome odstępstwo od zasady „jedno źródło prawdy", nie zaniedbanie.
 
-**Polityka wersji wire** (potwierdzona przez operatora 2026-09-20):
+**Polityka wersji wire** (przyjęta 2026-09-20):
 
 | Węzeł | Wersja | Podstawa |
 |---|---|---|
@@ -87,4 +87,4 @@ Katalog dowiązany jest konstrukcją Eclipse i nie daje się sprawdzić
 kompilatorem. Potwierdzono lokalnie wyłącznie, że wspólne źródła kompilują się
 składniowo z docelowymi ścieżkami nagłówków i że stałe z `bl_board.h`
 rozwiązują się poprawnie. Otwarcie projektu w STM32CubeIDE i pełna budowa
-pozostają do potwierdzenia przez operatora.
+pozostają do potwierdzenia w projektach węzłów.

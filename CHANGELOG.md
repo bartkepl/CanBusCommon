@@ -3,6 +3,21 @@
 Dziennik zmian, które dotykają węzłów i hostów. Szczegóły i uzasadnienia
 są w rejestrze decyzji (`docs/adr/`).
 
+## 2026-12-16 — dokumentacja: wyłącznie opis techniczny
+
+Bez zmian w standardzie, `base_hash` i kodzie.
+
+- Przebieg aktualizacji aplikacji przez bootloader (kroki 1–7, obsługa
+  odpowiedzi `BL_OP_PROG_END`, adresowanie przy wielu węzłach) jest teraz
+  częścią [kontraktu bootloadera](docs/bootloader.md#przebieg-aktualizacji-aplikacji).
+  Numeracja kroków się nie zmieniła. Odwołania „krok 5” w narzędziach hostów
+  pozostają ważne.
+- Usunięte strony o charakterze roboczym: procedura dla jednego egzemplarza
+  (`docs/platforms/st/stm32l4/UPDATE_SEALED.md`, pod starymi adresami
+  zostały odsyłacze do sekcji wyżej) i zapis zgłoszeń z badań zgodności
+  (`docs/zgloszenia-zgodnosci.md`). Rozstrzygnięcia tych zgłoszeń opisuje
+  [ADR 0003](docs/adr/0003-uklady-ladunkow.md).
+
 ## 2026-12-15 — rewizja 2.3: standard niezależny od platformy, skrót z treści
 
 **Na magistrali nic się nie zmienia**: numery, układy ładunków, wartości bitów

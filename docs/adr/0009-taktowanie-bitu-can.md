@@ -5,7 +5,7 @@
 
 ## Kontekst
 
-Zgłoszenie sesji CanGeigerProbe z 2026-12-13. Standard określał dotąd tylko
+Zgłoszenie z projektu CanGeigerProbe (2026-12-13). Standard określał dotąd tylko
 szybkość magistrali (`meta.can.bitrate` = 500 kbit/s). Nie określał układu
 bitu ani punktu próbkowania. Wszystkie bootloadery rodziny mają ten sam
 układ z CubeMX:

@@ -13,8 +13,8 @@ bez odpowiedzi. Przegląd z 2026-11-15 ustalił trzy fakty:
 1. **Żaden host nie nadaje dziś `SET_TIME_SYNC` w pracy normalnej** — robią
    to wyłącznie testy akceptacyjne. Wspólnej osi czasu w praktyce nie ma,
    a korelacja zapisów z wielu węzłów opiera się na niezależnych RTC.
-2. CanGnssNode ma wzorzec czasu (UTC z GNSS, impuls PPS). Notatka z jego
-   repozytorium (`NOTATKA_SYNC_CZASU_WEZEL.md`) zaproponowała, by węzeł
+2. CanGnssNode ma wzorzec czasu (UTC z GNSS, impuls PPS). Zgłoszenie z jego
+   projektu zaproponowało, by węzeł
    przekazywał czas pozostałym bez pośrednictwa hosta.
 3. Obsługa w węzłach rewizji 2.0 (MPSWP, MPCC — `wsc_app.c`):
    - `SET_TIME_SYNC` przyjmowane przy `dlc >= 4`, czytane są **tylko
@@ -23,7 +23,7 @@ bez odpowiedzi. Przegląd z 2026-11-15 ustalił trzy fakty:
      adresu) — zdarzenia od innych węzłów są pomijane;
    - filtry CAN przyjmują wszystko.
 
-Do rozstrzygnięcia notatka wskazała: tożsamość nadawcy (pole `NODE` ramki
+Do rozstrzygnięcia zgłoszenie wskazało: tożsamość nadawcy (pole `NODE` ramki
 `REQUEST` oznacza adresata), numerację, współistnienie źródeł, rozdzielczość
 odbiorcy (MCP79410 — 1 s) oraz obciążenie magistrali.
 
@@ -36,7 +36,7 @@ odbiorcy (MCP79410 — 1 s) oraz obciążenie magistrali.
   dostał czas.
 - *Istniejące `SET_TIME_SYNC`, nadawane także przez węzeł.* Działa z MPSWP
   i MPCC bez aktualizacji. Wymaga wyjątku od kierunku klasy `REQUEST` —
-  **zaakceptowany przez operatora**.
+  **przyjęty**.
 - *Pozostawienie poziomu zgrubnego hostowi* (host przepisuje odczyt
   z węzła GNSS na `SET_TIME_SYNC`). Bez hosta nie ma osi czasu — odrzucone.
 
@@ -47,7 +47,7 @@ i różnych danych. Węzły 2.0 `ARG` pomijają. Odrzucony wariant: adres źród
 w ładunku — kolizja identycznych ID zostałaby.
 
 **Synchronizacja precyzyjna — każdy węzeł z osobna czy rozgłoszenie.**
-Notatka proponowała synchronizację kolejno każdego węzła. Na CAN wszyscy
+Zgłoszenie proponowało synchronizację kolejno każdego węzła. Na CAN wszyscy
 odbiorcy widzą SOF tej samej ramki praktycznie jednocześnie (propagacja
 około 5 ns/m przy czasie bitu 2 µs), więc dwufazowe rozgłoszenie daje każdemu
 ten sam punkt odniesienia. Synchronizacja z osobna wymagałaby `REQUEST` od

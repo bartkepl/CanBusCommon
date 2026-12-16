@@ -29,8 +29,7 @@ wyłączony z budowy, lokalna zaślepka, `bl_core_run(&hcan1, NULL)` i symbol
 identyczne zaślepki w dwóch repozytoriach to zaczątek tej samej klasy
 rozjazdu, co okno „knock” w MPCC sprzed ADR 0002.
 
-Notatki z repozytoriów nowych węzłów (`NOTATKA_BOOTLOADER_UART.md`) zgłosiły
-sprawę do rewizji standardu.
+Projekty nowych węzłów zgłosiły sprawę do rewizji standardu.
 
 ## Rozważane warianty
 
@@ -42,7 +41,7 @@ MPCC, usuwa obejście w nowych węzłach.
 **C. Status quo** — zaślepki w węzłach.
 
 Wariant B był rekomendacją pierwszego szkicu. Rozstrzygnęło ustalenie
-operatora: **UART jako kanał programowania jest martwy w całej rodzinie**.
+projektowe: **UART jako kanał programowania jest martwy w całej rodzinie**.
 MPSWP nie ma dostępu do portu, MPCC ma SWD i może dostać nowy bootloader,
 nowe węzły UART nie mają. Przełącznik utrzymywałby kod, którego nikt nie
 użyje, i drugą ścieżkę budowy do sprawdzania przy każdej zmianie.

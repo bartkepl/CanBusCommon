@@ -18,16 +18,6 @@ Opisz:
 Zgłoszenie nie zmienia standardu samo z siebie. Rozstrzyga opiekun
 repozytorium.
 
-### Obieg w rodzinie projektów
-
-Sesje robocze w repozytoriach węzłów i hostów rodziny (MPSWP, MPCC,
-CanGnssNode, CanGeigerProbe, CanSensorHub, CanSensorLoggerPi) zgłaszają do
-lokalnej skrzynki `.local/zgloszenia/` w głównym checkoucie CanBusCommon,
-nie w podmodule `common/`. Katalog `.local/` jest poza git; format
-i szablon opisuje `.local/README.md`. Sesja CanBusCommon przegląda skrzynkę
-na początku pracy, a rozstrzygnięte zgłoszenia przenosi do
-`.local/zgloszenia/zamkniete/` z decyzją i numerami commitów.
-
 ## Zmiana
 
 Przed zmianą przeczytaj [zasady nienaruszalne](README.md#zasady-nienaruszalne)

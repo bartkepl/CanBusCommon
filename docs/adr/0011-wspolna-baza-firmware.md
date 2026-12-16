@@ -5,7 +5,7 @@
 
 ## Kontekst
 
-Zgłoszenie sesji CanGnssNode z 2026-12-13. Każdy węzeł rodziny ma własne
+Zgłoszenie z projektu CanGnssNode (2026-12-13). Każdy węzeł rodziny ma własne
 kopie tych samych modułów `wsc_*`: harmonogram, watchdog, bezpieczeństwo,
 zegar, RTC MCP79410, konfiguracja, NVM, transport CAN, autotest i status.
 Porównanie MD5 i diff kopii z MPCC, CanGnssNode i CanGeigerProbe:
@@ -55,7 +55,7 @@ się w praktyce.
    `wsc_timesync`.
 3. **Kopie nie są edytowane.** Każdy plik ma w nagłówku znacznik „ZRODLO:
    CanBusCommon/firmware — nie edytowac kopii”. Poprawki wracają do
-   CanBusCommon zgłoszeniem w `.local/zgloszenia/`.
+   CanBusCommon zgłoszeniem ([`CONTRIBUTING.md`](https://github.com/bartkepl/CanBusCommon/blob/main/CONTRIBUTING.md)).
 4. **Testy.** `tools/test_firmware.py` sprawdza moduły w dwóch krokach:
    - moduły niezależne od HAL (`wsc_config`, `wsc_sched`, `wsc_timesync`,
      `wsc_cal`) przechodzą testy jednostkowe na PC, kompilowane gcc

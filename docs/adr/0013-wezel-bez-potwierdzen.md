@@ -6,7 +6,7 @@
 
 ## Kontekst
 
-Zgłoszenie sesji CanGeigerProbe z 2026-12-14. Sonda była jedynym węzłem na
+Zgłoszenie z projektu CanGeigerProbe (2026-12-14). Sonda była jedynym węzłem na
 magistrali (obraz `app-v0.0-build8`, ATA6561, terminacja 120 Ω w sondzie).
 
 - **Prąd i magistrala.** Prąd wzrósł z ok. 3 mA do ponad 12 mA, a magistrala
@@ -95,7 +95,7 @@ danych.
 - **`CONFORMANCE.md`** dostaje pozycję przeglądu ręcznego. Kontrolę
   automatyczną, z testerem w trybie listen-only, odłożono: wymaga magistrali
   tylko z testerem i węzłem oraz adaptera, który ten tryb obsługuje.
-- **Do zweryfikowania na sprzęcie** przez sesje węzłów: prąd i zajętość
+- **Do zweryfikowania na sprzęcie** w projektach węzłów: prąd i zajętość
   magistrali w trybie oraz pierwsze ramki po podłączeniu hosta.
 
 ## Rozważone i odrzucone

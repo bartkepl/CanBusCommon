@@ -12,8 +12,6 @@ a brak leży w opisie standardu**. Tester zgłaszał naruszenie, bo standard nie
 rozstrzygał — a dwie strony, które obie trzymają się niedopowiedzianego opisu,
 mogą się rozejść i żadna nie łamie reguły.
 
-Zgłoszenia opisuje [`docs/zgloszenia-zgodnosci.md`](../zgloszenia-zgodnosci.md).
-
 Wspólnym mianownikiem trzech z nich było to samo: **układ bajtów na magistrali
 istniał wyłącznie jako zdanie w polu `desc`.** Każdy odbiorca musiał go
 sparsować z tekstu i każdy mógł policzyć inaczej.

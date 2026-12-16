@@ -8,7 +8,7 @@ umiejscowienia”.
 
 ## Kontekst
 
-Zasada operatora z 2026-12-14: CanBusCommon opisuje to, co przesyłane jest po
+Zasada przyjęta 2026-12-14: CanBusCommon opisuje to, co przesyłane jest po
 magistrali (warstwy powyżej 2). Standard ma się dać zrealizować na dowolnej
 platformie (STM32, NXP, MSP430 i innych). Repozytorium ma zostać upublicznione.
 

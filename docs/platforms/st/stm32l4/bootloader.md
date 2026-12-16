@@ -35,7 +35,7 @@ wymóg kontraktu, żeby długość obrazu była wielokrotnością ośmiu.
 
 Jedyną operacją nieodwracalną jest zapis stron 0–7. Żadna procedura
 aktualizacji ich nie wykonuje, więc węzeł pozostaje odzyskiwalny na każdym
-etapie (patrz [Aktualizacja modułu zalanego](UPDATE_SEALED.md)).
+etapie (patrz [Przebieg aktualizacji aplikacji](../../../bootloader.md#przebieg-aktualizacji-aplikacji)).
 
 ## Wejście na żądanie aplikacji
 
